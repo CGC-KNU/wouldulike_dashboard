@@ -8,8 +8,16 @@
 export function invoiceVisible(invoice: { status?: string; paid_at?: unknown } | null | undefined): boolean {
   return !!invoice && (["ISSUING", "ISSUED"].includes(invoice.status ?? "") || !!invoice.paid_at);
 }
+/**
+ * 리포트 탭 「월간 리포트」 카드의 상태 (앱 파트너 모드 · 웹 점주 리포트가 같이 쓴다).
+ *
+ * **받은 리포트가 있으면 그것이 먼저다(1129).** 전에는 계약 시작일(StoreOps.contract_started_on)이 비어 있으면
+ * 리포트를 받았어도 「계약 시작일이 아직 등록되지 않았습니다」가 떴다 — 아래 목록엔 리포트가 있는데 위 카드가 없다고 말했다.
+ * 계약 날수는 리포트가 아직 없을 때 「언제 오나」를 말하는 데만 쓴다.
+ */
 export function reportStatus(days: number | null, count: number | null) {
-  const state = days === null ? "unknown_start" : days < 30 ? "collecting" : count === null ? "unavailable"
-    : count > 0 ? "available" : days > 45 ? "delayed" : "preparing";
+  const state = count !== null && count > 0 ? "available"
+    : days === null ? "unknown_start" : days < 30 ? "collecting" : count === null ? "unavailable"
+    : days > 45 ? "delayed" : "preparing";
   return { state, days_until_first: days === null ? null : Math.max(0, 30 - days), available_count: count };
 }

@@ -80,7 +80,11 @@ test("invoice publication and report timing match web rules", () => {
   assert.equal(invoiceVisible({ status: "DRAFT" }), false);
   assert.equal(invoiceVisible({ status: "ISSUING" }), true);
   assert.equal(invoiceVisible({ status: "DRAFT", paid_at: "2026-11-01" }), true);
-  assert.deepEqual([reportStatus(null, 0).state, reportStatus(29, 2).state, reportStatus(30, 1).state, reportStatus(45, 0).state, reportStatus(46, 0).state], ["unknown_start", "collecting", "available", "preparing", "delayed"]);
+  assert.deepEqual([reportStatus(null, 0).state, reportStatus(29, 0).state, reportStatus(30, 1).state, reportStatus(45, 0).state, reportStatus(46, 0).state], ["unknown_start", "collecting", "available", "preparing", "delayed"]);
+  // 받은 리포트가 있으면 계약 시작일이 비었거나(1129 OHHh) 30일 전이어도 「받으신 리포트 N건」이 먼저다
+  assert.deepEqual([reportStatus(null, 1).state, reportStatus(29, 2).state, reportStatus(null, null).state, reportStatus(40, null).state],
+    ["available", "available", "unknown_start", "unavailable"]);
+  assert.equal(reportStatus(null, 1).available_count, 1);
 });
 test("restaurant field allowlist excludes campus/name/plan and caps photos", async () => {
   let calls = 0;
