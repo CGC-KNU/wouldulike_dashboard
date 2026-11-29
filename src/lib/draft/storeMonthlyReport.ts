@@ -41,12 +41,26 @@ const dash = (s: string) => `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`
  * 그 달 가게 화면을 연 기기 수. 못 읽었거나 이벤트가 생기기 전 달이면 null(0 이 아니라 모름).
  * 조회는 성공했는데 그 매장 줄이 없으면 0 이다 — 아무도 안 열었다.
  */
-async function viewersIn(rid: number, win: { start: string; end: string }, label: string, warnings: string[]): Promise<Num> {
+/** GA4 매장별 활동 읽기 — 한 번에 모든 매장 줄이 온다. 여러 매장을 연달아 만들 때(월간 자동 초안) 달마다 한 번만 읽게 바꿔 끼운다. */
+export type StoreActivityReader = (win: { start: string; end: string }) => ReturnType<typeof readStoreActivity>;
+const readDirect: StoreActivityReader = (win) => readStoreActivity(process.env, win);
+
+/** 같은 창은 한 번만 읽는다 — 월간 자동 초안이 수십 곳을 만들 때 BigQuery 를 매장마다 두 번씩 부르지 않게 */
+export function memoActivityReader(read: StoreActivityReader = readDirect): StoreActivityReader {
+  const seen = new Map<string, ReturnType<StoreActivityReader>>();
+  return (win) => {
+    const key = `${win.start}-${win.end}`;
+    if (!seen.has(key)) seen.set(key, read(win));
+    return seen.get(key)!;
+  };
+}
+
+async function viewersIn(rid: number, win: { start: string; end: string }, label: string, warnings: string[], read: StoreActivityReader = readDirect): Promise<Num> {
   if (win.start < DETAIL_FROM) {
     warnings.push(`${label} 가게 화면 열람은 이벤트가 ${dash(DETAIL_FROM)} 부터라 비웁니다.`);
     return null;
   }
-  const r = await readStoreActivity(process.env, win);
+  const r = await read(win);
   if (!r.ok) {
     warnings.push(`${label} 가게 화면 열람(GA4)을 읽지 못했습니다 — ${r.reason === "no_key" ? "GCP_SA_KEY 미설정" : r.detail ?? "조회 실패"}`);
     return null;
@@ -55,7 +69,7 @@ async function viewersIn(rid: number, win: { start: string; end: string }, label
 }
 
 /** 한 달치. `period` 를 안 주면 **마지막으로 다 끝난 달**. */
-export async function buildStoreMonthlyReport(opts: { rid: number; period?: string }): Promise<StoreReportBuild> {
+export async function buildStoreMonthlyReport(opts: { rid: number; period?: string; readActivity?: StoreActivityReader }): Promise<StoreReportBuild> {
   const warnings: string[] = [];
   const period = opts.period ?? lastCompleteMonth();
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new StoreReportError(400, "month 값을 읽지 못했습니다.", `"${period}" — YYYY-MM 으로 주세요.`);
@@ -79,8 +93,8 @@ export async function buildStoreMonthlyReport(opts: { rid: number; period?: stri
   if (through) warnings.push(`GA4 가 아직 ${through.slice(4, 6)}/${through.slice(6, 8)} 까지만 있어 가게 화면 열람이 달 전체가 아닙니다.`);
 
   const [viewers, viewersPrev] = await Promise.all([
-    viewersIn(opts.rid, { start: win.start, end: through ?? win.end }, `${+period.slice(5, 7)}월`, warnings),
-    viewersIn(opts.rid, prevWin, `${+db.prev.period.slice(5, 7)}월`, warnings),
+    viewersIn(opts.rid, { start: win.start, end: through ?? win.end }, `${+period.slice(5, 7)}월`, warnings, opts.readActivity),
+    viewersIn(opts.rid, prevWin, `${+db.prev.period.slice(5, 7)}월`, warnings, opts.readActivity),
   ]);
   if (db.wishlist_total === null) warnings.push("찜을 세지 못해 비웁니다.");
 

@@ -1,8 +1,9 @@
 import { cookies } from "next/headers";
 import { requireTool } from "@/lib/draft/guard";
 import { getReport, getReportByToken } from "@/lib/draft/reportStore";
-import { reportPageHtml, originOf } from "@/lib/draft/reportPage";
-import type { StoreReport } from "@/lib/draft/types";
+import { reportPageHtml, originOf, SITE } from "@/lib/draft/reportPage";
+import { isMonthlyReport, monthlyPageHtml } from "@/lib/draft/monthlyPage";
+import type { MonthlyStoreReport, StoreReport } from "@/lib/draft/types";
 
 /**
  * 점주가 카톡으로 받아 여는 **매장 리포트** — 로그인 없음.
@@ -58,6 +59,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   const { r, preview } = hit;
   if (r.status === "REVOKED" && !preview) return plain(410, "이 리포트는 더 이상 공개되지 않습니다.", "새 리포트를 받으셨다면 그 링크로 열어 주세요.");
 
-  const html = reportPageHtml(r, { origin: originOf(req), preview, beaconToken: r.token ?? undefined });
+  // 가게 월간 보고서(kind=monthly)는 같은 저장소 · 같은 열쇠로 열리지만 양식이 다르다 — 만들 때 굳힌 양식 JSON 을 그린다
+  const html = isMonthlyReport(r)
+    ? monthlyPageHtml(r as unknown as MonthlyStoreReport, { site: SITE, preview, beaconToken: r.token ?? undefined })
+    : reportPageHtml(r, { origin: originOf(req), preview, beaconToken: r.token ?? undefined });
   return new Response(html, { headers: HEADERS });
 }

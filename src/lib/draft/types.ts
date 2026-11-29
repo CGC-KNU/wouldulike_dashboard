@@ -702,3 +702,42 @@ export interface StoreReport {
   revoked_at: string | null;
   views: { count: number; first_at: string | null; last_at: string | null };
 }
+
+/**
+ * **가게 월간 보고서** 한 장 — 매장 리포트 저장소(백엔드 probe.StoreReport, kind="monthly")에 게시물 리포트와 나란히 산다.
+ *
+ * 게시물 리포트(StoreReport)와 같은 저장소 · 같은 공개 경로(`/r/<열쇠>`) · 같은 상태(DRAFT → SENT → REVOKED)를 쓴다.
+ * 그래야 승인하는 순간 앱 파트너 모드와 웹 점주 리포트에 같이 보인다(백엔드 mine · view_token).
+ * 다른 점: 기획이 없어 plan_id 는 0, id 는 `mon-<매장>-<YYYYMM>`(매장·달당 하나), 스냅샷은 보고서 양식 JSON 을 그대로 굳힌 것.
+ */
+export interface MonthlyStoreReport {
+  id: string;
+  token: string | null;
+  restaurant_id: number;
+  plan_id: 0;
+  kind: "monthly";
+  status: ReportStatus;
+  title: string;
+  summary: string;
+  interpretation: string[];
+  proposals: never[];
+  snapshot: {
+    store: { name: string; restaurant_id: number };
+    /** "YYYY-MM" */
+    period: string;
+    /** 가게 월간 보고서 양식 JSON(storeMonthly.ts buildStoreMonthlyData) — 그때 숫자를 굳힌다 */
+    data: Record<string, unknown>;
+    /** 담당자만 보는 주의(못 읽은 칸 등) — 사장님 화면에는 안 나간다 */
+    warnings: string[];
+    /** 숫자를 굳힌 때(ISO) */
+    built_at: string;
+  };
+  created_by: string;
+  created_at: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  linked_at: string | null;
+  sent_at: string | null;
+  revoked_at: string | null;
+  views: { count: number; first_at: string | null; last_at: string | null };
+}

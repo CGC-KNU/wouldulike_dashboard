@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { serviceToken } from "./serviceAuth";
 import { appendDraftItem, patchDraftItem, readDraft, writeDraft } from "./store";
-import type { StoreReport } from "./types";
+import type { MonthlyStoreReport, StoreReport } from "./types";
 import { koyebFetch } from "./koyeb";
 
 /**
@@ -142,3 +142,49 @@ export async function getReportAsCron(id: string, token: string): Promise<StoreR
   const d = (await res.json()) as { report: StoreReport };
   return normalize(d.report);
 }
+
+// ── 가게 월간 보고서(kind=monthly) ───────────────────────────────────────────
+// 같은 백엔드 저장소를 쓴다. 백엔드 목록은 기본이 게시물만이라(게시물 화면·14일차 자동이 게시물 스냅샷을 전제한다)
+// 월간은 ?kind=monthly 로 따로 읽는다. 백엔드가 없는 로컬에서는 초안 파일도 따로 둔다 — 섞이면 게시물 화면이 깨진다.
+
+const MONTHLY_KEY = "probe_monthly_reports";
+const monthlySeed = (): MonthlyStoreReport[] => [];
+const normalizeMonthly = (r: MonthlyStoreReport): MonthlyStoreReport => normalize(r as never) as unknown as MonthlyStoreReport;
+
+/** 그 달(snapshot.period) 것만 — 백엔드는 달로 거르지 못해 id 꼴(`mon-<매장>-<YYYYMM>`)로 거른다 */
+export async function listMonthlyReports(period?: string): Promise<MonthlyStoreReport[]> {
+  const suffix = period ? `-${period.replace("-", "")}` : null;
+  const keep = (r: MonthlyStoreReport) => !suffix || r.id.endsWith(suffix);
+  if (!reportsOnBackend()) return readDraft<MonthlyStoreReport[]>(MONTHLY_KEY, monthlySeed).filter(keep);
+  const d = await call<{ reports: MonthlyStoreReport[] }>("/reports/?kind=monthly");
+  return (d?.reports ?? []).map(normalizeMonthly).filter(keep);
+}
+
+export async function getMonthlyReport(id: string): Promise<MonthlyStoreReport | null> {
+  if (!reportsOnBackend()) return readDraft<MonthlyStoreReport[]>(MONTHLY_KEY, monthlySeed).find((r) => r.id === id) ?? null;
+  const d = await call<{ report: MonthlyStoreReport }>(`/reports/${encodeURIComponent(id)}/`);
+  return d && d.report.kind === "monthly" ? normalizeMonthly(d.report) : null;
+}
+
+export async function createMonthlyReport(r: MonthlyStoreReport): Promise<MonthlyStoreReport> {
+  if (!reportsOnBackend()) return appendDraftItem<MonthlyStoreReport>(MONTHLY_KEY, monthlySeed, r);
+  const d = await call<{ report: MonthlyStoreReport }>("/reports/", { method: "POST", body: JSON.stringify(r) });
+  if (!d) throw new ReportStoreError(502, "보고서를 저장하지 못했습니다.");
+  return normalizeMonthly(d.report);
+}
+
+export async function patchMonthlyReport(id: string, patch: Partial<MonthlyStoreReport>): Promise<MonthlyStoreReport | null> {
+  if (!reportsOnBackend()) return patchDraftItem<MonthlyStoreReport>(MONTHLY_KEY, monthlySeed, id, patch);
+  const d = await call<{ report: MonthlyStoreReport }>(`/reports/${encodeURIComponent(id)}/`, { method: "PATCH", body: JSON.stringify(patch) });
+  return d ? normalizeMonthly(d.report) : null;
+}
+
+/** 초안만 지운다 — 다시 세서 새로 만들 때. 보낸(SENT) 것은 되돌리기(REVOKED)로 남긴다(호출부가 막는다). */
+export async function deleteMonthlyReport(id: string): Promise<void> {
+  if (!reportsOnBackend()) {
+    writeDraft<MonthlyStoreReport[]>(MONTHLY_KEY, readDraft<MonthlyStoreReport[]>(MONTHLY_KEY, monthlySeed).filter((r) => r.id !== id));
+    return;
+  }
+  await call(`/reports/${encodeURIComponent(id)}/`, { method: "DELETE" });
+}
+
