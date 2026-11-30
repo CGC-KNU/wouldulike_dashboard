@@ -58,6 +58,8 @@ import AppRail from "./_shared/AppRail";
 import HeaderTools from "./_shared/HeaderTools";
 import { TOOLS, slackUrl, type ToolKey } from "@/lib/satellite";
 import { useSatelliteStatus, navBadges } from "./_shared/useSatelliteStatus";
+import ProbeSubTabs from "./probe/ProbeSubTabs";
+import { probeGroupOf, probeGroups } from "./probe/nav";
 import { useWeekIssues } from "./_shared/useWeekIssues";
 import Satty from "./_shared/Satty";
 import { Spinner } from "@/app/dashboard/admin/_shared/ui";
@@ -2271,10 +2273,11 @@ type Product = "papillon" | "astro" | "hubble" | "aether" | "probe" | "castor" |
  * "재무" 대신 **정산** — 입금 확인과 계산서 발행은 둘 다 '받을 돈을 마무리하는 일'이라 그 말이 맞다.
  * 묶음은 화면이 아니다. 권한으로 빠진 탭은 묶음에서도 빠지고, 다 빠지면 묶음도 안 보인다.
  */
-/** Probe 메뉴 — 홈, 「운영」(할 일이 생기는 곳), 「지표」(보는 곳). 1022 목업 */
-const PROBE_NAV_HEADS: Record<string, string> = { "probe-reports": "운영", "probe-metrics": "지표" };
-function probeNav(tabs: { key: string; label: string }[]): { key: string; label: string; heading?: boolean }[] {
-  return tabs.flatMap((t) => (PROBE_NAV_HEADS[t.key] ? [{ key: `head-${t.key}`, label: PROBE_NAV_HEADS[t.key], heading: true }, { key: t.key, label: t.label }] : [{ key: t.key, label: t.label }]));
+/** Probe 메뉴 — 대상별 다섯 칸(홈 · 매장 · 사용자 · 인스타 · 이벤트). 칸 안 화면은 본문 위 탭으로 고른다. 1130 (probe/nav.ts) */
+function probeNav(tabs: { key: string }[]): { key: string; label: string; icon: string; also: string[] }[] {
+  return probeGroups(new Set(tabs.map((t) => t.key))).map((g) => ({
+    key: g.items[0].tab, label: g.label, icon: g.icon, also: g.items.slice(1).map((i) => i.tab),
+  }));
 }
 const ASTRO_NAV_GROUPS: { key: string; label: string; items: string[] }[] = [
   { key: "astro-partners", label: "파트너 관리", items: ["astro-ops", "astro-contracts", "astro-leads"] },
@@ -2347,7 +2350,7 @@ const PRODUCTS: {
     key: "probe",
     name: "Probe",
     subtitle: "지표 · 데이터 분석",
-    description: "매장 리포트 · 마일리지 추첨 · 매장·앱·웹 지표 · 정합성",
+    description: "매장 지표·리포트 · 앱·웹 사용자 · 인스타 · 마일리지·설문 · 정합성",
     tabs: ["probe-home", "probe-reports", "probe-mileage", "probe-surveys", "probe-quality", "probe-metrics", "probe-live", "probe-app", "probe-web", "probe-signups", "probe-qr", "probe-insta"],
     ready: true,
   },
@@ -2771,6 +2774,10 @@ export default function AdminHomePage() {
           {activeTab === "astro-billing" && <BillingBoard actor={actorName} onGo={go} />}
 
           {/* Probe: 지표·데이터. 정합성 점검의 '고치러 가기'는 다른 제품의 탭으로도 뛴다. */}
+          {selectedProduct === "probe" && (() => {
+            const groups = probeGroups(new Set(productTabs.map((t) => t.key)));
+            return <ProbeSubTabs group={probeGroupOf(activeTab, groups)} active={activeTab} badges={navBadges(satStatus)} onSelect={(key) => { setActiveTab(key as Tab); syncUrl(key); }} />;
+          })()}
           {activeTab === "probe-home" && <ProbeHome onGo={go} />}
           {activeTab === "probe-reports" && <Reports onGo={go} />}
           {activeTab === "probe-mileage" && <MileageOps actor={actorName} />}
