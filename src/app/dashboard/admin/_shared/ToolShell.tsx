@@ -72,7 +72,7 @@ import { focusRing } from "./ui";
 export interface ToolNavItem {
   key: string;
   label: string;
-  /** 묶음 이름만 적는 줄 — 화면이 아니다. 좁은 화면(가로 메뉴줄)에서는 숨긴다. Probe 「운영 / 지표」(1022 목업) */
+  /** 묶음 이름만 적는 줄 — 화면이 아니다. 좁은 화면(가로 메뉴줄)에서는 숨긴다. (Probe 「운영 / 지표」가 쓰던 것, 1130 부터 안 씀) */
   heading?: boolean;
   /** 위에 가는 선을 하나 긋는다 — Papillon 목업의 묶음 구분을 그대로 살린다. */
   sepBefore?: boolean;
@@ -82,6 +82,13 @@ export interface ToolNavItem {
    * 접힌 동안 배지는 안쪽 것을 합쳐 묶음에 단다. 접힘 상태는 이 브라우저에 남는다.
    */
   children?: ToolNavItem[];
+  /**
+   * 이 칸이 함께 맡는 다른 화면들 — 그 화면이 열려 있어도 이 칸이 켜지고, 배지는 합쳐 단다.
+   * 묶음 안 화면을 본문 위 탭으로 고르는 메뉴(Probe 1130)용. 누르면 key 화면이 열린다.
+   */
+  also?: string[];
+  /** 아이콘을 key 대신 이 이름으로 고른다 (NAV_ICON 키) */
+  icon?: string;
 }
 
 const GROUPS_KEY = "toolshell.groups.v1";
@@ -130,6 +137,8 @@ const NAV_ICON: Record<string, typeof IconBuildingStore> = {
   "probe-surveys": IconClipboardList,
   "probe-reports": IconFileDescription,
   "probe-insta": IconBrandInstagram,
+  "probe-g-store": IconBuildingStore,
+  "probe-g-users": IconUsersGroup,
   "hubble-map": IconMap2,
   "hubble-watch": IconTimelineEvent,
   "orbit-board": IconLayoutKanban,
@@ -279,7 +288,9 @@ export default function ToolShell({
                   </li>
                 );
               }
-              return <NavLeaf key={n.key} n={n} on={activeKey === n.key} badge={badges[n.key]} onSelect={onSelect} />;
+              const keys = [n.key, ...(n.also ?? [])];
+              const badge = keys.reduce((m, k) => m + (badges[k] ?? 0), 0);
+              return <NavLeaf key={n.key} n={n} on={keys.includes(activeKey)} badge={badge || undefined} onSelect={onSelect} />;
             })}
           </ul>
         </nav>
@@ -366,7 +377,7 @@ export function Dock({ tools, active, onSwitch, onHome, libra }: ToolDock) {
 
 /** 사이드바 한 줄 — 묶음 안팎이 같은 모양이라 한 곳에서 그린다. */
 function NavLeaf({ n, on, badge, onSelect, nested }: { n: ToolNavItem; on: boolean; badge?: number; onSelect: (key: string) => void; nested?: boolean }) {
-  const Icon = NAV_ICON[n.key] ?? IconLayoutGrid;
+  const Icon = NAV_ICON[n.icon ?? n.key] ?? IconLayoutGrid;
   /* 폰의 가로 메뉴줄에서 지금 탭이 화면 밖이면 보이게 민다 — 탭이 바뀔 때만 (0929) */
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
