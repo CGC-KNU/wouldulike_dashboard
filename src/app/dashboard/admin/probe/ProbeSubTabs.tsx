@@ -27,7 +27,7 @@ export default function ProbeSubTabs({ group, active, badges = {}, onSelect }: {
                 onClick={() => onSelect(it.tab)}
                 aria-current={on ? "page" : undefined}
                 className={`inline-flex items-center gap-1.5 h-10 px-3 border-b-2 text-[13px] font-semibold whitespace-nowrap touch-manipulation transition-colors duration-150 ${focusRing} ${
-                  on ? "border-navy text-navy" : "border-transparent text-gray-500 hover:text-gray-900"
+                  on ? "border-navy text-navy [:root[data-theme=dark]_&]:border-[#9A9CF2]" : "border-transparent text-gray-500 hover:text-gray-900"
                 }`}
               >
                 {it.label}
