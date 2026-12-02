@@ -254,6 +254,14 @@ export async function GET() {
               + (s2c.claimed < 10 ? " · 표본이 얕어 비율보다 건수를 보십시오" : "")
             : "매장 상세와 쿠폰 발급을 (기기·세션·매장)으로 잇는다 — BigQuery 조회 전" },
         { key: "coupon_issued", label: "쿠폰 발급", value: n("coupon_issued_this_month"), unit: "건", source: "backend", period: "month", note: issuedList ? `경로: ${issuedList}${bySource.length > 3 ? ` 외 ${bySource.length - 3}개 경로` : ""}` : undefined },
+        // 1202 민찬: 발급 수 옆에 「몇 명이 받았나」. 백엔드가 아직 이 칸을 모르면(#227 배포 전) null → 「미확인」 대신 pending
+        { key: "coupon_issued_users", label: "쿠폰 받은 사람", value: n("coupon_issued_users_this_month"), unit: "명", source: "backend", period: "month",
+          ...(n("coupon_issued_users_this_month") === null ? { status: "pending" as const } : {}),
+          note: (() => {
+            const people = n("coupon_issued_users_this_month"), issued = n("coupon_issued_this_month");
+            const per = people && issued !== null ? ` · 한 사람당 ${Math.round((issued / people) * 10) / 10}장` : "";
+            return `이번 달 쿠폰을 한 장이라도 받은 계정 수 — 여러 장 받아도 1명, 취소 · 테스트 계정 제외${per}. 안 쓰고 만료된 쿠폰은 쿠폰함을 열 때 지워져 달 중간에도 줄 수 있습니다(지난 달은 월말 스냅샷)`;
+          })() },
         { key: "coupon_code_share", label: "코드 입력으로 받은 비중", value: s && issuedTotal > 0 ? Math.round((codeIssued / issuedTotal) * 1000) / 10 : null, unit: "%", source: "backend", period: "month",
           note: s && issuedTotal > 0 ? `발급 ${issuedTotal.toLocaleString()}건 중 ${codeIssued.toLocaleString()}건(${codeParts.map(([k, v]) => `${ko(k)} ${v.issued.toLocaleString()}`).join(" · ") || "없음"}). 그중 쓰인 건 ${codeRedeemed.toLocaleString()}장 — 높을수록 「발급 → 사용」이 이 경로 얘기다` : undefined },
         { key: "coupon_used", label: "쿠폰 사용", value: n("coupon_redeemed_this_month"), unit: "건", source: "backend", period: "month", note: s ? "지난달 발급분을 이번 달에 쓴 것도 센다" : undefined },
