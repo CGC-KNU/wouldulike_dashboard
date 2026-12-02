@@ -71,6 +71,7 @@ jobs:
           # ① 원래 돌아야 했던 날 — 10:10 KST 정시면 오늘, 늦게(다음 날 새벽까지) 돌아도 그날
           TARGET=${DATE_IN:-$(TZ=Asia/Seoul date -d '-10 hours -10 minutes' +%F)}
           [[ "$TARGET" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::date 는 YYYY-MM-DD ($TARGET)"; exit 1; }
+          [[ "$TARGET" > "$TODAY" ]] && { echo "::error::$TARGET 은 아직 오지 않은 날입니다 (오늘 $TODAY KST)"; exit 1; }
           # ② 오늘을 09:30 KST 전에 보면 수집 시각 전이다 — 알리지 않는다
           if [ "$TARGET" = "$TODAY" ] && [ "$NOW" -lt 0930 ]; then
             echo "::notice::$TARGET 일일 수집(09:00 KST) 전이라 건너뜁니다 (지금 $NOW KST)"; exit 0
