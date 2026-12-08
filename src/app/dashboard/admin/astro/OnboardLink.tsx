@@ -107,10 +107,10 @@ export default function OnboardLink({ rid, lid = null, name, campus, tier, fee, 
         <div className="mt-2 w-full rounded-xl border border-navy/20 bg-navy/[0.03] p-3">
           {!out ? (
             <>
-              <p className="text-[12px] text-gray-600 mb-2">사장님께 카톡으로 보낼 링크입니다. 계약(약관 동의)·PIN·혜택·입금·키트까지 이 링크 안에서 끝납니다.</p>
+              <p className="text-[12px] text-gray-600 mb-2">파트너께 카톡으로 보낼 링크입니다. 계약(약관 동의)·PIN·혜택·입금·키트까지 이 링크 안에서 끝납니다.</p>
               <p className="text-[12px] mb-2">
                 {ownerPhone
-                  ? <span className="text-gray-700">사장님 연락처 <b>{ownerPhone}</b> · 이 링크는 사장님께만 카톡으로 보내 주세요(번호 인증은 없습니다).</span>
+                  ? <span className="text-gray-700">파트너 연락처 <b>{ownerPhone}</b> · 이 링크는 파트너께만 카톡으로 보내 주세요(번호 인증은 없습니다).</span>
                   : <span className="text-amber-800">
                       이 매장에는 <b>대표자 연락처가 없습니다.</b> 그러면 <b>링크를 받은 누구나</b> 아무 카카오 계정으로 그 매장 점주가 됩니다 —
                       카톡으로 전달된 링크도 그대로 열립니다. 아래 운영 항목에 번호를 먼저 넣어 주세요.
@@ -122,13 +122,13 @@ export default function OnboardLink({ rid, lid = null, name, campus, tier, fee, 
               )}
               {pinState === "owner" && (
                 <p className="mb-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[12px] text-gray-700">
-                  사장님이 이미 PIN 을 정하셨습니다. <b>그 PIN 은 그대로 둡니다</b> — 새 링크로 들어오셔도 PIN 을 다시 정하실 필요가 없습니다.
+                  파트너가 이미 PIN 을 정하셨습니다. <b>그 PIN 은 그대로 둡니다</b> — 새 링크로 들어오셔도 PIN 을 다시 정하실 필요가 없습니다.
                 </p>
               )}
               {pinState === "unreadable" && (
                 <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
                   <b>9/25~9/28 사이에 정한 PIN 이 걸려 있어 지금은 읽을 수 없습니다.</b> 다시 발급하면 임시 PIN 으로 바뀌고,
-                  사장님이 링크에서 새로 정하시게 됩니다. 손님 적립에도 쓰는 번호라, 이미 장사에 쓰고 있다면 사장님께 먼저 말씀해 주세요.
+                  파트너가 링크에서 새로 정하시게 됩니다. 손님 적립에도 쓰는 번호라, 이미 장사에 쓰고 있다면 파트너께 먼저 말씀해 주세요.
                 </div>
               )}
               <div className="grid grid-cols-2 gap-2">
@@ -139,7 +139,7 @@ export default function OnboardLink({ rid, lid = null, name, campus, tier, fee, 
                   {/* 계약서와 입금 안내에 찍히는 건 아래 '실제 청구' 금액이다. 두 숫자를 같이 보여 줘야 별도/포함을 헷갈리지 않는다. */}
                   {plan !== "FREE" && (() => {
                     const base = Number((feeIn || defaultFeeText).replace(/\D/g, "")) || 0;
-                    return <p className="text-[12px] text-gray-600 -mt-1">사장님께는 <b className="text-gray-900">월 {(base + Math.round(base * 0.1)).toLocaleString()}원</b> 으로 안내됩니다 <span className="text-gray-400">({base.toLocaleString()} + 부가세 {Math.round(base * 0.1).toLocaleString()})</span></p>;
+                    return <p className="text-[12px] text-gray-600 -mt-1">파트너께는 <b className="text-gray-900">월 {(base + Math.round(base * 0.1)).toLocaleString()}원</b> 으로 안내됩니다 <span className="text-gray-400">({base.toLocaleString()} + 부가세 {Math.round(base * 0.1).toLocaleString()})</span></p>;
                   })()}
                 </div>
               </div>
@@ -148,7 +148,7 @@ export default function OnboardLink({ rid, lid = null, name, campus, tier, fee, 
               {blocked && (
                 <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
                   <b>운영 중인 매장이라 막았습니다.</b> 같은 버튼을 다시 눌러도 결과는 같습니다.<br />
-                  · 사장님께 <b>현재 매장 번호</b>를 안내해 점주 대시보드로 바로 로그인하시게 해 주세요.<br />
+                  · 파트너께 <b>현재 매장 번호</b>를 안내해 점주 대시보드로 바로 로그인하시게 해 주세요.<br />
                   · 정말 새로 온보딩해야 하면 매장 상세에서 <b>계약 시작일·계약일</b>을 비우고 다시 시도하세요(손님 적립이 새 PIN 으로 바뀝니다).
                 </div>
               )}
@@ -156,7 +156,7 @@ export default function OnboardLink({ rid, lid = null, name, campus, tier, fee, 
               {/* 실수로 발급한 뒤 되돌리는 길 — 원래 PIN 은 시트 '계약 세부사항' PIN 번호 열에 있다 */}
               <details className="mt-3">
                 <summary className="text-[11.5px] text-gray-500 cursor-pointer">실수로 발급했다면 — PIN 되돌리기</summary>
-                <p className="text-[11.5px] text-gray-500 mt-1 mb-1.5">사장님이 쓰시던 원래 매장 번호를 넣으면 그대로 되돌립니다. 아래 <b>식당 관리 → 매장 PIN</b> 칸이 실제 동작하는 값이고, 운영 필드의 <b>PIN 번호</b> 는 시트를 비추는 메모입니다.</p>
+                <p className="text-[11.5px] text-gray-500 mt-1 mb-1.5">파트너가 쓰시던 원래 매장 번호를 넣으면 그대로 되돌립니다. 아래 <b>식당 관리 → 매장 PIN</b> 칸이 실제 동작하는 값이고, 운영 필드의 <b>PIN 번호</b> 는 시트를 비추는 메모입니다.</p>
                 <div className="flex items-end gap-2">
                   <Field label="원래 PIN"><Input inputMode="numeric" maxLength={6} value={restorePin} onChange={(e) => setRestorePin(e.target.value.replace(/\D/g, ""))} placeholder="0000" className="w-24" /></Field>
                   <Button size="sm" disabled={busy || restorePin.length < 4} onClick={async () => {
@@ -165,7 +165,7 @@ export default function OnboardLink({ rid, lid = null, name, campus, tier, fee, 
                       const r = await fetch("/api/onboard/restore-pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rid, pin: restorePin }) });
                       const j = (await r.json().catch(() => ({}))) as { detail?: string; ok?: boolean; already?: boolean };
                       if (!r.ok || !j.ok) throw new Error(j.detail ?? `복구 실패 (${r.status})`);
-                      setRestored(j.already ? "이미 그 PIN 이었습니다. 바뀐 것 없습니다." : `${name} PIN 을 되돌렸습니다. 사장님은 원래 PIN 으로 로그인하실 수 있습니다.`);
+                      setRestored(j.already ? "이미 그 PIN 이었습니다. 바뀐 것 없습니다." : `${name} PIN 을 되돌렸습니다. 파트너는 원래 PIN 으로 로그인하실 수 있습니다.`);
                       setRestorePin(""); setHasPin(true);
                     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
                   }}>되돌리기</Button>
@@ -177,7 +177,7 @@ export default function OnboardLink({ rid, lid = null, name, campus, tier, fee, 
               <p className="text-[12px] text-gray-700 mb-1"><b>#{out.short_id}</b> · {new Date(out.expires_at).toLocaleDateString("ko-KR")}까지 유효 · 채널에는 토큰이 안 올라갑니다</p>
               {out.replaced && (
                 <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
-                  <b>사장님이 전에 정하신 PIN 은 더 이상 안 됩니다.</b> 이 링크를 열면 처음처럼 카카오 로그인 → PIN 을 다시 정하시게 됩니다. 사장님께 그렇게 말씀해 주세요.
+                  <b>파트너가 전에 정하신 PIN 은 더 이상 안 됩니다.</b> 이 링크를 열면 처음처럼 카카오 로그인 → PIN 을 다시 정하시게 됩니다. 파트너께 그렇게 말씀해 주세요.
                 </div>
               )}
               <div className="flex gap-1 items-center"><Input readOnly value={out.url} className="text-[11px]" /><Button size="sm" icon={copied === "url" ? <IconCheck /> : <IconCopy />} onClick={() => copy("url")}>{copied === "url" ? "복사됨" : "URL"}</Button></div>
@@ -190,7 +190,7 @@ export default function OnboardLink({ rid, lid = null, name, campus, tier, fee, 
                 </p>
               )}
               {talk?.configured && !ownerPhone && (
-                <p className="text-[11.5px] text-amber-700 mt-1.5">사장님 번호가 없어 알림톡을 보낼 수 없습니다 — 매장에 번호를 먼저 적어 주세요.</p>
+                <p className="text-[11.5px] text-amber-700 mt-1.5">파트너 번호가 없어 알림톡을 보낼 수 없습니다 — 매장에 번호를 먼저 적어 주세요.</p>
               )}
             </>
           )}

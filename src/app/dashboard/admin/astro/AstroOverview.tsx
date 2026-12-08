@@ -10,7 +10,7 @@ import NewStorePanel from "./NewStorePanel";
 import CampusMark from "./CampusMark";
 import TestStoreDelete from "./TestStoreDelete";
 import EndContractButton from "./EndContractButton";
-import OnboardReconcile from "./OnboardReconcile";
+import OnboardReconcile, { useReconcileItems } from "./OnboardReconcile";
 import { defaultMonthlyFee, feeHint } from "@/lib/draft/pricing";
 
 /**
@@ -55,6 +55,7 @@ const campusOf = (r: StoreRow): Campus => r.ops?.campus ?? "경북대";
 const cachedStores: { rows: StoreRow[]; invoices: TaxInvoice[] } = { rows: [], invoices: [] };
 
 export default function AstroOverview({ actor, onGo }: { actor: string; onGo?: (tab: string) => void }) {
+  const reconcile = useReconcileItems();
   const [rows, setRows] = useState<StoreRow[]>([]);
   const [invoices, setInvoices] = useState<TaxInvoice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -212,7 +213,7 @@ export default function AstroOverview({ actor, onGo }: { actor: string; onGo?: (
         <Kpi label="학기/방학 미정" value={loading ? "-" : stuck.season.length} hint="방학 전 점주 확인 필요" onClick={() => setFilter("season")} active={filter === "season"} />
       </div>
 
-      <OnboardReconcile onDone={() => load(true)} />
+      <OnboardReconcile items={reconcile.items} actor={actor} onChanged={() => { reconcile.reload(); load(true); }} />
 
       <Card flush title={`매장 ${visible.length}곳`}
         actions={<FilterPills label="매장 범위" value={filter === "paid" ? "paid" : filter === "all" ? "all" : filter === "ended" ? "ended" : filter === "test" ? "test" : "stuck"} onChange={(v) => setFilter(v === "stuck" ? "unpaid" : (v as Filter))} options={[{ key: "all", label: "전체", count: affiliate.length }, { key: "paid", label: "유료", count: paid.length }, { key: "stuck", label: "막힘", count: stuck.unpaid.length }, ...(endedAll.length ? [{ key: "ended", label: "계약 종료", count: ended.length }] : []), ...(testAll.length ? [{ key: "test", label: "테스트", count: test.length }] : [])]} />}>

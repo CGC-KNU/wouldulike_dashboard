@@ -5,7 +5,9 @@ import { IconBuildingStore, IconFileText, IconPlus, IconRefresh, IconSearch } fr
 import { Button, Card, Chip, Empty, FilterPills, Input, PageHeader, Segmented, Skeleton, Table, Td, Th, type ChipTone } from "../_shared/ui";
 import { allCampuses } from "./CampusPicker";
 import OnboardLink from "./OnboardLink";
-import OnboardReconcile from "./OnboardReconcile";
+import OnboardReconcile, { ConflictLine, resultText, useReconcileItems, type Conflict, type ReconcileResult } from "./OnboardReconcile";
+import StoreBenefitModal from "../_shared/StoreBenefitModal";
+import type { StoreOps, StoreRow } from "@/lib/draft/types";
 import SpecialApprovals from "./SpecialApprovals";
 import JoinApplications from "./JoinApplications";
 import CampusMark from "./CampusMark";
@@ -56,11 +58,27 @@ function CheckChips({ c, email }: { c: Check; email?: string | null }) {
   );
 }
 
-/** [상세] 팝업 — 사장님이 적은 값과 등록한 혜택·사진 전부 */
-function DetailModal({ rid, name, onClose, conflicts = [], onTake, canApprove, onApprove, approving }: {
+/**
+ * 「다음 할 일」 — 온보딩 끝·종이계약 매장은 등록 현황에서 뽑는다 (1208 민열님: 늘 「할 일 없음」이던 자리).
+ * 순서가 곧 중요도다 — 쿠폰이 없으면 앱에서 쓸 게 없다. 특별쿠폰은 선택이라 할 일이 아니다.
+ * `edit` 은 쿠폰·스탬프 편집기로, `detail` 은 [상세]로 연다.
+ */
+const NEXT: { key: "coupon" | "photos" | "email" | "pin" | "stamp"; label: string; open: "edit" | "detail" }[] = [
+  { key: "coupon", label: "쿠폰 정하기", open: "edit" },
+  { key: "photos", label: "사진 받기", open: "detail" },
+  { key: "email", label: "이메일 받기", open: "detail" },
+  { key: "pin", label: "PIN 정하기", open: "detail" },
+  { key: "stamp", label: "스탬프 정하기", open: "edit" },
+];
+function nextTodos(c: Check, email?: string | null) {
+  const missing = { coupon: !c.coupons.length, photos: !c.photos.length, email: !email, pin: !c.pin, stamp: !c.stamp.on };
+  return NEXT.filter((n) => missing[n.key]);
+}
+
+/** [상세] 팝업 — 파트너가 적은 값과 등록한 혜택·사진 전부 */
+function DetailModal({ rid, name, onClose, conflicts = [], actor, onChanged, canApprove, onApprove, approving }: {
   rid: number; name: string; onClose: () => void;
-  conflicts?: { field: string; label: string; ours: string; theirs: string }[];
-  onTake?: (c: { field: string; label: string; ours: string }) => void;
+  conflicts?: Conflict[]; actor: string; onChanged: (msg: { ok: boolean; text: string }) => void;
   canApprove?: boolean; onApprove?: () => void; approving?: boolean;
 }) {
   const [d, setD] = useState<{ entered: Record<string, string | number | null> | null; check: Check } | null>(null);
@@ -80,16 +98,13 @@ function DetailModal({ rid, name, onClose, conflicts = [], onTake, canApprove, o
         {d && (<>
           {conflicts.length > 0 && (
             <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
-              <p className="text-[12.5px] font-semibold text-amber-900 mb-1.5">이미 적혀 있던 값과 다른 칸 {conflicts.length}개 — 승인해도 바뀌지 않습니다</p>
-              {conflicts.map((c) => (
-                <div key={c.field} className="flex items-center justify-between gap-2 py-1 text-[12.5px]">
-                  <span><b>{c.label}</b> <span className="text-gray-600">지금</span> {c.theirs} <span className="text-gray-400">→</span> <span className="text-gray-600">사장님</span> <b>{c.ours}</b></span>
-                  {onTake && <button type="button" className="shrink-0 rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[12px] font-semibold" onClick={() => onTake(c)}>사장님 값으로</button>}
-                </div>
-              ))}
+              <p className="text-[12.5px] font-semibold text-amber-900 mb-1.5">이미 적혀 있던 값과 다른 칸 {conflicts.length}개 — 승인해도 바뀌지 않습니다. 칸마다 골라 주세요.</p>
+              <ul className="divide-y divide-amber-100">
+                {conflicts.map((c) => <ConflictLine key={c.field} rid={rid} c={c} actor={actor} onChanged={onChanged} />)}
+              </ul>
             </div>
           )}
-          <p className="text-[12px] font-semibold text-gray-500 mb-1">사장님이 적은 값</p>
+          <p className="text-[12px] font-semibold text-gray-500 mb-1">파트너가 적은 값</p>
           {e ? (<div className="mb-4">
             <Row k="대표자" v={e.owner_name as string} /><Row k="사업자번호" v={e.biz_no as string} /><Row k="휴대폰" v={e.phone as string} /><Row k="이메일" v={e.email as string} />
             <Row k="플랜" v={`${e.plan ?? ""}${e.fee ? ` · 월 ${Number(e.fee).toLocaleString()}원` : ""}`} /><Row k="개시일" v={e.starts_on as string} />
@@ -125,7 +140,7 @@ const TONE: Record<Stage, ChipTone> = { 승인대기: "amber", 완료: "green", 
  * 내부 키(Stage)는 API 와 맞추느라 그대로 두고, 사람에게 보이는 말만 바꾼다.
  */
 const LABEL: Record<Stage, string> = {
-  후보: "매장 만들기 전", 미발급: "링크 안 보냄", 대기: "사장님 미접속", 동의: "사장님 등록 중",
+  후보: "매장 만들기 전", 미발급: "링크 안 보냄", 대기: "파트너 미접속", 동의: "파트너 등록 중",
   승인대기: "우리 확인 필요", 완료: "온보딩 끝", 종이계약: "종이 계약(기존)",
 };
 /** 흐름 순서 — 필터 알약도 이 순서로 */
@@ -167,19 +182,24 @@ export default function ContractBoard({ actor, onGo }: { actor: string; onGo?: (
     setApplying(r.rid);
     try {
       const res = await fetch("/api/onboard/reconcile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rids: [r.rid] }) });
-      const j = (await res.json().catch(() => ({}))) as { applied?: { summary: string }[]; failed?: { detail: string }[]; detail?: string };
-      const f = j.failed?.[0];
-      setRowMsg((m) => ({ ...m, [r.rid!]: f ? { ok: false, text: `승인하지 못했습니다 — ${f.detail}` } : res.ok ? { ok: true, text: j.applied?.[0]?.summary ? `승인했습니다 — ${j.applied[0].summary}` : "승인할 것이 없었습니다." } : { ok: false, text: j.detail ?? `실패 (${res.status})` } }));
-      load();
+      const j = (await res.json().catch(() => ({}))) as ReconcileResult;
+      const a = j.applied?.[0], f = j.failed?.[0], sk = j.skipped?.[0];
+      setRowMsg((m) => ({ ...m, [r.rid!]: !res.ok ? { ok: false, text: j.detail ?? `실패 (${res.status})` }
+        : f ? { ok: false, text: `승인하지 못했습니다 — ${f.detail}` }
+        : a ? { ok: true, text: `승인했습니다 — ${a.summary}` }
+        : sk ? { ok: false, text: `승인하지 않았습니다 — ${sk.detail}` }
+        : { ok: false, text: resultText(j) } }));
+      reloadAll();
     } catch { setRowMsg((m) => ({ ...m, [r.rid!]: { ok: false, text: "서버에 연결하지 못했습니다." } })); }
     finally { setApplying(null); }
   }
-  async function takeOwnerValue(r: Row, c: { field: string; label: string; ours: string }) {
+  /** 쿠폰·스탬프 편집기 — 메인 매장 줄과 같은 것(StoreBenefitModal). 영업 기록 칸을 비우지 않게 운영 행을 먼저 읽는다. */
+  const [benefitOf, setBenefitOf] = useState<StoreRow | null>(null);
+  async function openBenefits(r: Row) {
     if (r.rid === null) return;
-    const v = c.field === "monthly_fee" ? Number(c.ours) : c.ours;
-    const res = await fetch(`/api/astro/stores/${r.rid}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [c.field]: v, updated_by: `${actor} · 온보딩 값 채택` }) });
-    setRowMsg((m) => ({ ...m, [r.rid!]: res.ok ? { ok: true, text: `${c.label}을(를) 사장님 값으로 바꿨습니다.` } : { ok: false, text: `${c.label} 을(를) 바꾸지 못했습니다 (${res.status}).` } }));
-    load();
+    const j = (await fetch(`/api/astro/stores/${r.rid}`, { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null)) as { ops?: StoreOps | null } | null;
+    if (!j) { setRowMsg((m) => ({ ...m, [r.rid!]: { ok: false, text: "매장 정보를 읽지 못했습니다." } })); return; }
+    setBenefitOf({ restaurant_id: r.rid, name: r.name, tier: r.tier, is_affiliate: true, ops: j.ops ?? null });
   }
 
   const [makeDups, setMakeDups] = useState<Record<string, DupStore[]>>({});
@@ -211,6 +231,17 @@ export default function ContractBoard({ actor, onGo }: { actor: string; onGo?: (
   }, []);
   useEffect(load, [load]);
 
+  /**
+   * 온보딩 반영 대기 — 배너와 행의 [승인]이 **같은 것**을 본다(1208). 한 번 읽어 둘 다에 내려 준다.
+   * 승인·값 고르기 뒤에는 둘 다 다시 읽는다(reloadAll).
+   */
+  const { items: rec, reload: loadRec } = useReconcileItems();
+  const reloadAll = useCallback(() => { load(); loadRec(); }, [load, loadRec]);
+  const recOf = useMemo(() => new Map((rec ?? []).map((i) => [i.rid, i])), [rec]);
+  /** 행에 [승인]을 띄울지 — 반영 목록을 아직 못 읽었으면 현황판 단계로 */
+  const canApprove = (r: Row) => r.rid !== null && (rec ? Boolean(recOf.get(r.rid)?.actionable) : r.stage === "승인대기");
+  const conflictsOf = (r: Row): Conflict[] => (r.rid !== null && rec ? recOf.get(r.rid)?.conflicts ?? [] : r.conflicts ?? []);
+
   const campuses = useMemo(() => allCampuses((rows ?? []).map((r) => r.campus)), [rows]);
   const countIn = (c: string) => (rows ?? []).filter((r) => (r.campus ?? "") === c).length;
   const scoped = useMemo(() => {
@@ -224,10 +255,10 @@ export default function ContractBoard({ actor, onGo }: { actor: string; onGo?: (
     <>
       <PageHeader
         title="파트너 계약"
-        description="매장을 추가하고, 링크를 내고, 사장님이 계약·혜택 등록을 마치기까지. 어디서 멈춰 있는지 봅니다."
+        description="매장을 추가하고, 링크를 내고, 파트너가 계약·혜택 등록을 마치기까지. 어디서 멈춰 있는지 봅니다."
         actions={
           <>
-            <Button icon={<IconRefresh size={16} />} disabled={busy} onClick={load}>{busy ? "읽는 중…" : "새로고침"}</Button>
+            <Button icon={<IconRefresh size={16} />} disabled={busy} onClick={reloadAll}>{busy ? "읽는 중…" : "새로고침"}</Button>
             {/* 1012 민열님: 새로고침과 파트너 추가 사이 — 허블 매장명으로 표지를 채운 제안서 PDF */}
             <Button icon={<IconFileText size={16} />} onClick={() => setProposal(true)}>제안서 만들기</Button>
             <Button variant="primary" icon={<IconPlus />} onClick={() => setAdding(true)}>파트너 추가</Button>
@@ -250,11 +281,12 @@ export default function ContractBoard({ actor, onGo }: { actor: string; onGo?: (
       )}
 
       {/* 승인이 먼저다 — 사장님은 등록했다고 생각하는데 앱에는 안 나가고 있는 상태라 제일 급하다 */}
-      <JoinApplications onDone={load} />
-      <SpecialApprovals onDone={load} />
-      <OnboardReconcile onDone={load} />
+      <JoinApplications onDone={reloadAll} />
+      <SpecialApprovals onDone={reloadAll} />
+      <OnboardReconcile items={rec} actor={actor} onChanged={reloadAll} />
 
-      <Card flush title={`매장 ${visible.length}곳`}
+      {/* 1208: 제목에 수를 다시 적지 않는다 — 고른 단계 알약에 이미 있다 */}
+      <Card flush title="매장"
         actions={
           <FilterPills
             label="단계"
@@ -271,12 +303,13 @@ export default function ContractBoard({ actor, onGo }: { actor: string; onGo?: (
         ) : (
           <Table minWidth="52rem">
             <thead>
-              <tr><Th width="13rem">매장</Th><Th width="9rem">진행</Th><Th width="14rem">등록 현황</Th><Th>다음 할 일</Th><Th width="4.5rem" align="right"><span className="sr-only">종료</span></Th></tr>
+              <tr><Th width="13rem">매장</Th><Th width="9rem">진행</Th><Th width="14rem">등록 현황</Th><Th>다음 할 일</Th><Th width="8rem" align="right"><span className="sr-only">상세 · 종료</span></Th></tr>
             </thead>
             <tbody>
               {visible.map((r) => {
                 const step = STEP_AT[r.stage];
-                const n = r.conflicts?.length ?? 0;
+                const n = conflictsOf(r).length;
+                const todos = (r.stage === "완료" || r.stage === "종이계약") && r.check ? nextTodos(r.check, r.entered_email) : [];
                 const showDetail = r.rid !== null && (r.stage === "동의" || r.stage === "승인대기" || r.stage === "완료");
                 return (
                 <tr key={r.rid ?? `lead:${r.lead_id}`} className="border-t border-gray-100 align-middle">
@@ -311,18 +344,30 @@ export default function ContractBoard({ actor, onGo }: { actor: string; onGo?: (
                       {r.stage === "후보" && <><Button size="sm" variant="primary" icon={<IconBuildingStore size={13} />} disabled={making === r.lead_id} onClick={() => makeStore(r)}>{making === r.lead_id ? "만드는 중…" : "매장 만들기"}</Button></>}
                       {r.rid !== null && r.stage === "미발급" && <OnboardLink rid={r.rid} lid={r.lead_id} name={r.name} campus={r.campus ?? "경북대"} tier={r.tier} fee={r.fee} ownerPhone={r.owner_phone} actor={actor} autoOpen={justAdded?.rid === r.rid} />}
                       {r.rid !== null && r.stage === "대기" && <><span className="text-[12.5px] text-gray-500 whitespace-nowrap">링크 열기 기다리는 중</span><OnboardLink rid={r.rid} lid={r.lead_id} name={r.name} campus={r.campus ?? "경북대"} tier={r.tier} fee={r.fee} ownerPhone={r.owner_phone} actor={actor} autoOpen={justAdded?.rid === r.rid} /></>}
-                      {r.stage === "동의" && <span className="text-[12.5px] text-gray-500 whitespace-nowrap">사장님 등록 기다리는 중</span>}
-                      {r.stage === "승인대기" && <><Button size="sm" variant="primary" disabled={applying === r.rid} onClick={() => applyRow(r)}>{applying === r.rid ? "승인 중…" : "승인"}</Button></>}
-                      {r.stage === "완료" && <span className="text-[12.5px] text-gray-400 whitespace-nowrap">할 일 없음</span>}
-                      {r.stage === "종이계약" && <span className="text-[12.5px] text-gray-400 whitespace-nowrap">할 일 없음</span>}
-                      {showDetail && <Button size="sm" onClick={() => setDetailOf({ rid: r.rid!, name: r.name })}>{r.stage === "승인대기" ? "확인하기" : "상세"}</Button>}
-                      {n > 0 && <span className="whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold text-amber-800" title="이미 적힌 값과 사장님 값이 다른 칸 — [상세]에서 봅니다">값 다름 {n}</span>}
+                      {r.stage === "동의" && <span className="text-[12.5px] text-gray-500 whitespace-nowrap">파트너 등록 기다리는 중</span>}
+                      {/* 반영 대기(빈 칸·제휴·플랜·후보 단계)가 있으면 단계와 상관없이 그 줄에서 바로 승인 */}
+                      {canApprove(r) && <Button size="sm" variant="primary" disabled={applying === r.rid} onClick={() => applyRow(r)}>{applying === r.rid ? "승인 중…" : "승인"}</Button>}
+                      {todos.length > 0 && (
+                        <button type="button" className="whitespace-nowrap rounded-lg border border-black/[0.1] bg-white px-2.5 py-1 text-[12.5px] font-semibold text-gray-900 hover:bg-black/[0.03]"
+                          title={`비어 있는 것: ${todos.map((t) => t.label).join(" · ")}`}
+                          onClick={() => (todos[0].open === "edit" ? openBenefits(r) : setDetailOf({ rid: r.rid!, name: r.name }))}>
+                          {todos[0].label}{todos.length > 1 && <span className="ml-1 font-normal text-gray-500">+{todos.length - 1}</span>}
+                        </button>
+                      )}
+                      {(r.stage === "완료" || r.stage === "종이계약") && !todos.length && !canApprove(r) && <span className="text-[12.5px] text-gray-400 whitespace-nowrap">{r.check ? "할 일 없음" : "—"}</span>}
+                      {n > 0 && <button type="button" className="whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11.5px] font-semibold text-amber-800" title="이미 적힌 값과 파트너 입력값이 다른 칸 — 눌러서 칸마다 고릅니다" onClick={() => setDetailOf({ rid: r.rid!, name: r.name })}>값 다름 {n}</button>}
                     </div>
                     {r.lead_id && makeErr[r.lead_id] && <p className="text-[11.5px] text-red-600 mt-1">{makeErr[r.lead_id]}</p>}
                     {r.lead_id && makeDups[r.lead_id] && <div className="mt-1.5"><DuplicateStoreChoice dups={makeDups[r.lead_id]} campus={r.campus} busy={making === r.lead_id} onLink={(rid) => makeStore(r, { restaurant_id: rid })} onNew={() => makeStore(r, { allow_new: true })} /></div>}
                     {r.rid !== null && rowMsg[r.rid] && <p className={`text-[11.5px] mt-1 ${rowMsg[r.rid].ok ? "text-navy" : "text-red-600"}`} role="status">{rowMsg[r.rid].text}</p>}
                   </Td>
-                  <Td align="right">{r.rid !== null && <EndContractButton rid={r.rid} name={r.name} actor={actor} onDone={load} compact />}</Td>
+                  {/* 상세와 종료를 한 자리에 — 종료는 드물고 되돌리기 번거로워 눈에 덜 띄게(두 번 누르는 확인은 그대로) */}
+                  <Td align="right">
+                    <div className="flex items-center justify-end gap-1">
+                      {showDetail && <Button size="sm" onClick={() => setDetailOf({ rid: r.rid!, name: r.name })}>{r.stage === "승인대기" ? "확인하기" : "상세"}</Button>}
+                      {r.rid !== null && <EndContractButton rid={r.rid} name={r.name} actor={actor} onDone={reloadAll} quiet />}
+                    </div>
+                  </Td>
                 </tr>
                 );
               })}
@@ -336,16 +381,17 @@ export default function ContractBoard({ actor, onGo }: { actor: string; onGo?: (
         </p>
       )}
       <p className="text-[11.5px] text-gray-400 mt-2">
-        진행 막대는 <b>링크 → 동의 → 등록 → 승인</b> 네 단계입니다. <b>우리 확인 필요</b>는 사장님 등록이 끝나 담당자가 [상세]로 확인하고 [승인]할 차례라는 뜻입니다. 승인하면 비어 있던 칸이 채워지고, 이미 적힌 값은 바뀌지 않습니다.
-        <b>종료</b>는 제휴를 끄고 종료일을 남깁니다(삭제가 아닙니다 — 파트너 매장의 '계약 종료' 칸에서 되돌립니다).
+        진행 막대는 <b>링크 → 동의 → 등록 → 승인</b> 네 단계입니다. <b>우리 확인 필요</b>는 파트너 등록이 끝나 담당자가 [상세]로 확인하고 [승인]할 차례라는 뜻입니다. 승인하면 비어 있던 칸이 채워지고, 이미 적힌 값은 바뀌지 않습니다.
+        <b>종료</b>(행 오른쪽 끝)는 제휴를 끄고 종료일을 남깁니다(삭제가 아닙니다 — 파트너 매장의 '계약 종료' 칸에서 되돌립니다).
         매장 정보 수정과 발급은 <button type="button" className="underline" onClick={() => onGo?.("astro-ops")}>파트너 매장</button> 에서도 그대로 됩니다. · {actor}
       </p>
       {detailOf && (() => {
         const r = (rows ?? []).find((x) => x.rid === detailOf.rid);
         return <DetailModal rid={detailOf.rid} name={detailOf.name} onClose={() => setDetailOf(null)}
-          conflicts={r?.conflicts ?? []} onTake={r ? (c) => takeOwnerValue(r, c) : undefined}
-          canApprove={r?.stage === "승인대기"} onApprove={r ? () => { applyRow(r); setDetailOf(null); } : undefined} approving={applying === detailOf.rid} />;
+          conflicts={r ? conflictsOf(r) : []} actor={actor} onChanged={(m) => { setRowMsg((x) => ({ ...x, [detailOf.rid]: m })); reloadAll(); }}
+          canApprove={r ? canApprove(r) : false} onApprove={r ? () => { applyRow(r); setDetailOf(null); } : undefined} approving={applying === detailOf.rid} />;
       })()}
+      <StoreBenefitModal store={benefitOf} actor={actor} onClose={() => { setBenefitOf(null); reloadAll(); }} onGo={(t) => onGo?.(t)} />
       <ProposalMaker open={proposal} onClose={() => setProposal(false)} isAdmin />
       {adding && (
         <NewStorePanel

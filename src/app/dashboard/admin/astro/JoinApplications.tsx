@@ -56,13 +56,13 @@ export default function JoinApplications({ onDone }: { onDone?: () => void }) {
   const act = async (a: App, action: "approve" | "reject" | "duplicate" | "delete", extra: Record<string, unknown> = {}) => {
     let note: string | null = null;
     if (action === "reject") {
-      note = window.prompt(`${a.store_name} — 반려 사유 (사장님 화면에는 「담당자가 연락드립니다」로만 보입니다)`, "");
+      note = window.prompt(`${a.store_name} — 반려 사유 (파트너 화면에는 「담당자가 연락드립니다」로만 보입니다)`, "");
       if (note === null) return;
     }
     if (action === "delete" &&
         !window.confirm(`${a.store_name} 신청을 지웁니다. 시험 신청이나 잘못 들어온 신청만 지워 주세요 — 되돌릴 수 없습니다.`)) return;
     if (action === "approve" && a.plan !== "FREE" &&
-        !window.confirm(`${a.store_name} · ${PLAN[a.plan]}\n사장님과 통화해 입금 · 개시일을 맞추셨나요? 승인하면 매장이 바로 만들어집니다.`)) return;
+        !window.confirm(`${a.store_name} · ${PLAN[a.plan]}\n파트너와 통화해 입금 · 개시일을 맞추셨나요? 승인하면 매장이 바로 만들어집니다.`)) return;
     setBusy(a.id); setMsg(null);
     try {
       const r = await fetch(`/api/astro/applications/${a.id}`, {
@@ -74,8 +74,8 @@ export default function JoinApplications({ onDone }: { onDone?: () => void }) {
       setMsg({
         tone: "blue",
         text: action === "approve"
-          ? `${a.store_name} 입점 승인 — 매장 #${j.restaurant_id} 이 만들어졌습니다. 사장님께 앱 로그인 안내를 드려 주세요.`
-          : action === "delete" ? `${a.store_name} 신청을 지웠습니다.` : action === "reject" ? `${a.store_name} 신청을 반려했습니다.` : `${a.store_name} 신청을 기존 매장으로 처리했습니다. 사장님께 연락해 주세요.`,
+          ? `${a.store_name} 입점 승인 — 매장 #${j.restaurant_id} 이 만들어졌습니다. 파트너께 앱 로그인 안내를 드려 주세요.`
+          : action === "delete" ? `${a.store_name} 신청을 지웠습니다.` : action === "reject" ? `${a.store_name} 신청을 반려했습니다.` : `${a.store_name} 신청을 기존 매장으로 처리했습니다. 파트너께 연락해 주세요.`,
       });
       setOpen(null); load(); onDone?.();
     } catch (err) { setMsg({ tone: "red", text: (err as Error).message }); } finally { setBusy(null); }
@@ -87,7 +87,7 @@ export default function JoinApplications({ onDone }: { onDone?: () => void }) {
     <div className="mb-3 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
       <p className="text-[13px] font-semibold text-indigo-950">입점 신청 {items.length}건</p>
       <p className="text-[12px] text-indigo-900/80 mt-0.5 mb-2.5">
-        사장님이 입점 링크로 직접 낸 신청입니다. <b>무료는 확인 뒤 바로 승인</b>, 유료는 연락해서 입금 · 개시일을 맞춘 뒤 승인해 주세요.
+        파트너가 입점 링크로 직접 낸 신청입니다. <b>무료는 확인 뒤 바로 승인</b>, 유료는 연락해서 입금 · 개시일을 맞춘 뒤 승인해 주세요.
       </p>
       <div className="space-y-2">
         {items.map((a) => {
@@ -112,7 +112,7 @@ export default function JoinApplications({ onDone }: { onDone?: () => void }) {
                     {[
                       ["주소", a.address || "—"],
                       ["업종", a.category || "—"],
-                      ["사장님", `${a.owner_name} · ${a.phone}`],
+                      ["파트너", `${a.owner_name} · ${a.phone}`],
                       ["사업자", `${bizFmt(a.biz_no)}${a.rep_name && a.rep_name !== a.owner_name ? ` · 대표 ${a.rep_name}` : ""}`],
                       ["이메일", a.email || "—"],
                       ["허블", a.hubble_id ? `인허가 ${a.hubble_id}` : "직접 적음"],

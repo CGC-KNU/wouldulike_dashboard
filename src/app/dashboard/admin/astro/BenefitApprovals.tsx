@@ -109,7 +109,7 @@ export default function BenefitApprovals({ onGo }: { onGo?: (tab: string) => voi
     <div>
       <PageHeader
         title="혜택 변경 신청"
-        description="사장님이 올린 혜택 변경입니다. 승인하면 앱 카탈로그가 바뀌어 손님에게 바로 나갑니다."
+        description="파트너가 올린 혜택 변경입니다. 승인하면 앱 카탈로그가 바뀌어 손님에게 바로 나갑니다."
         actions={<Button variant="secondary" size="sm" onClick={load}>새로고침</Button>}
       >
         <FilterPills
@@ -164,7 +164,7 @@ export default function BenefitApprovals({ onGo }: { onGo?: (tab: string) => voi
                 <div className="mt-3 flex flex-col gap-2">
                   <Textarea
                     rows={2} value={note} onChange={(e) => setNote(e.target.value)}
-                    placeholder="사장님께 남길 한 줄 (선택) — 거절이면 왜인지 적어 주세요."
+                    placeholder="파트너께 남길 한 줄 (선택) — 거절이면 왜인지 적어 주세요."
                   />
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" onClick={() => decide(r, "approve")} disabled={busy === r.id}>
