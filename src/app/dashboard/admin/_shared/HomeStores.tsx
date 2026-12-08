@@ -18,6 +18,7 @@ import StoreBenefitModal from "./StoreBenefitModal";
 const CAMPUS_ORDER = ["경북대", "영남대", "계명대"];
 const nf = new Intl.NumberFormat("ko-KR");
 type Sort = "use" | "todo";
+type Tier = "all" | "paid" | "free";
 
 interface Row {
   id: number; name: string; campus: string; paid: boolean; hidden: boolean;
@@ -35,6 +36,8 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
   const [benefitOf, setBenefitOf] = useState<number | null>(null);
   const [campus, setCampus] = useState<string>("전체");
   const [sort, setSort] = useState<Sort>("use");
+  /** 유료 · 무료 거르기 (1208) */
+  const [tier, setTier] = useState<Tier>("all");
 
   const rows = useMemo<Row[]>(() => {
     if (!stores) return [];
@@ -64,7 +67,8 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
     const names = [...new Set(rows.map((r) => r.campus))].sort((a, b) => (CAMPUS_ORDER.indexOf(a) + 1 || 99) - (CAMPUS_ORDER.indexOf(b) + 1 || 99));
     return ["전체", ...names];
   }, [rows]);
-  const here = rows.filter((r) => campus === "전체" || r.campus === campus);
+  const tierOk = (r: Row) => tier === "all" || (tier === "paid" ? r.paid : !r.paid);
+  const here = rows.filter((r) => (campus === "전체" || r.campus === campus) && tierOk(r));
   const use = (r: Row) => (r.coupon ?? 0) + (r.stamp ?? 0);
   const sorted = [...here].sort((a, b) => sort === "todo"
     ? (a.todo?.rank ?? 99) - (b.todo?.rank ?? 99) || use(b) - use(a)
@@ -80,7 +84,7 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
       {/* 상권 탭 */}
       <div role="tablist" aria-label="상권" className="flex gap-1 overflow-x-auto -mx-1 px-1 pb-1">
         {campuses.map((c) => {
-          const n = c === "전체" ? rows.length : rows.filter((r) => r.campus === c).length;
+          const n = rows.filter((r) => (c === "전체" || r.campus === c) && tierOk(r)).length;
           const on = campus === c;
           return (
             <button key={c} role="tab" aria-selected={on} type="button" onClick={() => setCampus(c)}
@@ -93,15 +97,24 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
 
       {/* 이 상권 합계 */}
       <div className="mt-2.5 grid grid-cols-4 gap-2">
-        <Sum label="매장" value={here.length} sub={`유료 ${here.filter((r) => r.paid).length}`} />
+        <Sum label="매장" value={here.length} sub={tier === "all" ? `유료 ${here.filter((r) => r.paid).length} · 무료 ${here.filter((r) => !r.paid).length}` : tier === "paid" ? "유료만" : "무료만"} />
         <Sum label="쿠폰 사용" value={known ? sum("coupon") : undefined} sub="이번 달" />
         <Sum label="스탬프 적립" value={known ? sum("stamp") : undefined} sub="이번 달" />
         <Sum label="할 일 있는 매장" value={todoN} alert sub={todoN ? "아래 빨간 줄" : "없음"} />
       </div>
 
       {/* 매장 줄 */}
-      <div className="mt-3 flex items-center justify-between">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5">
         <span className="text-[11.5px] font-semibold text-gray-500">매장별 이번 달 · 지난달 대비</span>
+        <div className="flex items-center gap-1.5">
+        <div className="inline-flex rounded-full bg-black/[0.04] p-0.5" role="group" aria-label="유료 · 무료">
+          {(["all", "paid", "free"] as Tier[]).map((k) => (
+            <button key={k} type="button" aria-pressed={tier === k} onClick={() => setTier(k)}
+              className={`h-6 px-2.5 rounded-full text-[11.5px] font-semibold ${focusRing} ${tier === k ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"}`}>
+              {k === "all" ? "전체" : k === "paid" ? "유료" : "무료"}
+            </button>
+          ))}
+        </div>
         <div className="inline-flex rounded-full bg-black/[0.04] p-0.5" role="group" aria-label="정렬">
           {(["use", "todo"] as Sort[]).map((k) => (
             <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)}
@@ -109,6 +122,7 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
               {k === "use" ? "많이 쓴 순" : "할 일 먼저"}
             </button>
           ))}
+        </div>
         </div>
       </div>
       <p className="mt-1 text-[11px] text-gray-400">매장 이름을 누르면 쿠폰 · 스탬프를 보고 바로 고칠 수 있습니다.</p>
