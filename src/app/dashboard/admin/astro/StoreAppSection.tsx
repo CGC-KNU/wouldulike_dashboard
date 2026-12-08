@@ -247,8 +247,8 @@ export default function StoreAppSection({ id, isAffiliate, onChanged, onEnd, onP
             ? "손님이 부르는 번호 — 점주 로그인·쿠폰 사용·스탬프 적립에 모두 씁니다."
             : hasPin
               ? pinValue
-                ? `지금 번호${pinUpdatedAt ? ` (마지막 변경 ${pinUpdatedAt.slice(0, 10)})` : ""}. 사장님 화면에도 같은 번호가 보입니다.`
-                : `번호가 걸려 있지만 아직 읽을 수 없습니다${pinUpdatedAt ? ` (마지막 변경 ${pinUpdatedAt.slice(0, 10)})` : ""} — 사장님이 한 번 로그인하시면 보입니다. 급하면 여기서 새로 정하세요.`
+                ? `지금 번호${pinUpdatedAt ? ` (마지막 변경 ${pinUpdatedAt.slice(0, 10)})` : ""}. 파트너 화면에도 같은 번호가 보입니다.`
+                : `번호가 걸려 있지만 아직 읽을 수 없습니다${pinUpdatedAt ? ` (마지막 변경 ${pinUpdatedAt.slice(0, 10)})` : ""} — 파트너가 한 번 로그인하시면 보입니다. 급하면 여기서 새로 정하세요.`
               : "아직 번호가 없습니다. 여기서 정하면 그 번호로 손님 적립·쿠폰 사용이 됩니다."}
         >
           {pinValue && <p className="text-[22px] font-bold text-gray-900 tracking-[0.25em] tabular-nums mb-1.5" aria-label={`현재 PIN ${pinValue}`}>{pinValue}</p>}

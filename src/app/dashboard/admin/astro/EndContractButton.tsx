@@ -13,7 +13,8 @@ import { Button, Select } from "../_shared/ui";
  * 삭제가 아니다: 제휴를 끄고 종료일을 남길 뿐이라 파트너 매장 탭 '계약 종료' 칸에서 되돌릴 수 있다.
  * 해지 사유(폐업 · 자발 · 결제 실패 · 기타)를 같이 고른다(1122) — 재무 현황의 유지율 · 이탈이 여기서 나온다.
  */
-export default function EndContractButton({ rid, name, actor, onDone, compact }: { rid: number; name: string; actor: string; onDone?: () => void; compact?: boolean }) {
+/** quiet: 표 행 끝의 낮은 강조 버튼(1208 계약 탭 — 상세 옆에 두되 상세만큼 눈에 띄지 않게) */
+export default function EndContractButton({ rid, name, actor, onDone, compact, quiet }: { rid: number; name: string; actor: string; onDone?: () => void; compact?: boolean; quiet?: boolean }) {
   const [arm, setArm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState<ChurnReason | "">("");
@@ -37,7 +38,9 @@ export default function EndContractButton({ rid, name, actor, onDone, compact }:
   if (!arm) {
     return (
       <span onClick={stop} className="inline-flex flex-col items-end gap-0.5">
-        <Button size="sm" variant="secondary" icon={<IconX size={13} />} onClick={() => setArm(true)} aria-label={`${name} 계약 종료`}>{compact ? "종료" : "계약 종료"}</Button>
+        {quiet
+          ? <Button size="sm" variant="ghost" className="!text-gray-400 hover:!text-gray-700" onClick={() => setArm(true)} aria-label={`${name} 계약 종료`} title="계약 종료">종료</Button>
+          : <Button size="sm" variant="secondary" icon={<IconX size={13} />} onClick={() => setArm(true)} aria-label={`${name} 계약 종료`}>{compact ? "종료" : "계약 종료"}</Button>}
         {err && <span className="text-[11px] text-red-600 text-right max-w-[14rem]">{err}</span>}
       </span>
     );

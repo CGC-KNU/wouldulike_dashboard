@@ -32,7 +32,7 @@ export default function SpecialApprovals({ onDone }: { onDone?: () => void }) {
 
   const act = async (p: Pending, action: "approve" | "reject") => {
     const e = edit[p.id] ?? { title: p.title, subtitle: p.subtitle };
-    const note = action === "reject" ? window.prompt(`${p.name} — 보류 사유를 적어 주세요 (사장님께는 이 문구가 안 보입니다)`, "") : null;
+    const note = action === "reject" ? window.prompt(`${p.name} — 보류 사유를 적어 주세요 (파트너께는 이 문구가 안 보입니다)`, "") : null;
     if (action === "reject" && note === null) return;
     setBusy(p.id); setMsg(null);
     try {
@@ -42,7 +42,7 @@ export default function SpecialApprovals({ onDone }: { onDone?: () => void }) {
       });
       const j = (await r.json().catch(() => ({}))) as { detail?: string };
       if (!r.ok) throw new Error(j.detail ?? `실패 (${r.status})`);
-      setMsg(action === "approve" ? `${p.name} 한정 쿠폰을 승인했습니다. 앱에 바로 나갑니다.` : `${p.name} 한정 쿠폰을 보류했습니다. 사장님께 사유를 알려 주세요.`);
+      setMsg(action === "approve" ? `${p.name} 한정 쿠폰을 승인했습니다. 앱에 바로 나갑니다.` : `${p.name} 한정 쿠폰을 보류했습니다. 파트너께 사유를 알려 주세요.`);
       load(); onDone?.();
     } catch (err) { setMsg((err as Error).message); } finally { setBusy(null); }
   };

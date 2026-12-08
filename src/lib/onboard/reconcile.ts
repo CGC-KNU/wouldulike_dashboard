@@ -199,3 +199,44 @@ export function describe(d: Diff): string {
   if (d.conflicts.length) bits.push(`값이 다른 칸 ${d.conflicts.length}개(그대로 둠)`);
   return bits.join(" · ");
 }
+
+/**
+ * 쓸 것이 있는가 — 빈 칸 채우기 · 매장 본체 · 후보 단계 중 하나라도.
+ * 값이 다른 칸(conflicts)만 있는 매장은 **승인할 것이 없다** — 사람이 칸마다 고른다(1208: 배너는 2곳이라는데
+ * 일괄 승인은 1곳만 하고 나머지 하나가 영원히 남던 버그. 충돌만 있는 매장을 세면서 POST 는 건너뛰었다).
+ */
+export function isActionable(d: Pick<Diff, "fill" | "store" | "lead">): boolean {
+  return Boolean(Object.keys(d.fill).length || Object.keys(d.store).length || d.lead);
+}
+
+/**
+ * 「지금 값 유지」 기록 — 백엔드 활동기록(astro Activity, target_type=store)에 남긴다.
+ * 온보딩 원장의 백엔드 사본과 같은 자리라 표·마이그레이션이 따로 없고, 매장 활동 기록에도 그대로 보인다.
+ * 열쇠는 **매장 + 칸 + 온보딩 값** — 파트너가 나중에 다른 값으로 고치면 다시 묻는다.
+ * (Activity.kind 는 6자까지)
+ */
+export const KEEP_KIND = "온보딩값유지";
+
+export function keepKey(rid: number, field: string, ours: string | number): string {
+  return `${rid}|${field}|${String(ours)}`;
+}
+
+/** 기록 본문 — 사람이 읽는 한 줄 + 기계가 읽는 JSON 한 줄 */
+export function keepBody(c: { field: string; label: string; ours: string; theirs: string }): string {
+  return `지금 값 유지 — ${c.label}: 지금 「${c.theirs}」 · 온보딩 「${c.ours}」\n${JSON.stringify({ field: c.field, ours: c.ours })}`;
+}
+
+/** keepBody 를 다시 열쇠로. 첫 줄의 값에 `{` 가 있어도 되게 **마지막 줄**만 읽는다. */
+export function parseKeep(rid: number, body: string): string | null {
+  const last = body.slice(body.lastIndexOf("\n") + 1);
+  try {
+    const j = JSON.parse(last) as { field?: unknown; ours?: unknown };
+    if (typeof j.field !== "string" || j.ours === undefined || j.ours === null) return null;
+    return keepKey(rid, j.field, String(j.ours));
+  } catch { return null; }
+}
+
+/** 이미 「지금 값 유지」로 닫은 칸을 뺀다 */
+export function dropKept(d: Diff, kept: Set<string>): Diff {
+  return { ...d, conflicts: d.conflicts.filter((c) => !kept.has(keepKey(d.rid, c.field, c.ours))) };
+}

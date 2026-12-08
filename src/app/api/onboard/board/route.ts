@@ -179,7 +179,7 @@ export async function GET() {
     } else if (isTemp.get(rid) === false) {
       // PIN 은 있는데 계약이 없다 = 온보딩 중에 사장님이 PIN 을 이미 바꿔 둔 매장(0928 이층). 링크를 다시 낼 수 있다.
       stage = "미발급";
-      todo = "사장님이 PIN 을 바꿔 두셨습니다. 링크를 다시 내면 새 임시 PIN 으로 바뀌고, 사장님이 다시 정하십니다";
+      todo = "파트너가 PIN 을 바꿔 두셨습니다. 링크를 다시 내면 새 임시 PIN 으로 바뀌고, 파트너가 다시 정하십니다";
     } else {
       stage = "미발급";
     }
@@ -210,10 +210,11 @@ export async function GET() {
     }
   }
 
-  await Promise.all(rows.filter((r) => r.rid !== null && (r.stage === "동의" || r.stage === "완료" || r.stage === "승인대기")).map(async (r) => {
+  // 1208: 종이계약도 읽는다 — 「다음 할 일」(쿠폰 정하기 · 사진 받기 …)을 등록 현황에서 뽑는다
+  await Promise.all(rows.filter((r) => r.rid !== null && (r.stage === "동의" || r.stage === "완료" || r.stage === "승인대기" || r.stage === "종이계약")).map(async (r) => {
     r.check = await readChecklist(r.rid!).catch(() => null);
     const f = folded.get(r.rid!);
-    r.entered_email = (f?.done ?? f?.consent)?.email || null;
+    r.entered_email = (f?.done ?? f?.consent)?.email || ops.get(r.rid!)?.owner_email || null;
   }));
 
   rows.sort((a, b) => ORDER[a.stage] - ORDER[b.stage] || (b.at ?? "").localeCompare(a.at ?? "") || a.name.localeCompare(b.name, "ko"));
