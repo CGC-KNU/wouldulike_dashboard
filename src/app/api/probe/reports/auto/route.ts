@@ -4,7 +4,10 @@ import { checkCronToken, plausibleCronToken } from "@/lib/draft/cronAuth";
 import { buildInsights } from "@/lib/draft/insights";
 import { fetchReportData } from "@/lib/draft/papillon";
 import { createReportDraft } from "@/lib/draft/reportCreate";
-import { draftMessage, manualMessage, manualTargets, reporterMentions } from "@/lib/draft/reportAutoMessage";
+import { draftMessage, manualMessage, manualTargets, reporterMentions, spotDraftMessage } from "@/lib/draft/reportAutoMessage";
+import { SPOT_DAYS } from "@/lib/draft/spotReport";
+import { createSpotReport, fetchSpotJobs, spotReportsOf } from "@/lib/draft/spotReportCreate";
+import type { SpotJob } from "@/lib/draft/spot";
 import { originOf } from "@/lib/draft/reportPage";
 import { listReports } from "@/lib/draft/reportStore";
 import { mintServiceToken, withServiceToken } from "@/lib/draft/serviceAuth";
@@ -31,6 +34,12 @@ import type { StoreReport } from "@/lib/draft/types";
  *  · 앱 매장이거나 협찬 매장으로 잡힌 게시물만. 매장 표에서 이름을 못 찾은 괄호는 사람이 정리해야 한다.
  *  · 매장은 잡혔는데 인스타 숫자를 못 읽은 14~16일차 게시물(성과 블라인드 등)은 만들지 않고 `manual` 로 돌려준다 —
  *    워크플로가 「손으로 만들어 주세요」를 기획마다 한 번 올린다(1028, 10/13 한정쿠폰 8곳이 조용히 빠졌다).
+ *
+ * **스팟 제작 릴스(1210)** — Astro 스팟 건에 「게시된 릴스」(plan_id)가 이어진 것은 위 게시물 리포트 대신 스팟 리포트를 만든다:
+ *  · 게시 7~9일차에 7일차, 14~16일차에 14일차 초안. 그날 숫자가 아직 없으면 내일로(waiting_spot).
+ *  · 그 건 · 그날 리포트가 있으면(회수된 것 포함) 만들지 않는다. 보류 · 거절 건은 보지 않는다.
+ *  · 스팟 건에 이어진 기획은 게시물 리포트 대상에서 뺀다 — 같은 릴스에 리포트가 두 갈래로 생기지 않게.
+ *  · 메시지는 created 에 같이 담는다(워크플로가 그대로 #ops-partner 에 올린다). 부르는 사람은 그 건 담당.
  *
  * 14일차 #ops-partner 알림은 이 메시지 하나다(1008) — 백엔드의 「14일 경과」 알림을 여기로 합쳤다(reportAutoMessage.ts).
  */
@@ -59,7 +68,10 @@ export async function POST(req: Request) {
     let reports: StoreReport[];
     try { reports = await listReports(); } catch { return NextResponse.json({ detail: "리포트 목록을 읽지 못했습니다." }, { status: 502 }); }
 
-    const due = list.insights.filter((i) => (i.restaurant_id !== null || i.matched_by === "sponsor") && i.available && i.age_days !== null && i.age_days >= MIN_AGE && i.age_days <= MAX_AGE);
+    // 스팟 건 — 못 읽으면(백엔드 · 토큰 범위) 스팟만 건너뛰고 게시물 리포트는 그대로 돈다
+    const jobs = await fetchSpotJobs();
+    const spotPlans = new Set((jobs ?? []).map((j) => j.plan_id).filter((x): x is number => typeof x === "number"));
+    const due = list.insights.filter((i) => !spotPlans.has(i.plan_id) && (i.restaurant_id !== null || i.matched_by === "sponsor") && i.available && i.age_days !== null && i.age_days >= MIN_AGE && i.age_days <= MAX_AGE);
     const created: { id: string; text: string }[] = [];
     const wait: number[] = [];   // 14일차 숫자가 아직 없어 내일로 미룬 기획 번호
     const failed: { plan_id: number; detail: string }[] = [];
@@ -74,8 +86,46 @@ export async function POST(req: Request) {
       if (!out.ok) { failed.push({ plan_id: i.plan_id, detail: out.detail }); continue; }
       created.push({ id: out.report.id, text: draftMessage(out.report, origin, mentions) });
     }
+    const spot = jobs ? await autoSpot(jobs, origin, mentions, dry) : { created: [], waiting: [], failed: [], skipped: "스팟 건 목록을 읽지 못했습니다." };
+    created.push(...spot.created);
+    failed.push(...spot.failed);
     // 매장은 잡혔는데 숫자를 못 읽어 못 만든 14일차 게시물 — 손으로 만들어 달라는 메시지(1028). 한 번만 보내는 건 워크플로가 센다.
-    const manual = manualTargets(list.insights, hasReport, todayKst(), MIN_AGE, MAX_AGE).map((m) => ({ plan_id: m.plan_id, stores: m.stores.length, text: manualMessage(m, origin, mentions) }));
-    return NextResponse.json({ dry, checked: list.insights.length, due: due.length, had_report: had, waiting_d14: wait, created, failed, manual }, { status: failed.length ? 207 : 200 });
+    const manual = manualTargets(list.insights.filter((i) => !spotPlans.has(i.plan_id)), hasReport, todayKst(), MIN_AGE, MAX_AGE).map((m) => ({ plan_id: m.plan_id, stores: m.stores.length, text: manualMessage(m, origin, mentions) }));
+    return NextResponse.json({ dry, checked: list.insights.length, due: due.length, had_report: had, waiting_d14: wait, created, failed, manual,
+      spot: { waiting: spot.waiting, ...(spot.skipped ? { skipped: spot.skipped } : {}) } }, { status: failed.length ? 207 : 200 });
   });
+}
+
+/**
+ * 스팟 릴스 7일차 · 14일차 자동 초안 (1210).
+ * 나이는 report-data 의 게시일(KST 날짜)로 센다 — 스팟만 사 가는 매장은 앱 매장 · 협찬 매장이 아니라 insights 에 없다.
+ */
+async function autoSpot(jobs: SpotJob[], origin: string, fallbackMentions: string, dry: boolean) {
+  const created: { id: string; text: string }[] = [];
+  const waiting: string[] = [];
+  const failed: { plan_id: number; detail: string }[] = [];
+  let reports: StoreReport[];
+  try { reports = await listReports({ kind: "spot" }); } catch { return { created, waiting, failed, skipped: "스팟 리포트 목록을 읽지 못했습니다." }; }
+  for (const job of jobs) {
+    if (!job.plan_id || job.stage === "보류" || job.stage === "거절") continue;
+    const posted = (await fetchReportData(job.plan_id))?.post?.posted_at ?? null;
+    if (!posted) continue;   // 아직 안 올라갔거나 수집 전
+    const age = Math.round((Date.parse(todayKst()) - Date.parse(posted.slice(0, 10))) / 86_400_000);
+    for (const day of SPOT_DAYS) {
+      if (age < day || age > day + 2) continue;
+      // 회수된 것도 센다 — 사람이 이미 다뤘다(정기 리포트 자동과 같은 규칙)
+      if (spotReportsOf(reports, job.id, day).length) continue;
+      if (dry) { created.push({ id: `(dry) spot ${job.id} D${day}`, text: "" }); continue; }
+      const out = await createSpotReport({ spot_id: job.id, day, actor: "Probe 자동", job });
+      if (!out.ok) {
+        // 그날 숫자가 아직 없음(409) — 정밀 수집이 찍은 뒤 내일 다시
+        if (out.status === 409 && !out.report) waiting.push(`${job.id}:D${day}`);
+        else if (!out.report) failed.push({ plan_id: job.plan_id, detail: `스팟 ${job.id} ${day}일차 — ${out.detail}` });
+        continue;
+      }
+      reports.push(out.report);
+      created.push({ id: out.report.id, text: spotDraftMessage(out.report, origin, job.owner ? reporterMentions(job.owner) : fallbackMentions) });
+    }
+  }
+  return { created, waiting, failed, skipped: null as string | null };
 }

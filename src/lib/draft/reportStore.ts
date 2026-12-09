@@ -49,9 +49,10 @@ async function call<T>(path: string, init: RequestInit & { auth?: boolean } = {}
   return (await res.json()) as T;
 }
 
-export async function listReports(filter: { status?: string; restaurant_id?: number } = {}): Promise<StoreReport[]> {
+/** kind — 기본은 게시물 리포트(백엔드도 같다). 스팟 리포트(1210)는 `kind: "spot"` 으로 따로 부른다 */
+export async function listReports(filter: { status?: string; restaurant_id?: number; kind?: "post" | "spot" } = {}): Promise<StoreReport[]> {
   if (!reportsOnBackend()) {
-    let list = readDraft<StoreReport[]>(KEY, seed);
+    let list = readDraft<StoreReport[]>(KEY, seed).filter((r) => (r.kind ?? "post") === (filter.kind ?? "post"));
     if (filter.status) list = list.filter((r) => r.status === filter.status);
     if (filter.restaurant_id !== undefined) list = list.filter((r) => r.restaurant_id === filter.restaurant_id);
     return list;
@@ -59,6 +60,7 @@ export async function listReports(filter: { status?: string; restaurant_id?: num
   const q = new URLSearchParams();
   if (filter.status) q.set("status", filter.status);
   if (filter.restaurant_id !== undefined) q.set("restaurant_id", String(filter.restaurant_id));
+  if (filter.kind && filter.kind !== "post") q.set("kind", filter.kind);
   const d = await call<{ reports: StoreReport[] }>(`/reports/${q.size ? `?${q}` : ""}`);
   return (d?.reports ?? []).map(normalize);
 }

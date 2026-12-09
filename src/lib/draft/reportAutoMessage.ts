@@ -61,6 +61,26 @@ export function draftMessage(r: StoreReport, origin: string, mentions: string = 
 }
 
 /**
+ * 스팟 제작 릴스 리포트 초안(1210) — 7일차 · 14일차. 부르는 사람은 그 스팟 건 담당(없으면 기본 목록).
+ * 링크는 Astro 스팟 제작의 그 건 — 손 입력(팔로워 아님 · 18~34세)과 승인이 거기 있다.
+ */
+export function spotDraftMessage(r: StoreReport, origin: string, mentions: string): string {
+  const insta = reportPermalink(r);
+  const when = postedKst(r.snapshot.post.posted_at ?? r.snapshot.report_data?.post?.posted_at);
+  const day = r.snapshot.spot?.day ?? 7;
+  const job = r.snapshot.spot?.job_id ?? "";
+  return [
+    `:clapper: *스팟 릴스 리포트 초안* — ${r.snapshot.store.name || "매장"}`,
+    `• 게시 ${day}일차 자동 작성`,
+    ...(when ? [`• 올라간 때  ${when}`] : []),
+    `${mentions ? `${mentions} — ` : ""}*인스타 앱에서 「팔로워 아님」 · 18~34세 비중을 넣고 승인해 주세요.*`,
+    ...(insta ? [`• 인스타 게시물 <${insta}|인스타그램에서 보기>`] : []),
+    `• 미리보기 <${origin}/r/preview-${encodeURIComponent(r.id)}|리포트 보기>`,
+    `• Astro 스팟 제작 <${origin}/dashboard/admin?tab=astro-spots&open=${encodeURIComponent(job)}|이 건 열기>`,
+  ].join("\n");
+}
+
+/**
  * 자동 초안이 **못 만든** 14일차 게시물(1028) — 매장은 잡혔는데 인스타 숫자를 못 읽어(성과 블라인드 · 수집 없음) 조용히 빠지던 것.
  * 10/13 한정쿠폰 8곳이 그렇게 빠져 1곳만 사람이 만들었다. 게시물(기획) 하나에 한 묶음 — 매장이 여럿이면 한 메시지에 모은다.
  * 날짜는 성과가 없으면 posted_at 도 비므로 Papillon 업로드 예정일(scheduled_date, KST)로 센다. 살아 있는 리포트가 있는 매장은 뺀다.
