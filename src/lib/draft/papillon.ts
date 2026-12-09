@@ -85,9 +85,52 @@ export const PROBE_COMPARE_DAY = 14;
  * 성과 + 못 읽은 이유. 403 은 세틀라이트 블라인드 규칙(리드가 아니면 본인 기획만) — "아직 발행 전"(404)과 다르다.
  * Probe(리포트 스냅샷 · 게시물 목록)만 부른다 — 그래서 14일차로 부른다.
  */
-export async function fetchPerformance(planId: number): Promise<{ perf: PostPerformance | null; denied: boolean; notPublished: boolean }> {
+export type PerformanceResult = { perf: PostPerformance | null; denied: boolean; notPublished: boolean };
+
+export async function fetchPerformance(planId: number): Promise<PerformanceResult> {
   const r = await fetchBackendResult<PostPerformance>(`/api/satellite/plans/${planId}/performance/`, `day=${PROBE_COMPARE_DAY}`);
   return { perf: r.data, denied: r.status === 403, notPublished: r.status === 404 };
+}
+
+/** 백엔드 bulk 응답 — 기획마다 단건 performance 와 같은 상태 · 본문 (백엔드 #234) */
+export interface PerformanceBulkResp {
+  compare_day?: number;
+  results?: Record<string, { status: number; code?: string; data?: PostPerformance }>;
+}
+
+/**
+ * bulk 응답을 기획마다 단건 결과(fetchPerformance 모양)로 바꾼다.
+ * 응답이 낯설면(비교 일차가 다르거나 기획이 빠짐) null — 부르는 쪽이 단건으로 돌아간다.
+ */
+export function readPerformanceBulk(resp: PerformanceBulkResp | null, planIds: number[]): Map<number, PerformanceResult> | null {
+  if (!resp?.results || resp.compare_day !== PROBE_COMPARE_DAY) return null;
+  const out = new Map<number, PerformanceResult>();
+  for (const id of planIds) {
+    const r = resp.results[String(id)];
+    if (!r) return null;
+    out.set(id, { perf: r.status === 200 ? r.data ?? null : null, denied: r.status === 403, notPublished: r.status === 404 });
+  }
+  return out;
+}
+
+/** 백엔드가 한 번에 받는 기획 수 (PERFORMANCE_BULK_MAX) */
+const BULK_MAX = 50;
+
+/**
+ * 여러 기획 성과를 한 요청으로 (1210). 기획마다 부르던 30번이 일꾼 4개를 다 붙잡았다.
+ * bulk 를 못 읽으면(배포 전 백엔드 · 일시 오류) 예전처럼 기획마다 부른다 — 결과는 같다.
+ */
+export async function fetchPerformanceMany(planIds: number[]): Promise<Map<number, PerformanceResult>> {
+  const ids = [...new Set(planIds)];
+  if (!ids.length) return new Map();
+  if (ids.length <= BULK_MAX) {
+    const r = await fetchBackendResult<PerformanceBulkResp>("/api/satellite/plans/performance/bulk/", `ids=${ids.join(",")}&day=${PROBE_COMPARE_DAY}`);
+    const read = r.status === 200 ? readPerformanceBulk(r.data, ids) : null;
+    if (read) return read;
+  }
+  const out = new Map<number, PerformanceResult>();
+  await Promise.all(ids.map(async (id) => out.set(id, await fetchPerformance(id))));
+  return out;
 }
 
 // ── 제휴식당 표시 "(… 포함)" ─────────────────────────────────────────────
