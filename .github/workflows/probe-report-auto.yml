@@ -81,6 +81,7 @@ jobs:
           echo "대상 $(jq '.due' r.json)건 중 이미 리포트 $(jq '.had_report' r.json) · 14일차 대기 $(jq '.waiting_d14 | length' r.json) · 새로 만듦 $(jq '.created | length' r.json) · 실패 $(jq '.failed | length' r.json)"
           echo "만든 것: $(jq -r '[.created[].id] | join(", ")' r.json)"
           echo "숫자를 못 읽어 손으로 만들 기획: $(jq -r '[(.manual // [])[] | "\(.plan_id)(\(.stores)곳)"] | join(", ")' r.json)"
+          echo "스팟 릴스(7·14일차) 숫자 대기: $(jq -r '(.spot.waiting // []) | length' r.json)건 $(jq -r '.spot.skipped // empty' r.json)"
           [ "$DRY" = "1" ] && exit 0
           FAIL=0
           for i in $(seq 0 $(( $(jq '.created | length' r.json) - 1 ))); do

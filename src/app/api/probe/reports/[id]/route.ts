@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { actorName, requireTool } from "@/lib/draft/guard";
 import { appendDraftItem, readDraft } from "@/lib/draft/store";
-import { ReportStoreError, deleteReport, getReport, patchReport, reportsOnBackend } from "@/lib/draft/reportStore";
+import { ReportStoreError, deleteReport, getReport, listReports, patchReport, reportsOnBackend } from "@/lib/draft/reportStore";
 import { checkText, cohortNote, hasCurationMarker, ownerNumbers, refreshText, reportAllText } from "@/lib/draft/report";
 import { parseManual, type ManualInput } from "@/lib/draft/reportManual";
 import { fetchBackendJson } from "@/lib/draft/toolProxy";
@@ -9,6 +9,8 @@ import { fetchPapillonMonths } from "@/lib/draft/papillon";
 import { buildSnapshot } from "@/lib/draft/snapshot";
 import { seedStoreOps } from "@/lib/draft/seed";
 import { templateMissing } from "@/lib/draft/reportTemplateData";
+import { spotMissing, spotSummary } from "@/lib/draft/spotReport";
+import { buildSpotSnapshot, fetchSpotJobs, spotReportsOf } from "@/lib/draft/spotReportCreate";
 import type { Activity, BackendRestaurant, ReportProposal, StoreOps, StoreReport } from "@/lib/draft/types";
 
 const storeError = (e: unknown) => NextResponse.json({ detail: e instanceof ReportStoreError ? e.message : "리포트 저장소 오류" }, { status: e instanceof ReportStoreError && e.status < 500 ? e.status : 502 });
@@ -65,6 +67,12 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     if (errors.length) return NextResponse.json({ detail: errors.join(" ") }, { status: 400 });
     const snapshot = { ...cur.snapshot, manual };
     patch.snapshot = snapshot;
+    // 스팟 리포트(1210)는 글을 저장하지 않는다 — 그릴 때 숫자로 만든다(spotReport.ts)
+    if (cur.kind === "spot") {
+      const updated = await save(id, patch);
+      if (updated instanceof NextResponse) return updated;
+      return NextResponse.json({ report: updated, draft: draft() });
+    }
     // 그 값으로 쓰는 문장(연령 · 가게 장 좋아요)은 자동 문장이다 — 손대지 않은 자동 문장만 새 값으로 다시 쓴다.
     const text = refreshText({ summary: patch.summary ?? cur.summary, interpretation: patch.interpretation ?? cur.interpretation, snapshot: cur.snapshot }, snapshot);
     if (text.interpretation) patch.interpretation = text.interpretation.slice(0, 8);
@@ -119,6 +127,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (action === "refresh") {
     // 초안만 — 보낸 리포트의 숫자가 나중에 바뀌면 "9/18 기준"이라고 적어 보낸 문장이 거짓이 된다.
     if (cur.status !== "DRAFT") return bad("초안만 수치를 다시 읽을 수 있습니다. 보낸 리포트는 갱신본을 만드세요.");
+    if (cur.kind === "spot") return refreshSpot(cur);
     const stores = (await fetchBackendJson<{ restaurants?: BackendRestaurant[] }>("/api/dashboard/restaurants/"))?.restaurants ?? [];
     // 앱에 없는 협찬 매장은 매장 표에 없다 — 만들 때 굳힌 이름을 그대로 쓴다
     const store = cur.restaurant_id === null ? { restaurant_id: null, name: cur.snapshot.store.name } : stores.find((s) => s.restaurant_id === cur.restaurant_id);
@@ -138,6 +147,15 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     // 1007: 승인 한 번으로 끝낸다 — 초안(DRAFT)에서 곧바로 최종 승인(SENT). 백엔드가 PNG 3장 + HTML 게시를 바로 깨운다.
     // 금지 표현·지어낸 숫자, 양식 필수 값은 막는다. 손으로 넣는 값이 비었는지는 화면이 경고로 묻고, 그래도 누르면 여기서는 받는다.
     if (cur.status !== "DRAFT") return bad("초안만 승인할 수 있습니다.");
+    if (cur.kind === "spot") {
+      // 스팟 리포트는 사람이 쓴 글이 없다(숫자로 만든 틀 글뿐) — 그날 숫자가 있는지만 본다
+      const miss = spotMissing(cur);
+      if (miss.length) return bad("리포트에 꼭 들어가야 할 값이 비어 있습니다.", { problems: miss.map((m) => `${m} 없음`) });
+      const updated = await save(id, { status: "SENT", approved_by: who, approved_at: now, sent_at: now });
+      if (updated instanceof NextResponse) return updated;
+      logStore(cur, { kind: "메모", body: `스팟 릴스 ${cur.snapshot.spot?.day ?? ""}일차 리포트 승인`, author: who, created_at: now });
+      return NextResponse.json({ report: updated, draft: draft() });
+    }
     const check = checkText(reportAllText(cur), cur.snapshot);
     if (!check.ok) return bad("발행할 수 없는 문장이 있습니다.", { problems: check.problems });
     const missing = templateMissing(cur);
@@ -166,4 +184,25 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     return NextResponse.json({ report: updated, draft: draft() });
   }
   return NextResponse.json({ detail: "알 수 없는 action" }, { status: 400 });
+}
+
+/** 스팟 리포트 수치 다시 읽기 — 같은 건 · 같은 날, 손 입력은 그대로 옮긴다. 14일차는 7일차 리포트 값을 다시 가져온다 */
+async function refreshSpot(cur: StoreReport): Promise<NextResponse> {
+  const info = cur.snapshot.spot;
+  if (!info) return NextResponse.json({ detail: "스팟 건 정보가 없는 리포트입니다." }, { status: 409 });
+  const job = (await fetchSpotJobs())?.find((s) => s.id === info.job_id);
+  if (!job) return NextResponse.json({ detail: "스팟 건을 찾지 못했습니다 (백엔드 연결 확인)." }, { status: 409 });
+  let d7Report: StoreReport | null = null;
+  if (info.day === 14) {
+    try {
+      d7Report = spotReportsOf(await listReports({ kind: "spot" }), job.id, 7).find((r) => r.status !== "REVOKED") ?? null;
+    } catch (e) {
+      return storeError(e);
+    }
+  }
+  const built = await buildSpotSnapshot(job, info.day, d7Report, cur.snapshot.manual ?? null);
+  if ("error" in built) return NextResponse.json({ detail: built.error }, { status: built.status });
+  const updated = await save(cur.id, { snapshot: built.snapshot, plan_id: job.plan_id ?? cur.plan_id, summary: spotSummary(built.snapshot) });
+  if (updated instanceof NextResponse) return updated;
+  return NextResponse.json({ report: updated, draft: draft() });
 }

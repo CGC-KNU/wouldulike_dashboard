@@ -99,8 +99,9 @@ const PARTNER_RE = /[(（]\s*([^()（）]*?)\s*포함\s*[)）]/g;
 const GENERIC = new Set(["", "제휴식당", "제휴 식당", "제휴매장", "제휴 매장", "파트너", "파트너매장", "파트너 매장"]);
 
 /** 리포트 양식이 쓰는 한 벌 — 성과와 같은 블라인드 규칙이라 못 읽으면 null */
-export async function fetchReportData(planId: number): Promise<ReportData | null> {
-  const r = await fetchBackendResult<ReportData>(`/api/satellite/plans/${planId}/report-data/`);
+export async function fetchReportData(planId: number, day?: 7 | 14): Promise<ReportData | null> {
+  // day — 그날 제때 잰 값만 (스팟 리포트 7일차 · 14일차, 백엔드 1210). 없으면 있는 것 중 늦은 날.
+  const r = await fetchBackendResult<ReportData>(`/api/satellite/plans/${planId}/report-data/`, day ? `day=${day}` : undefined);
   return r.data;
 }
 

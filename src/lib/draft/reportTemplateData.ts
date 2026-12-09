@@ -48,7 +48,7 @@ function excerpt(c: string | null): string | null {
  * `origin` 이 없으면(화면에서 필수값만 볼 때) 원본을 그대로 둔다 — 그 경로는 이미지를 그리지 않는다.
  */
 const PROXY_HOSTS = [".cdninstagram.com", ".fbcdn.net", ".amazonaws.com"];
-function viaProxy(url: string, origin?: string): string {
+export function viaProxy(url: string, origin?: string): string {
   if (!url || !origin || url.startsWith("data:")) return url;
   let host: string;
   try {
