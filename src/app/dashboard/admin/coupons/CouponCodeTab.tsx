@@ -8,7 +8,8 @@
  *
  *   1. 쿠폰 코드   — 영문·숫자 4~20자, 대소문자 무관. 이미 있는 코드 · 친구초대 코드와 겹치면 막는다.
  *   2. 종류 · 개수 — 지갑 분류 · 쿠폰 이름 · 대상 매장 · 사용 기간 / 한 사람이 받는 수 · 선착순 인원
- *   3. 2차 비밀번호 — 발급 · 닫기 때 한 번 더 묻는다. 확인은 백엔드가 한다(이 저장소는 공개).
+ *   3. 2차 비밀번호 — 발급 · 닫기 때 한 번 더 묻는다. 푸시알림 보내기와 같은 Aether 2차 비밀번호이고
+ *      확인은 백엔드가 한다(이 저장소는 공개). 화면에서 바꾸지 않는다 — 서버 환경변수다.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -128,7 +129,7 @@ function PasswordDialog({
         <h2 className="text-[16px] font-bold text-gray-900">{title}</h2>
         <div className="mt-2 text-[13px] text-gray-600 leading-relaxed">{summary}</div>
         <form className="mt-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-          <Field label="쿠폰 발급 2차 비밀번호" error={err || undefined}>
+          <Field label="Aether 2차 비밀번호" error={err || undefined}>
             <Input type="password" autoFocus autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} />
           </Field>
           <div className="mt-4 flex justify-end gap-2">
@@ -335,58 +336,6 @@ function StorePicker({ pool, picked, onChange, top }: { pool: PoolStore[]; picke
   );
 }
 
-/* ─── 2차 비밀번호 바꾸기 ─── */
-function PasswordChange() {
-  const [open, setOpen] = useState(false);
-  const [cur, setCur] = useState("");
-  const [next, setNext] = useState("");
-  const [again, setAgain] = useState("");
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async () => {
-    if (next !== again) { setMsg({ ok: false, text: "새 비밀번호 두 칸이 달라요." }); return; }
-    setBusy(true);
-    const res = await fetch("/api/dashboard/admin/issue-codes/password", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ current: cur, new: next }),
-    }).catch(() => null);
-    const j = res ? await readJson(res) : {};
-    setBusy(false);
-    if (res?.ok) {
-      setMsg({ ok: true, text: "바꿨어요. 다음 발급부터 새 비밀번호를 써 주세요." });
-      setCur(""); setNext(""); setAgain("");
-    } else {
-      setMsg({ ok: false, text: String(j.detail ?? "바꾸지 못했어요.") });
-    }
-  };
-
-  if (!open) {
-    return (
-      <button type="button" className="text-[12px] text-gray-500 hover:text-gray-800 underline" onClick={() => setOpen(true)}>
-        쿠폰 발급 2차 비밀번호 바꾸기
-      </button>
-    );
-  }
-  return (
-    <Card title="쿠폰 발급 2차 비밀번호 바꾸기" description="8자 이상. 바꾸면 팀 모두 새 비밀번호를 써야 해요.">
-      <form className="grid gap-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <Field label="지금 비밀번호"><Input type="password" autoComplete="off" value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
-        <Field label="새 비밀번호"><Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
-        <Field label="새 비밀번호 한 번 더"><Input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></Field>
-        <div className="sm:col-span-3 flex items-center justify-between gap-2">
-          <span className={`text-[12px] ${msg?.ok ? "text-green-700" : "text-red-600"}`} role="status">{msg?.text}</span>
-          <div className="flex gap-2">
-            <Button type="button" variant="ghost" onClick={() => { setOpen(false); setMsg(null); }}>닫기</Button>
-            <Button type="submit" variant="primary" disabled={busy || !cur || !next}>{busy ? "바꾸는 중…" : "바꾸기"}</Button>
-          </div>
-        </div>
-      </form>
-    </Card>
-  );
-}
-
 /* ─── 화면 ─── */
 export default function CouponCodeTab() {
   const [data, setData] = useState<ListResponse | null>(null);
@@ -494,7 +443,7 @@ export default function CouponCodeTab() {
     if (!res?.ok) {
       const reason = String(j.detail ?? "발급하지 못했어요.");
       // 비밀번호 문제가 아니면 창을 닫고 폼에 이유를 보인다
-      if (!["wrong_password", "password_required", "locked"].includes(String(j.code))) {
+      if (!["wrong_password", "password_required", "locked", "password_not_set"].includes(String(j.code))) {
         setConfirming(false);
         setFormErr(reason);
         return null;
@@ -538,7 +487,7 @@ export default function CouponCodeTab() {
 
       {loadErr && <div className="mb-4"><Notice tone="red" title="목록을 불러오지 못했어요">{loadErr}</Notice></div>}
 
-      <Card title="새 쿠폰 코드" description="발급할 때 쿠폰 발급 2차 비밀번호를 한 번 더 물어요.">
+      <Card title="새 쿠폰 코드" description="발급할 때 Aether 2차 비밀번호(푸시알림 보내기와 같은 것)를 한 번 더 물어요.">
         {!data ? (
           <Skeleton rows={4} cols={2} />
         ) : (
@@ -697,10 +646,6 @@ export default function CouponCodeTab() {
             </Table>
           )}
         </Card>
-      </div>
-
-      <div className="mt-4">
-        <PasswordChange />
       </div>
 
       {confirming && (
