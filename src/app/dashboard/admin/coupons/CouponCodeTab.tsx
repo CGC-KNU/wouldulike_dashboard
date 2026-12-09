@@ -31,6 +31,8 @@ interface IssueCodeRow {
   issued: number;
   redeemed: number;
   created_by: string;
+  /** 대상 — 묶음 이름(N곳) · 한정쿠폰 매장 전체 · 직접 고른 N곳. 개발 명령으로 만든 코드는 빈칸 */
+  target: string;
   via_aether: boolean;
 }
 
@@ -42,9 +44,18 @@ interface PoolStore {
   benefit: string;
 }
 
+interface StoreGroup {
+  id: string;
+  name: string;
+  restaurant_ids: number[];
+  updated_by: string;
+  updated_at: string;
+}
+
 interface ListResponse {
   codes: IssueCodeRow[];
   pool: PoolStore[];
+  groups: StoreGroup[];
   wallets: { key: Wallet; label: string }[];
   limits: { select_max: number; valid_days_max: number; title_max: number };
 }
@@ -130,8 +141,135 @@ function PasswordDialog({
   );
 }
 
+/* ─── 매장 묶음 ───
+   자주 쓰는 대상 매장(예: 경북대 포스터 매장)을 이름 붙여 저장해 두고 불러온다. 불러오면 고른 매장이 그 묶음으로
+   바뀌고, 그 뒤에 매장을 더하거나 빼면 「바뀜」이 붙어 덮어쓸지 새 묶음으로 저장할지 고른다.
+   쿠폰을 내보내는 일이 아니라 2차 비밀번호는 묻지 않는다. */
+function StoreGroups({
+  groups,
+  active,
+  dirty,
+  picked,
+  onLoad,
+  onSaved,
+  onDeleted,
+}: {
+  groups: StoreGroup[];
+  active: StoreGroup | null;
+  dirty: boolean;
+  picked: Set<number>;
+  onLoad: (g: StoreGroup) => void;
+  onSaved: (g: StoreGroup) => void;
+  onDeleted: () => void;
+}) {
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [armDelete, setArmDelete] = useState(false);
+
+  useEffect(() => { setArmDelete(false); }, [active?.id]);
+
+  const save = async (target: StoreGroup | null, groupName: string) => {
+    setBusy(true);
+    setMsg(null);
+    const res = await fetch(target ? `/api/dashboard/admin/issue-codes/groups/${target.id}` : "/api/dashboard/admin/issue-codes/groups", {
+      method: target ? "PATCH" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: groupName, restaurant_ids: [...picked] }),
+    }).catch(() => null);
+    const j = res ? await readJson(res) : {};
+    setBusy(false);
+    if (!res?.ok) { setMsg({ ok: false, text: String(j.detail ?? "저장하지 못했어요.") }); return; }
+    const g = j as unknown as StoreGroup;
+    setNaming(false);
+    setName("");
+    setMsg({ ok: true, text: `「${g.name}」 묶음에 ${g.restaurant_ids.length}곳을 저장했어요.` });
+    onSaved(g);
+  };
+
+  const remove = async () => {
+    if (!active) return;
+    setBusy(true);
+    const res = await fetch(`/api/dashboard/admin/issue-codes/groups/${active.id}`, { method: "DELETE" }).catch(() => null);
+    setBusy(false);
+    if (!res?.ok) { const j = res ? await readJson(res) : {}; setMsg({ ok: false, text: String(j.detail ?? "지우지 못했어요.") }); return; }
+    setMsg({ ok: true, text: `「${active.name}」 묶음을 지웠어요.` });
+    onDeleted();
+  };
+
+  return (
+    <div className="mb-3 rounded-lg bg-black/[0.025] p-2.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[12px] font-semibold text-gray-700">저장한 묶음</span>
+        {groups.length === 0 && <span className="text-[12px] text-gray-500">아직 없어요. 매장을 고른 뒤 아래에서 저장해 두면 다음부터 한 번에 불러와요.</span>}
+        {groups.map((g) => {
+          const on = active?.id === g.id;
+          return (
+            <button
+              key={g.id}
+              type="button"
+              aria-pressed={on}
+              title={`${g.updated_by || "?"} · ${g.updated_at.slice(0, 10)} 저장`}
+              onClick={() => onLoad(g)}
+              className={`h-7 rounded-full px-3 text-[12px] font-medium transition-colors ${on ? "bg-navy text-white" : "bg-white text-gray-700 border border-black/[0.08] hover:border-navy/40"}`}
+            >
+              {g.name} · {g.restaurant_ids.length}곳{on && dirty ? " (바뀜)" : ""}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {naming ? (
+          /* 이 줄은 쿠폰 만들기 <form> 안에 있다 — <form> 을 또 넣으면 저장이 바깥 폼을 제출해 페이지가 넘어간다(1209 실측).
+             그래서 버튼은 type="button", Enter 는 직접 받는다. */
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-56">
+              <Input
+                autoFocus
+                maxLength={30}
+                placeholder="묶음 이름 (예: 경북대 포스터 매장)"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (name.trim()) void save(null, name); }
+                  if (e.key === "Escape") { setNaming(false); setName(""); }
+                }}
+              />
+            </div>
+            <Button type="button" size="sm" variant="primary" disabled={busy || !name.trim()} onClick={() => void save(null, name)}>{busy ? "저장 중…" : `${picked.size}곳 저장`}</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => { setNaming(false); setName(""); }}>취소</Button>
+          </div>
+        ) : (
+          <>
+            {active && dirty && (
+              <Button type="button" size="sm" variant="primary" disabled={busy || picked.size === 0} onClick={() => void save(active, active.name)}>
+                「{active.name}」에 덮어쓰기
+              </Button>
+            )}
+            <Button type="button" size="sm" variant="secondary" disabled={busy || picked.size === 0} onClick={() => { setNaming(true); setMsg(null); }}>
+              고른 {picked.size}곳을 새 묶음으로 저장
+            </Button>
+            {active && (armDelete ? (
+              <span className="flex items-center gap-1.5 text-[12px] text-red-700">
+                「{active.name}」을 지울까요?
+                <Button type="button" size="sm" variant="danger" disabled={busy} onClick={() => void remove()}>지우기</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setArmDelete(false)}>취소</Button>
+              </span>
+            ) : (
+              <Button type="button" size="sm" variant="ghost" onClick={() => setArmDelete(true)}>묶음 지우기</Button>
+            ))}
+          </>
+        )}
+        {msg && <span className={`text-[12px] ${msg.ok ? "text-green-700" : "text-red-600"}`} role="status">{msg.text}</span>}
+      </div>
+    </div>
+  );
+}
+
 /* ─── 대상 매장 고르기 ─── */
-function StorePicker({ pool, picked, onChange }: { pool: PoolStore[]; picked: Set<number>; onChange: (next: Set<number>) => void }) {
+function StorePicker({ pool, picked, onChange, top }: { pool: PoolStore[]; picked: Set<number>; onChange: (next: Set<number>) => void; top?: React.ReactNode }) {
   const [q, setQ] = useState("");
   const groups = useMemo(() => {
     const m = new Map<string, PoolStore[]>();
@@ -156,6 +294,7 @@ function StorePicker({ pool, picked, onChange }: { pool: PoolStore[]; picked: Se
 
   return (
     <div className="rounded-xl border border-black/[0.08] p-3">
+      {top}
       <div className="flex items-center gap-2">
         <Input placeholder="매장 이름 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="shrink-0 text-[12px] text-gray-500">{picked.size}곳 고름</span>
@@ -260,6 +399,8 @@ export default function CouponCodeTab() {
   const [title, setTitle] = useState("[학생회 전용 쿠폰 ✨]");
   const [scope, setScope] = useState<"all" | "pick">("all");
   const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [groupNote, setGroupNote] = useState("");
   const [validDays, setValidDays] = useState("14");
   const [selectCount, setSelectCount] = useState("3");
   const [maxEntries, setMaxEntries] = useState("");
@@ -293,6 +434,23 @@ export default function CouponCodeTab() {
   }, [normCode]);
 
   const pool = data?.pool ?? [];
+  const groups = data?.groups ?? [];
+  const poolIds = useMemo(() => new Set(pool.map((s) => s.restaurant_id)), [pool]);
+  const activeGroup = groups.find((g) => g.id === activeGroupId) ?? null;
+  const groupIdsInPool = (g: StoreGroup) => g.restaurant_ids.filter((rid) => poolIds.has(rid));
+  const groupDirty = (() => {
+    if (!activeGroup) return false;
+    const ids = groupIdsInPool(activeGroup);
+    // 한정쿠폰이 없어져 빠진 매장은 「바뀜」으로 치지 않는다 — 그건 아래 노란 안내가 따로 말한다
+    return ids.length !== picked.size || ids.some((rid) => !picked.has(rid));
+  })();
+  const loadGroup = (g: StoreGroup) => {
+    const ids = groupIdsInPool(g);
+    setPicked(new Set(ids));
+    setActiveGroupId(g.id);
+    const dropped = g.restaurant_ids.length - ids.length;
+    setGroupNote(dropped > 0 ? `「${g.name}」 중 ${dropped}곳은 지금 한정쿠폰이 없어 빠졌어요.` : "");
+  };
   const storeCount = scope === "all" ? pool.length : picked.size;
   const n = Number(selectCount) || 0;
 
@@ -324,6 +482,7 @@ export default function CouponCodeTab() {
       start_at: startAt,
       end_at: endAt,
       restaurant_ids: scope === "pick" ? [...picked] : [],
+      group_id: scope === "pick" && activeGroup && !groupDirty ? activeGroup.id : null,
       password,
     };
     const res = await fetch("/api/dashboard/admin/issue-codes", {
@@ -423,11 +582,31 @@ export default function CouponCodeTab() {
                     label="대상 매장"
                     value={scope}
                     onChange={setScope}
-                    options={[{ key: "all", label: `한정쿠폰 매장 전체 (${pool.length}곳)` }, { key: "pick", label: "직접 고르기" }]}
+                    options={[{ key: "all", label: `한정쿠폰 매장 전체 (${pool.length}곳)` }, { key: "pick", label: "묶음 · 직접 고르기" }]}
                   />
                 </Field>
               </div>
-              {scope === "pick" && <StorePicker pool={pool} picked={picked} onChange={setPicked} />}
+              {scope === "pick" && (
+                <StorePicker
+                  pool={pool}
+                  picked={picked}
+                  onChange={setPicked}
+                  top={
+                    <>
+                      <StoreGroups
+                        groups={groups}
+                        active={activeGroup}
+                        dirty={groupDirty}
+                        picked={picked}
+                        onLoad={loadGroup}
+                        onSaved={(g) => { setActiveGroupId(g.id); setGroupNote(""); void load(); }}
+                        onDeleted={() => { setActiveGroupId(null); setGroupNote(""); void load(); }}
+                      />
+                      {groupNote && <p className="mb-2 text-[12px] text-amber-800">{groupNote}</p>}
+                    </>
+                  }
+                />
+              )}
             </section>
 
             {/* 3. 개수 · 기간 */}
@@ -498,6 +677,7 @@ export default function CouponCodeTab() {
                     <Td>
                       <span className="block text-[13px]">{c.title}</span>
                       <span className="block text-[11.5px] text-gray-500">{WALLET_LABEL[c.wallet]}{c.valid_days ? ` · ${c.valid_days}일` : ""}</span>
+                      {c.target && <span className="block text-[11.5px] text-gray-500">대상 · {c.target}</span>}
                     </Td>
                     <Td>
                       {c.select_count}곳
