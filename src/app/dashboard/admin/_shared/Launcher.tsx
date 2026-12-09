@@ -205,7 +205,9 @@ export default function Launcher({ available, extras = [], userName, username = 
         <ul aria-label="그 밖" className="mt-2.5 flex flex-wrap gap-2">
           {extras.map((e) => (
             <li key={e.key}><button type="button" onClick={() => onSelect(e.key)} className={`h-9 px-3 rounded-full bg-white/80 border border-white/70 text-[12.5px] font-semibold text-gray-800 inline-flex items-center gap-1.5 hover:border-navy/20 ${focusRing}`}>
-              <IconFolder size={15} aria-hidden="true" />{e.name}
+              {e.key === "hub"
+                ? <img src="/satellite/hub_app.svg" alt="" width={18} height={18} className="w-[18px] h-[18px] rounded-[5px] border border-black/[0.08]" aria-hidden="true" />
+                : <IconFolder size={15} aria-hidden="true" />}{e.name}
             </button></li>
           ))}
           <li><button type="button" onClick={() => setLibraOpen(true)} className={`h-9 px-3 rounded-full bg-[linear-gradient(135deg,rgba(43,190,155,0.10),rgba(127,233,203,0.18))] border border-libra/30 text-[12.5px] font-semibold text-libra-deep ${focusRing}`}>
