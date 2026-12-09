@@ -1,7 +1,7 @@
 import { fetchBackendJson } from "@/lib/draft/toolProxy";
 import { isPreview, previewRestaurants } from "@/lib/draft/previewStores";
 import { isD7ReportToRefresh } from "@/lib/draft/reportRefresh";
-import { fetchPapillonMonths, fetchPerformance } from "@/lib/draft/papillon";
+import { fetchPapillonMonths, fetchPerformanceMany } from "@/lib/draft/papillon";
 import { matchPlanStores } from "@/lib/draft/partnerMatch";
 import { normName } from "@/lib/draft/sheet";
 import { listReports } from "@/lib/draft/reportStore";
@@ -97,15 +97,14 @@ export async function buildInsights(): Promise<InsightsResult> {
     for (const m of matchPlanStores(plan.topic, restaurants, pap.sponsorships)) candidates.push({ ...m, plan });
   }
 
-  // 성과는 게시물(기획)마다 한 번. 최근 기획부터 30개까지
+  // 성과는 게시물(기획)마다 한 번. 최근 기획부터 30개까지 — 한 요청으로 받는다(백엔드 bulk, 1210)
   const uniquePlans = [...new Map(candidates.map((m) => [m.plan.id, m.plan])).values()].slice(0, 30);
   const perf = new Map<number, PostPerformance | null>();
   const denied = new Set<number>();
-  await Promise.all(uniquePlans.map(async (p) => {
-    const r = await fetchPerformance(p.id);
-    perf.set(p.id, r.perf);
-    if (r.denied) denied.add(p.id);
-  }));
+  for (const [id, r] of await fetchPerformanceMany(uniquePlans.map((p) => p.id))) {
+    perf.set(id, r.perf);
+    if (r.denied) denied.add(id);
+  }
   // 올라간 것만 — 기획 상태가 발행완료이거나, 성과 API 가 게시물을 돌려줬거나(리드 수동 발행 등)
   const kept = new Set(uniquePlans.map((p) => p.id));
   const matched = candidates.filter(({ plan }) => kept.has(plan.id) && (plan.status === "published" || Boolean(perf.get(plan.id)?.post)));
