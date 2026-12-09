@@ -9,6 +9,7 @@ import FinanceIncome from "./finance/FinanceIncome";
 import FinanceExpense from "./finance/FinanceExpense";
 import CouponCodeTab from "./coupons/CouponCodeTab";
 import { canViewFinance } from "@/lib/finance/access";
+import { canIssueCouponCodes } from "@/lib/coupons/access";
 import ToolShell, { Dock } from "./_shared/ToolShell";
 import AstroHome from "./astro/AstroHome";
 import BenefitApprovals from "./astro/BenefitApprovals";
@@ -2199,7 +2200,7 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   { key: "notifications", label: "푸시알림", icon: "✉", allow: (me) => me.permissions.can_marketing },
   { key: "restaurant-notifications", label: "식당알림", icon: "⌂", allow: (me) => me.permissions.can_marketing },
   // 쿠폰 코드 발급(1209) — 백엔드가 관리자(is_admin)만 받고, 발급·닫기는 쿠폰 발급 2차 비밀번호를 한 번 더 묻는다.
-  { key: "coupon-codes", label: "쿠폰 코드 발급", icon: "✦", allow: (me) => me.is_admin },
+  { key: "coupon-codes", label: "쿠폰 코드 발급", icon: "✦", allow: (me) => canIssueCouponCodes(me.username) },
   { key: "satellite", label: "세틀라이트", icon: "▦", allow: (me) => me.permissions.can_satellite },
   // 재무(Aether) — 부서 권한이 아니라 사람으로 막는다: 민열 · 재민만. Next 라우트와 백엔드도 같은 규칙으로 한 번 더 막는다.
   { key: "finance-overview", label: "재무 현황", icon: "₩", allow: (me) => canViewFinance(me.username) },
