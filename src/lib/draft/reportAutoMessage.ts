@@ -64,15 +64,18 @@ export function draftMessage(r: StoreReport, origin: string, mentions: string = 
  * 자동 초안이 **못 만든** 14일차 게시물(1028) — 매장은 잡혔는데 인스타 숫자를 못 읽어(성과 블라인드 · 수집 없음) 조용히 빠지던 것.
  * 10/13 한정쿠폰 8곳이 그렇게 빠져 1곳만 사람이 만들었다. 게시물(기획) 하나에 한 묶음 — 매장이 여럿이면 한 메시지에 모은다.
  * 날짜는 성과가 없으면 posted_at 도 비므로 Papillon 업로드 예정일(scheduled_date, KST)로 센다. 살아 있는 리포트가 있는 매장은 뺀다.
+ *
+ * 14일차 당일에는 알리지 않고 하루 기다린다(`graceDays`, 1209). 막 14일차가 된 게시물은 14일차 값이 아직 안 찍혔거나
+ * 백엔드가 잠깐 못 읽었을 수 있는데, 다음 날 자동이 그대로 만든다 — 일공초밥(기획 92)이 18:29 실행에서 그렇게 「손으로」 알림만 받았다.
  */
-export function manualTargets(insights: StoreInsight[], hasReport: (i: StoreInsight) => boolean, todayKst: string, minAge = 14, maxAge = 16) {
+export function manualTargets(insights: StoreInsight[], hasReport: (i: StoreInsight) => boolean, todayKst: string, minAge = 14, maxAge = 16, graceDays = 1) {
   const dayMs = 86_400_000;
   const ageOf = (i: StoreInsight) => i.age_days ?? (i.scheduled_date ? Math.round((Date.parse(todayKst) - Date.parse(i.scheduled_date)) / dayMs) : null);
   const byPlan = new Map<number, { plan_id: number; topic: string; scheduled_date: string | null; reason: string | null; stores: string[] }>();
   for (const i of insights) {
     if (i.available || (i.restaurant_id === null && i.matched_by !== "sponsor")) continue;
     const age = ageOf(i);
-    if (age === null || age < minAge || age > maxAge || hasReport(i)) continue;
+    if (age === null || age < minAge + graceDays || age > maxAge || hasReport(i)) continue;
     const g = byPlan.get(i.plan_id) ?? { plan_id: i.plan_id, topic: i.topic, scheduled_date: i.scheduled_date, reason: i.reason ?? null, stores: [] };
     if (!g.stores.includes(i.store)) g.stores.push(i.store);
     byPlan.set(i.plan_id, g);
