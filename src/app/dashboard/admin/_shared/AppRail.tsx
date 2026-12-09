@@ -10,7 +10,7 @@ import { focusRing } from "./ui";
 /**
  * 왼쪽 앱 레일 — 슬랙 맨 왼쪽 줄처럼 (1121 민열님).
  *
- *   위: 홈 · 앱들 — 이름은 **원래 앱 이름**(Astro · Papillon …, 1121 2차: "영업 · 마케팅 이런 게 아니라 원래 앱 이름으로")
+ *   위: 홈 · 허브(1209, 앱과 반전된 흰 아이콘) · 앱들 — 이름은 **원래 앱 이름**(Astro · Papillon …, 1121 2차: "영업 · 마케팅 이런 게 아니라 원래 앱 이름으로")
  *   아래: 알림 · 밝기 · 내 계정 (리브라는 1121 2차에 위쪽 줄 검색창 옆으로)(파트너 화면 · 명함 · 로그아웃) — 위쪽 줄(AdminHeader)에 있던 것을 슬랙처럼 여기로 옮겼다.
  *        레일이 떠 있는 동안 body[data-rail="1"] 을 달고, 위쪽 줄은 그걸 보고 오른쪽 묶음을 숨긴다.
  *
@@ -32,6 +32,7 @@ export default function AppRail({ items, active, onHome, onSelect, badge, user }
 }) {
   const { theme, toggle } = useThemeToggle();
   const list = [...items].filter((i) => ORDER.includes(i.key)).sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
+  const hub = items.find((i) => i.key === "hub");
 
   // 위쪽 줄이 오른쪽 묶음을 숨기는 신호
   useEffect(() => {
@@ -47,6 +48,12 @@ export default function AppRail({ items, active, onHome, onSelect, badge, user }
         <RailButton label="홈" on={active === null} onClick={onHome}>
           <span className="w-8 h-8 rounded-[9px] grid place-items-center bg-white/10 text-white"><IconHome size={17} stroke={1.9} aria-hidden="true" /></span>
         </RailButton>
+        {/* 허브 — 홈 바로 아래, 구분선 앞. 앱 아이콘과 반대로 흰 바탕 남색 선 (1209 시안 후보 C) */}
+        {hub && (
+          <RailButton label="허브" on={active === "hub"} onClick={() => onSelect("hub")}>
+            <img src="/satellite/hub_app.svg" alt="" width={32} height={32} className="w-8 h-8 rounded-[9px]" aria-hidden="true" />
+          </RailButton>
+        )}
         {list.length > 0 && <span aria-hidden="true" className="w-8 h-px bg-white/15 my-1.5 shrink-0" />}
         {list.map((t) => (
           <RailButton key={t.key} label={NAME[t.key] ?? t.name} on={active === t.key} onClick={() => onSelect(t.key)} count={badge?.(t.key) ?? 0}>
