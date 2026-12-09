@@ -7,6 +7,7 @@ import FinanceOverview from "./finance/FinanceOverview";
 import FinanceGlossary from "./finance/FinanceGlossary";
 import FinanceIncome from "./finance/FinanceIncome";
 import FinanceExpense from "./finance/FinanceExpense";
+import CouponCodeTab from "./coupons/CouponCodeTab";
 import { canViewFinance } from "@/lib/finance/access";
 import ToolShell, { Dock } from "./_shared/ToolShell";
 import AstroHome from "./astro/AstroHome";
@@ -84,6 +85,8 @@ type Tab =
   | "content"
   | "notifications"
   | "restaurant-notifications"
+  // Aether › 쿠폰 — 앱 입력 쿠폰 코드 발급 (1209)
+  | "coupon-codes"
   | "satellite"
   | "settings"
   // Aether › 재무 — 민열 · 재민만
@@ -2193,6 +2196,8 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   { key: "content", label: "배너 & 팝업", icon: "▥", allow: (me) => me.permissions.can_content },
   { key: "notifications", label: "푸시알림", icon: "✉", allow: (me) => me.permissions.can_marketing },
   { key: "restaurant-notifications", label: "식당알림", icon: "⌂", allow: (me) => me.permissions.can_marketing },
+  // 쿠폰 코드 발급(1209) — 백엔드가 관리자(is_admin)만 받고, 발급·닫기는 쿠폰 발급 2차 비밀번호를 한 번 더 묻는다.
+  { key: "coupon-codes", label: "쿠폰 코드 발급", icon: "✦", allow: (me) => me.is_admin },
   { key: "satellite", label: "세틀라이트", icon: "▦", allow: (me) => me.permissions.can_satellite },
   // 재무(Aether) — 부서 권한이 아니라 사람으로 막는다: 민열 · 재민만. Next 라우트와 백엔드도 같은 규칙으로 한 번 더 막는다.
   { key: "finance-overview", label: "재무 현황", icon: "₩", allow: (me) => canViewFinance(me.username) },
@@ -2286,6 +2291,7 @@ const ASTRO_NAV_GROUPS: { key: string; label: string; items: string[] }[] = [
 /** Aether — 예전 마케팅 탭. 캠페인 캘린더는 빼고 푸시알림(기본)과 식당알림만 둔다. 그 밑에 재무(민열 · 재민만). */
 const AETHER_NAV_GROUPS: { key: string; label: string; items: string[] }[] = [
   { key: "aether-alerts", label: "알림", items: ["notifications", "restaurant-notifications"] },
+  { key: "aether-coupons", label: "쿠폰", items: ["coupon-codes"] },
   { key: "aether-finance", label: "재무", items: ["finance-overview", "finance-glossary", "finance-income", "finance-expense"] },
 ];
 function groupNav<T extends { key: string; label: string }>(items: T[], groups: { key: string; label: string; items: string[] }[]): (T & { children?: T[] })[] {
@@ -2342,8 +2348,8 @@ const PRODUCTS: {
     key: "aether",
     name: "Aether",
     subtitle: "관리 및 운영",
-    description: "푸시알림 · 식당알림 · 재무 · 관리자 설정",
-    tabs: ["notifications", "restaurant-notifications", "finance-overview", "finance-glossary", "finance-income", "finance-expense", "settings"],
+    description: "푸시알림 · 식당알림 · 쿠폰 코드 발급 · 재무 · 관리자 설정",
+    tabs: ["notifications", "restaurant-notifications", "coupon-codes", "finance-overview", "finance-glossary", "finance-income", "finance-expense", "settings"],
     ready: true,
   },
   {
@@ -2729,6 +2735,7 @@ export default function AdminHomePage() {
         >
           {activeTab === "notifications" && <MarketingTab />}
           {activeTab === "restaurant-notifications" && <RestaurantCalendarPanel />}
+          {activeTab === "coupon-codes" && <CouponCodeTab />}
           {activeTab === "finance-overview" && <FinanceOverview onGo={go} />}
           {activeTab === "finance-glossary" && <FinanceGlossary />}
           {activeTab === "finance-income" && <FinanceIncome onGo={go} />}

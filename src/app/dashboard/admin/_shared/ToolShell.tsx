@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   IconChartArrowsVertical,
+  IconTicket,
   IconLayoutKanban,
   IconActivity,
   IconAlertTriangle,
@@ -152,6 +153,8 @@ const NAV_ICON: Record<string, typeof IconBuildingStore> = {
   content: IconPhoto,
   "aether-alerts": IconBell,
   "aether-finance": IconWallet,
+  "aether-coupons": IconTicket,
+  "coupon-codes": IconTicket,
   "finance-overview": IconChartAreaLine,
   "finance-glossary": IconBook2,
   "finance-income": IconArrowDownLeft,

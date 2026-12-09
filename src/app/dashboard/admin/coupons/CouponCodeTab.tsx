@@ -1,0 +1,554 @@
+"use client";
+
+/**
+ * Aether › 쿠폰 코드 발급 (1209).
+ *
+ * 앱 「코드 입력」에 넣는 쿠폰 코드를 만든다. 지금까지는 코드마다 개발 명령(open_knufinal_code 등)을 짜서
+ * 콘솔에서 돌렸다. 방식은 KNUSCSEPT · KNUFINAL 과 같은 골라 받기: 코드를 넣으면 한정쿠폰 매장 중 N곳을 고른다.
+ *
+ *   1. 쿠폰 코드   — 영문·숫자 4~20자, 대소문자 무관. 이미 있는 코드 · 친구초대 코드와 겹치면 막는다.
+ *   2. 종류 · 개수 — 지갑 분류 · 쿠폰 이름 · 대상 매장 · 사용 기간 / 한 사람이 받는 수 · 선착순 인원
+ *   3. 2차 비밀번호 — 발급 · 닫기 때 한 번 더 묻는다. 확인은 백엔드가 한다(이 저장소는 공개).
+ */
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button, Card, Chip, Empty, Field, Input, Notice, PageHeader, Segmented, Skeleton, Table, Td, Th } from "../_shared/ui";
+
+type Wallet = "student_council" | "special";
+type CodeState = "open" | "scheduled" | "closed";
+
+interface IssueCodeRow {
+  code: string;
+  state: CodeState;
+  wallet: Wallet;
+  title: string;
+  select_count: number;
+  max_entries: number | null;
+  valid_days: number | null;
+  start_at: string | null;
+  end_at: string | null;
+  entries: number;
+  issued: number;
+  redeemed: number;
+  created_by: string;
+  via_aether: boolean;
+}
+
+interface PoolStore {
+  restaurant_id: number;
+  name: string;
+  campus: string;
+  in_app: boolean;
+  benefit: string;
+}
+
+interface ListResponse {
+  codes: IssueCodeRow[];
+  pool: PoolStore[];
+  wallets: { key: Wallet; label: string }[];
+  limits: { select_max: number; valid_days_max: number; title_max: number };
+}
+
+const WALLET_LABEL: Record<Wallet, string> = { student_council: "학생회", special: "특별쿠폰" };
+const STATE_CHIP: Record<CodeState, { label: string; tone: "green" | "blue" | "gray" }> = {
+  open: { label: "입력 가능", tone: "green" },
+  scheduled: { label: "시작 전", tone: "blue" },
+  closed: { label: "닫힘", tone: "gray" },
+};
+
+function localInput(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function defaultWindow(): { start: string; end: string } {
+  const start = new Date();
+  start.setSeconds(0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 7);
+  end.setHours(23, 59, 0, 0);
+  return { start: localInput(start), end: localInput(end) };
+}
+
+function fmtWhen(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+async function readJson(res: Response): Promise<Record<string, unknown>> {
+  return (await res.json().catch(() => ({}))) as Record<string, unknown>;
+}
+
+/* ─── 2차 비밀번호 창 ─── */
+function PasswordDialog({
+  title,
+  summary,
+  confirmLabel,
+  danger,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  summary: React.ReactNode;
+  confirmLabel: string;
+  danger?: boolean;
+  onCancel: () => void;
+  /** 실패하면 사람이 읽을 이유를 돌려준다 */
+  onConfirm: (password: string) => Promise<string | null>;
+}) {
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  const submit = async () => {
+    if (!pw) { setErr("2차 비밀번호를 입력해 주세요."); return; }
+    setBusy(true);
+    setErr("");
+    const fail = await onConfirm(pw);
+    setBusy(false);
+    if (fail) { setErr(fail); setPw(""); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+        <h2 className="text-[16px] font-bold text-gray-900">{title}</h2>
+        <div className="mt-2 text-[13px] text-gray-600 leading-relaxed">{summary}</div>
+        <form className="mt-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+          <Field label="쿠폰 발급 2차 비밀번호" error={err || undefined}>
+            <Input type="password" autoFocus autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} />
+          </Field>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>취소</Button>
+            <Button type="submit" variant={danger ? "danger" : "primary"} disabled={busy}>{busy ? "확인 중…" : confirmLabel}</Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ─── 대상 매장 고르기 ─── */
+function StorePicker({ pool, picked, onChange }: { pool: PoolStore[]; picked: Set<number>; onChange: (next: Set<number>) => void }) {
+  const [q, setQ] = useState("");
+  const groups = useMemo(() => {
+    const m = new Map<string, PoolStore[]>();
+    for (const s of pool) {
+      if (q && !s.name.includes(q)) continue;
+      const k = s.campus || "대학가 미정";
+      m.set(k, [...(m.get(k) ?? []), s]);
+    }
+    return [...m.entries()];
+  }, [pool, q]);
+
+  const toggle = (rid: number) => {
+    const next = new Set(picked);
+    if (next.has(rid)) next.delete(rid); else next.add(rid);
+    onChange(next);
+  };
+  const setGroup = (stores: PoolStore[], on: boolean) => {
+    const next = new Set(picked);
+    stores.forEach((s) => (on ? next.add(s.restaurant_id) : next.delete(s.restaurant_id)));
+    onChange(next);
+  };
+
+  return (
+    <div className="rounded-xl border border-black/[0.08] p-3">
+      <div className="flex items-center gap-2">
+        <Input placeholder="매장 이름 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
+        <span className="shrink-0 text-[12px] text-gray-500">{picked.size}곳 고름</span>
+      </div>
+      <div className="mt-3 max-h-72 overflow-y-auto space-y-3">
+        {groups.map(([campus, stores]) => {
+          const allOn = stores.every((s) => picked.has(s.restaurant_id));
+          return (
+            <div key={campus}>
+              <div className="flex items-center justify-between">
+                <p className="text-[12px] font-semibold text-gray-700">{campus} · {stores.length}곳</p>
+                <button type="button" className="text-[12px] text-navy hover:underline" onClick={() => setGroup(stores, !allOn)}>
+                  {allOn ? "모두 빼기" : "모두 고르기"}
+                </button>
+              </div>
+              <ul className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-1">
+                {stores.map((s) => (
+                  <li key={s.restaurant_id}>
+                    <label className="flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-black/[0.03] cursor-pointer">
+                      <input type="checkbox" className="mt-0.5" checked={picked.has(s.restaurant_id)} onChange={() => toggle(s.restaurant_id)} />
+                      <span className="min-w-0">
+                        <span className="block text-[13px] text-gray-900 truncate">
+                          {s.name}
+                          {!s.in_app && <span className="ml-1 text-[11px] text-amber-700">(앱에 안 보임)</span>}
+                        </span>
+                        <span className="block text-[11.5px] text-gray-500 truncate">{s.benefit}</span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+        {groups.length === 0 && <p className="text-[12px] text-gray-500">맞는 매장이 없어요.</p>}
+      </div>
+    </div>
+  );
+}
+
+/* ─── 2차 비밀번호 바꾸기 ─── */
+function PasswordChange() {
+  const [open, setOpen] = useState(false);
+  const [cur, setCur] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (next !== again) { setMsg({ ok: false, text: "새 비밀번호 두 칸이 달라요." }); return; }
+    setBusy(true);
+    const res = await fetch("/api/dashboard/admin/issue-codes/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current: cur, new: next }),
+    }).catch(() => null);
+    const j = res ? await readJson(res) : {};
+    setBusy(false);
+    if (res?.ok) {
+      setMsg({ ok: true, text: "바꿨어요. 다음 발급부터 새 비밀번호를 써 주세요." });
+      setCur(""); setNext(""); setAgain("");
+    } else {
+      setMsg({ ok: false, text: String(j.detail ?? "바꾸지 못했어요.") });
+    }
+  };
+
+  if (!open) {
+    return (
+      <button type="button" className="text-[12px] text-gray-500 hover:text-gray-800 underline" onClick={() => setOpen(true)}>
+        쿠폰 발급 2차 비밀번호 바꾸기
+      </button>
+    );
+  }
+  return (
+    <Card title="쿠폰 발급 2차 비밀번호 바꾸기" description="8자 이상. 바꾸면 팀 모두 새 비밀번호를 써야 해요.">
+      <form className="grid gap-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <Field label="지금 비밀번호"><Input type="password" autoComplete="off" value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
+        <Field label="새 비밀번호"><Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
+        <Field label="새 비밀번호 한 번 더"><Input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></Field>
+        <div className="sm:col-span-3 flex items-center justify-between gap-2">
+          <span className={`text-[12px] ${msg?.ok ? "text-green-700" : "text-red-600"}`} role="status">{msg?.text}</span>
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" onClick={() => { setOpen(false); setMsg(null); }}>닫기</Button>
+            <Button type="submit" variant="primary" disabled={busy || !cur || !next}>{busy ? "바꾸는 중…" : "바꾸기"}</Button>
+          </div>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+/* ─── 화면 ─── */
+export default function CouponCodeTab() {
+  const [data, setData] = useState<ListResponse | null>(null);
+  const [loadErr, setLoadErr] = useState("");
+
+  const win = useMemo(defaultWindow, []);
+  const [code, setCode] = useState("");
+  const [codeCheck, setCodeCheck] = useState<{ code: string; available: boolean; reason: string } | null>(null);
+  const [wallet, setWallet] = useState<Wallet>("student_council");
+  const [title, setTitle] = useState("[학생회 전용 쿠폰 ✨]");
+  const [scope, setScope] = useState<"all" | "pick">("all");
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [validDays, setValidDays] = useState("14");
+  const [selectCount, setSelectCount] = useState("3");
+  const [maxEntries, setMaxEntries] = useState("");
+  const [startAt, setStartAt] = useState(win.start);
+  const [endAt, setEndAt] = useState(win.end);
+  const [formErr, setFormErr] = useState("");
+  const [done, setDone] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [closing, setClosing] = useState<IssueCodeRow | null>(null);
+
+  const load = useCallback(async () => {
+    setLoadErr("");
+    const res = await fetch("/api/dashboard/admin/issue-codes", { cache: "no-store" }).catch(() => null);
+    const j = res ? await readJson(res) : {};
+    if (!res?.ok) { setLoadErr(String(j.detail ?? "불러오지 못했어요.")); return; }
+    setData(j as unknown as ListResponse);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  // 코드를 다 쓰고 잠깐 멈추면 쓸 수 있는지 본다
+  const normCode = code.trim().toUpperCase();
+  useEffect(() => {
+    if (!normCode) { setCodeCheck(null); return; }
+    const t = setTimeout(async () => {
+      const res = await fetch(`/api/dashboard/admin/issue-codes/check?code=${encodeURIComponent(normCode)}`).catch(() => null);
+      if (!res?.ok) return;
+      const j = (await readJson(res)) as { code: string; available: boolean; reason: string };
+      setCodeCheck(j);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [normCode]);
+
+  const pool = data?.pool ?? [];
+  const storeCount = scope === "all" ? pool.length : picked.size;
+  const n = Number(selectCount) || 0;
+
+  const validate = (): string => {
+    if (!/^[A-Z0-9]{4,20}$/.test(normCode)) return "쿠폰 코드는 영문·숫자 4~20자로 써 주세요.";
+    if (codeCheck && codeCheck.code === normCode && !codeCheck.available) return codeCheck.reason;
+    if (!title.trim()) return "쿠폰 이름을 입력해 주세요.";
+    if (n < 1 || n > (data?.limits.select_max ?? 10)) return `한 사람이 받는 쿠폰 수는 1~${data?.limits.select_max ?? 10} 사이로 정해 주세요.`;
+    if (storeCount < n) return `대상 매장(${storeCount}곳)이 한 사람이 받는 수(${n})보다 적어요.`;
+    if (!startAt || !endAt || endAt <= startAt) return "입력 마감은 시작보다 늦어야 해요.";
+    return "";
+  };
+
+  const openConfirm = () => {
+    setDone("");
+    const e = validate();
+    setFormErr(e);
+    if (!e) setConfirming(true);
+  };
+
+  const create = async (password: string): Promise<string | null> => {
+    const body = {
+      code: normCode,
+      wallet,
+      title: title.trim(),
+      select_count: n,
+      valid_days: Number(validDays) || 14,
+      max_entries: maxEntries ? Number(maxEntries) : null,
+      start_at: startAt,
+      end_at: endAt,
+      restaurant_ids: scope === "pick" ? [...picked] : [],
+      password,
+    };
+    const res = await fetch("/api/dashboard/admin/issue-codes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+    const j = res ? await readJson(res) : {};
+    if (!res?.ok) {
+      const reason = String(j.detail ?? "발급하지 못했어요.");
+      // 비밀번호 문제가 아니면 창을 닫고 폼에 이유를 보인다
+      if (!["wrong_password", "password_required", "locked"].includes(String(j.code))) {
+        setConfirming(false);
+        setFormErr(reason);
+        return null;
+      }
+      return reason;
+    }
+    setConfirming(false);
+    setDone(`${normCode} 코드를 열었어요. 앱 「코드 입력」에 넣으면 매장 ${n}곳을 골라 받아요.`);
+    setCode("");
+    setCodeCheck(null);
+    setMaxEntries("");
+    void load();
+    return null;
+  };
+
+  const close = async (password: string): Promise<string | null> => {
+    if (!closing) return null;
+    const res = await fetch(`/api/dashboard/admin/issue-codes/${encodeURIComponent(closing.code)}/close`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    }).catch(() => null);
+    const j = res ? await readJson(res) : {};
+    if (!res?.ok) return String(j.detail ?? "닫지 못했어요.");
+    setClosing(null);
+    void load();
+    return null;
+  };
+
+  const codeHint =
+    codeCheck && codeCheck.code === normCode
+      ? codeCheck.available ? "쓸 수 있는 코드예요." : codeCheck.reason
+      : "영문·숫자 4~20자. 사용자는 대소문자 상관없이 입력해요.";
+
+  return (
+    <div className="max-w-5xl">
+      <PageHeader
+        title="쿠폰 코드 발급"
+        description="앱 「코드 입력」에 넣는 쿠폰 코드를 만듭니다. 코드를 넣은 사람은 한정쿠폰 매장 중 정한 수만큼 골라 받아요(KNUFINAL 과 같은 방식)."
+      />
+
+      {loadErr && <div className="mb-4"><Notice tone="red" title="목록을 불러오지 못했어요">{loadErr}</Notice></div>}
+
+      <Card title="새 쿠폰 코드" description="발급할 때 쿠폰 발급 2차 비밀번호를 한 번 더 물어요.">
+        {!data ? (
+          <Skeleton rows={4} cols={2} />
+        ) : (
+          <form className="grid gap-5" onSubmit={(e) => { e.preventDefault(); openConfirm(); }}>
+            {/* 1. 코드 */}
+            <section className="grid gap-3 sm:grid-cols-2">
+              <Field label="① 쿠폰 코드" required hint={codeCheck && !codeCheck.available && codeCheck.code === normCode ? undefined : codeHint}
+                error={codeCheck && codeCheck.code === normCode && !codeCheck.available ? codeCheck.reason : undefined}>
+                <Input value={code} maxLength={20} placeholder="예: KNUWINTER" autoCapitalize="characters"
+                  onChange={(e) => setCode(e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase())} />
+              </Field>
+            </section>
+
+            {/* 2. 종류 */}
+            <section className="grid gap-3">
+              <p className="text-[13px] font-semibold text-gray-900">② 쿠폰 종류</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="지갑 분류" hint="쿠폰함에서 어느 묶음에 들어갈지">
+                  <Segmented<Wallet>
+                    label="지갑 분류"
+                    value={wallet}
+                    onChange={(w) => {
+                      setWallet(w);
+                      if (title === "[학생회 전용 쿠폰 ✨]" && w === "special") setTitle("[특별 쿠폰 ✨]");
+                      if (title === "[특별 쿠폰 ✨]" && w === "student_council") setTitle("[학생회 전용 쿠폰 ✨]");
+                    }}
+                    options={(data.wallets ?? []).map((w) => ({ key: w.key, label: w.label }))}
+                  />
+                </Field>
+                <Field label="쿠폰 이름" required hint="쿠폰함에 보이는 이름">
+                  <Input value={title} maxLength={data.limits.title_max} onChange={(e) => setTitle(e.target.value)} />
+                </Field>
+                <Field label="사용 기간" hint="받은 날부터 며칠 쓸 수 있는지(골라 받는 기한도 같아요)">
+                  <div className="flex items-center gap-2">
+                    <div className="w-24 shrink-0"><Input type="number" min={1} max={data.limits.valid_days_max} value={validDays} onChange={(e) => setValidDays(e.target.value)} /></div>
+                    <span className="text-[13px] text-gray-600">일</span>
+                  </div>
+                </Field>
+                <Field label="대상 매장" hint="한정쿠폰이 등록된 매장만 고를 수 있어요. 사용자는 자기 대학가 매장만 봐요.">
+                  <Segmented<"all" | "pick">
+                    label="대상 매장"
+                    value={scope}
+                    onChange={setScope}
+                    options={[{ key: "all", label: `한정쿠폰 매장 전체 (${pool.length}곳)` }, { key: "pick", label: "직접 고르기" }]}
+                  />
+                </Field>
+              </div>
+              {scope === "pick" && <StorePicker pool={pool} picked={picked} onChange={setPicked} />}
+            </section>
+
+            {/* 3. 개수 · 기간 */}
+            <section className="grid gap-3">
+              <p className="text-[13px] font-semibold text-gray-900">③ 개수 · 입력 기간</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="한 사람이 받는 쿠폰 수" required hint="코드를 넣은 사람이 고르는 매장 수(매장당 1장)">
+                  <div className="flex items-center gap-2">
+                    <div className="w-24 shrink-0"><Input type="number" min={1} max={data.limits.select_max} value={selectCount} onChange={(e) => setSelectCount(e.target.value)} /></div>
+                    <span className="text-[13px] text-gray-600">장</span>
+                  </div>
+                </Field>
+                <Field label="선착순 인원" hint="비우면 제한 없음. 동시에 몰리면 몇 명 넘칠 수 있어요.">
+                  <div className="flex items-center gap-2">
+                    <div className="w-32 shrink-0"><Input type="number" min={1} placeholder="제한 없음" value={maxEntries} onChange={(e) => setMaxEntries(e.target.value)} /></div>
+                    <span className="text-[13px] text-gray-600">명</span>
+                  </div>
+                </Field>
+                <Field label="입력 시작" required>
+                  <Input type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
+                </Field>
+                <Field label="입력 마감" required>
+                  <Input type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} />
+                </Field>
+              </div>
+            </section>
+
+            {formErr && <Notice tone="red" title="확인해 주세요">{formErr}</Notice>}
+            {done && <Notice tone="blue" title="발급 완료">{done}</Notice>}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4">
+              <p className="text-[12.5px] text-gray-600">
+                <strong className="text-gray-900">{normCode || "코드"}</strong> 를 넣으면 {WALLET_LABEL[wallet]} 「{title || "쿠폰"}」을
+                매장 {storeCount}곳 중 <strong className="text-gray-900">{n || "?"}곳</strong> 골라 받아요 · 받은 날부터 {validDays || "?"}일
+                {maxEntries ? ` · 선착순 ${maxEntries}명` : ""}
+              </p>
+              <Button type="submit" variant="primary">발급하기</Button>
+            </div>
+          </form>
+        )}
+      </Card>
+
+      <div className="mt-5">
+        <Card title="쿠폰 코드 목록" description="골라 받기 코드 최근 50개. 받은 쿠폰 수에는 만료되어 지워진 쿠폰이 빠져요." flush>
+          {!data ? (
+            <div className="p-4"><Skeleton rows={4} cols={6} /></div>
+          ) : data.codes.length === 0 ? (
+            <Empty title="아직 만든 코드가 없어요" />
+          ) : (
+            <Table minWidth="52rem">
+              <thead>
+                <tr>
+                  <Th>코드</Th>
+                  <Th>상태</Th>
+                  <Th>종류</Th>
+                  <Th>개수</Th>
+                  <Th>입력 기간</Th>
+                  <Th>입력 · 받음 · 사용</Th>
+                  <Th>만든 사람</Th>
+                  <Th>{""}</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.codes.map((c) => (
+                  <tr key={c.code} className="border-t border-black/[0.05]">
+                    <Td><span className="font-mono font-semibold">{c.code}</span></Td>
+                    <Td><Chip tone={STATE_CHIP[c.state].tone} dot={c.state === "open"}>{STATE_CHIP[c.state].label}</Chip></Td>
+                    <Td>
+                      <span className="block text-[13px]">{c.title}</span>
+                      <span className="block text-[11.5px] text-gray-500">{WALLET_LABEL[c.wallet]}{c.valid_days ? ` · ${c.valid_days}일` : ""}</span>
+                    </Td>
+                    <Td>
+                      {c.select_count}곳
+                      {c.max_entries ? <span className="block text-[11.5px] text-gray-500">선착순 {c.max_entries}명</span> : null}
+                    </Td>
+                    <Td><span className="text-[12.5px] whitespace-nowrap">{fmtWhen(c.start_at)} ~ {fmtWhen(c.end_at)}</span></Td>
+                    <Td><span className="tabular-nums">{c.entries}명 · {c.issued}장 · {c.redeemed}장</span></Td>
+                    <Td><span className="text-[12.5px] text-gray-600">{c.via_aether ? c.created_by || "—" : "개발 명령"}</span></Td>
+                    <Td>
+                      {c.state !== "closed" && (
+                        <Button size="sm" variant="secondary" onClick={() => setClosing(c)}>닫기</Button>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Card>
+      </div>
+
+      <div className="mt-4">
+        <PasswordChange />
+      </div>
+
+      {confirming && (
+        <PasswordDialog
+          title={`${normCode} 발급`}
+          confirmLabel="발급하기"
+          summary={
+            <>
+              {WALLET_LABEL[wallet]} 「{title.trim()}」 · 매장 {storeCount}곳 중 {n}곳 골라 받기 · 받은 날부터 {validDays}일
+              {maxEntries ? ` · 선착순 ${maxEntries}명` : ""}
+              <br />
+              입력 {startAt.replace("T", " ")} ~ {endAt.replace("T", " ")}
+            </>
+          }
+          onCancel={() => setConfirming(false)}
+          onConfirm={create}
+        />
+      )}
+      {closing && (
+        <PasswordDialog
+          title={`${closing.code} 닫기`}
+          confirmLabel="지금 닫기"
+          danger
+          summary="지금부터 이 코드를 넣을 수 없어요. 이미 받은 쿠폰과 고르는 중인 선택권은 그대로 남아요."
+          onCancel={() => setClosing(null)}
+          onConfirm={close}
+        />
+      )}
+    </div>
+  );
+}
