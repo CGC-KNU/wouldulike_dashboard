@@ -83,6 +83,7 @@ export default function Hub() {
   const [pendingMode, setPendingMode] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [opened, setOpened] = useState(false);
+  const [notice, setNotice] = useState("");   // 묶음 처리 부분 실패 등 — 카드가 사라져도 남는 안내
 
   const load = useCallback(async () => {
     setFeed(await loadHub());
@@ -140,23 +141,23 @@ export default function Hub() {
   useEffect(() => {
     if (!pendingMode) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;   // 키를 꾹 눌러도 한 번만 · 한글 조합 중엔 무시
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      const k = e.key.toLowerCase();
+      const k = e.code;   // 물리 키 — 한글 자판에서도 같은 자리면 동작한다
       const idx = list.findIndex((r) => r.id === open);
-      if (k === "j" || k === "k") {
-        const n = idx < 0 ? list[0] : list[idx + (k === "j" ? 1 : -1)];
+      if (k === "KeyJ" || k === "KeyK") {
+        const n = idx < 0 ? list[0] : list[idx + (k === "KeyJ" ? 1 : -1)];
         if (n) setOpen(n.id);
         e.preventDefault();
         return;
       }
       const cur = list[idx];
-      const reason = /^[1-4]$/.test(k) ? REJECT_REASONS[Number(k) - 1] : undefined;
-      if (!cur || keyBusy.current || (k !== "a" && !reason)) return;
+      const reason = /^Digit[1-4]$/.test(k) ? REJECT_REASONS[Number(k.slice(5)) - 1] : undefined;
+      if (!cur || keyBusy.current || (k !== "KeyA" && !reason)) return;
       e.preventDefault();
       keyBusy.current = true;
-      const action = k === "a" ? "approve" : "reject";
+      const action = k === "KeyA" ? "approve" : "reject";
       void reviewItem(cur.id, action, reason).then((ok) => { if (ok) afterReview(cur.id, action, reason); }).finally(() => { keyBusy.current = false; });
     };
     window.addEventListener("keydown", onKey);
@@ -189,6 +190,12 @@ export default function Hub() {
         )}
       </header>
 
+      {notice && (
+        <div role="alert" className="mb-3 flex items-center gap-2 rounded-[10px] border border-red-200 bg-red-50 px-3 py-2 text-[12.5px] font-semibold text-red-700 [:root[data-theme=dark]_&]:bg-red-400/15 [:root[data-theme=dark]_&]:text-red-200">
+          <span className="min-w-0 flex-1">{notice}</span>
+          <button type="button" onClick={() => setNotice("")} className={`${BTN} !py-0.5 !text-[12px]`}>닫기</button>
+        </div>
+      )}
       {feed === undefined && <div className="h-64 rounded-[14px] bg-white border border-gray-200 animate-pulse" />}
       {feed === null && (
         <div className="rounded-[14px] border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
@@ -239,7 +246,7 @@ export default function Hub() {
 
           <div className="flex flex-col gap-1.5">
             {list.length ? list.map((it) => (
-              <Card key={it.id} it={it} open={open === it.id} onToggle={() => setOpen(open === it.id ? null : it.id)} logo={logos[it.account]} onReviewed={afterReview} />
+              <Card key={it.id} it={it} open={open === it.id} onToggle={() => setOpen(open === it.id ? null : it.id)} logo={logos[it.account]} onReviewed={afterReview} onNotice={setNotice} />
             )) : (
               <div className="rounded-[12px] border border-dashed border-gray-300 bg-white px-6 py-7 text-center text-[13px] leading-relaxed text-gray-500">
                 {lv === "campus" || lv === "dept"
@@ -362,9 +369,13 @@ function Stat({ it }: { it: HubItem }) {
   );
 }
 
+/** 묶음 안에서 대표와 같은 혜택 · 같은 학교인가 — 글자만 비교(공백 무시) */
+const norm = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, "");
+const sameOffer = (a: HubItem, b: HubItem) => norm(a.benefit || a.one) === norm(b.benefit || b.one) && norm(a.school) === norm(b.school);
+
 type OnReviewed = (id: number, a: "approve" | "reject" | "fix", reason?: string) => void;
 
-function Card({ it, open, logo, onToggle, onReviewed }: { it: Row; open: boolean; logo?: string; onToggle: () => void; onReviewed: OnReviewed }) {
+function Card({ it, open, logo, onToggle, onReviewed, onNotice }: { it: Row; open: boolean; logo?: string; onToggle: () => void; onReviewed: OnReviewed; onNotice: (m: string) => void }) {
   return (
     <div className={`rounded-[12px] border bg-white overflow-hidden ${open ? "border-navy/30" : "border-gray-200"}`}>
       <button type="button" onClick={onToggle} aria-expanded={open}
@@ -388,7 +399,7 @@ function Card({ it, open, logo, onToggle, onReviewed }: { it: Row; open: boolean
         <Stat it={it} />
         <IconChevronRight size={18} stroke={2.2} aria-hidden="true" className={`hidden md:block transition-transform duration-150 ${open ? "rotate-90 text-navy" : "text-gray-400"}`} />
       </button>
-      {open && <Detail it={it} onReviewed={onReviewed} />}
+      {open && <Detail it={it} onReviewed={onReviewed} onNotice={onNotice} />}
     </div>
   );
 }
@@ -412,7 +423,7 @@ function Steps({ how }: { how: string }) {
 const H4 = ({ children }: { children: React.ReactNode }) => <h4 className="mb-1 text-[11px] font-extrabold tracking-[0.03em] text-gray-400">{children}</h4>;
 const BTN = `rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[12.5px] font-bold text-gray-900 hover:border-navy/30 disabled:opacity-50 ${focusRing}`;
 
-function Detail({ it, onReviewed }: { it: Row; onReviewed: OnReviewed }) {
+function Detail({ it, onReviewed, onNotice }: { it: Row; onReviewed: OnReviewed; onNotice: (m: string) => void }) {
   const [mode, setMode] = useState<"" | "reject" | "edit">("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -420,7 +431,14 @@ function Detail({ it, onReviewed }: { it: Row; onReviewed: OnReviewed }) {
   /** 묶음 전체 판단 — 고른 뒤 「N건에 적용」 확인을 한 번 거친다 */
   const [bulk, setBulk] = useState<{ action: "approve" | "reject"; reason?: string } | null>(null);
   const [bulkPick, setBulkPick] = useState(false);
-  const n = it.kids.length + 1;
+  const all = useMemo(() => [it, ...it.kids], [it]);
+  /** 확인 창에서 체크한 줄 — 혜택 글이나 학교가 대표와 다른 줄은 기본으로 뺀다(같은 묶음에 다른 혜택이 섞여 있다) */
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const n = picked.size;
+  const startBulk = (b: { action: "approve" | "reject"; reason?: string }) => {
+    setPicked(new Set(all.filter((x) => sameOffer(x, it)).map((x) => x.id)));
+    setBulk(b);
+  };
 
   const ver = okv(it.verify_method) ? it.verify_method : /unknown|미상/i.test(it.verify_method ?? "") ? "원문에 없음" : "필요 없음";
   const kv: [string, string | null][] = ([["대상", it.audience], ["인증", ver], ["기간", it.deadline_raw || (it.status === "상시" ? "상시" : "")], ["수량", it.quota], ["범위", it.scope]] as [string, string | null][]).filter((x) => x[1]);
@@ -432,17 +450,20 @@ function Detail({ it, onReviewed }: { it: Row; onReviewed: OnReviewed }) {
     if (ok) { setMode(""); onReviewed(it.id, action, reason); } else setErr("저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
   }
 
-  /** 같은 group_key 의 모든 줄(대표 먼저)에 같은 판단을 기존 review API 로 하나씩 보낸다 */
+  /** 체크한 줄에 같은 판단을 기존 review API 로 하나씩 보낸다. 다 끝난 뒤에 화면에 반영하고(다음 카드 이동은 그 뒤),
+   *  실패는 카드가 사라져도 남도록 Hub 상위 안내로 올린다 */
   async function reviewAll() {
-    if (!bulk) return;
+    if (!bulk || !picked.size) return;
     setBusy(true); setErr("");
+    const done: number[] = [];
     let fail = 0;
-    for (const x of [it, ...it.kids]) {
-      if (await reviewItem(x.id, bulk.action, bulk.reason)) onReviewed(x.id, bulk.action, bulk.reason); else fail += 1;
+    for (const x of all.filter((r) => picked.has(r.id))) {
+      if (await reviewItem(x.id, bulk.action, bulk.reason)) done.push(x.id); else fail += 1;
     }
     setBusy(false);
     setBulk(null);
-    if (fail) setErr(`${fail}건은 저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.`);
+    if (fail) onNotice(`묶음 ${done.length + fail}건 중 ${fail}건은 저장하지 못했습니다. 저장된 ${done.length}건은 반영했습니다. 남은 줄을 다시 확인해 주세요.`);
+    for (const id of done) onReviewed(id, bulk.action, bulk.reason);
   }
 
   return (
@@ -470,17 +491,37 @@ function Detail({ it, onReviewed }: { it: Row; onReviewed: OnReviewed }) {
         </div>
         {it.kids.length > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <span className="text-[12px] text-gray-500">묶음 {n}건</span>
-            <button type="button" disabled={busy} onClick={() => { setBulkPick(false); setBulk({ action: "approve" }); }} className={`${BTN} !py-1 !text-[12px]`}>묶음 전체 승인</button>
+            <span className="text-[12px] text-gray-500">묶음 {all.length}건</span>
+            <button type="button" disabled={busy} onClick={() => { setBulkPick(false); startBulk({ action: "approve" }); }} className={`${BTN} !py-1 !text-[12px]`}>묶음 전체 승인</button>
             <button type="button" disabled={busy} onClick={() => { setBulk(null); setBulkPick(!bulkPick); }} aria-expanded={bulkPick} className={`${BTN} !py-1 !text-[12px] !text-red-600`}>묶음 전체 반려</button>
-            {bulkPick && REJECT_REASONS.map((r) => <button key={r} type="button" disabled={busy} onClick={() => { setBulkPick(false); setBulk({ action: "reject", reason: r }); }} className={`${BTN} !py-1 !text-[12px]`}>{r}</button>)}
-            {bulk && (
-              <span className="flex items-center gap-1.5 rounded-lg border border-navy/25 bg-white px-2 py-1 text-[12px] text-gray-800">
-                {n}건에 적용 — {bulk.action === "approve" ? "승인" : `반려(${bulk.reason})`}
-                <button type="button" disabled={busy} onClick={() => void reviewAll()} className={`rounded-md px-2 py-0.5 text-[12px] font-bold disabled:opacity-50 ${ON} ${focusRing}`}>적용</button>
-                <button type="button" disabled={busy} onClick={() => setBulk(null)} className={`${BTN} !px-2 !py-0.5 !text-[12px]`}>취소</button>
-              </span>
-            )}
+            {bulkPick && REJECT_REASONS.map((r) => <button key={r} type="button" disabled={busy} onClick={() => { setBulkPick(false); startBulk({ action: "reject", reason: r }); }} className={`${BTN} !py-1 !text-[12px]`}>{r}</button>)}
+          </div>
+        )}
+        {bulk && (
+          <div className="mt-2 rounded-[10px] border border-navy/25 bg-white p-2.5 text-[12px] text-gray-800">
+            <p className="mb-1.5 font-bold">{bulk.action === "approve" ? "승인" : `반려(${bulk.reason})`} — 적용할 줄을 고르세요</p>
+            <ul className="mb-2 flex flex-col gap-1">
+              {all.map((x) => {
+                const same = sameOffer(x, it);
+                return (
+                  <li key={x.id}>
+                    <label className="flex items-start gap-2">
+                      <input type="checkbox" checked={picked.has(x.id)} disabled={busy} className="mt-0.5"
+                        onChange={(e) => setPicked((p) => { const q = new Set(p); if (e.target.checked) q.add(x.id); else q.delete(x.id); return q; })} />
+                      <span className="min-w-0">
+                        <b>{x.org || x.provider || "-"}</b>{x.school ? ` · ${x.school}` : ""}
+                        <span className="block text-gray-600">{x.benefit || x.one}</span>
+                        {!same && <span className="text-[11px] font-semibold text-amber-700 [:root[data-theme=dark]_&]:text-amber-200">대표와 혜택 또는 학교가 다릅니다</span>}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex items-center gap-1.5">
+              <button type="button" disabled={busy || !n} onClick={() => void reviewAll()} className={`rounded-md px-2 py-0.5 text-[12px] font-bold disabled:opacity-50 ${ON} ${focusRing}`}>{n}건에 적용</button>
+              <button type="button" disabled={busy} onClick={() => setBulk(null)} className={`${BTN} !px-2 !py-0.5 !text-[12px]`}>취소</button>
+            </div>
           </div>
         )}
         {mode === "reject" && (
