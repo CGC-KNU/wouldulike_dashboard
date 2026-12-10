@@ -2478,11 +2478,18 @@ export default function AdminHomePage() {
   // 그 탭을 산하로 둔 제품으로 바로 들어간다. 접근 가능한 실제 제품(Probe 제외)이
   // 하나뿐이면 선택 화면 없이 바로 그 제품으로 들어간다 (예: 마케팅팀 → Papillon).
   const bootstrapped = useRef(false);
+  /**
+   * 처음 들어갈 곳을 정했는가(1210). 정하기 전에는 런처를 그리지 않는다 — `?tab=probe-metrics` 로 바로 들어와도
+   * me 를 읽은 직후 한 번은 제품이 비어 런처가 붙었고, 그 사이 런처의 무거운 요청(마케팅 요약 14.8초 등)이 나가
+   * fetchJson 의 동시 3자리를 붙잡았다. 그 뒤에 들어간 화면의 요청이 9초씩 줄을 섰다.
+   */
+  const [entryDecided, setEntryDecided] = useState(false);
   useEffect(() => {
     if (!me || selectedProduct) return;
     // 처음 들어올 때만 주소로 자동 입장한다. 사용자가 런처로 나온 뒤에는 다시 끌고 들어가지 않는다.
     if (bootstrapped.current) return;
     bootstrapped.current = true;
+    setEntryDecided(true);
     const allowed = TABS.filter((t) => t.allow(me));
     const rawTab = new URL(window.location.href).searchParams.get("tab");
     // 0913: 홍보 인사이트가 매장 리포트로 합쳐졌다 — 옛 링크(슬랙 알림 등)는 그대로 살려 둔다
@@ -2532,6 +2539,7 @@ export default function AdminHomePage() {
 
   /** 런처로 나가기. **주소의 ?tab 을 반드시 지운다** — 안 지우면 아래 효과가 곧바로 그 툴로 다시 들어간다(0914 버그). */
   function backToProducts() {
+    setEntryDecided(true);
     syncUrl(null);
     setSelectedProduct(null);
     setActiveTab(null);
@@ -2542,6 +2550,7 @@ export default function AdminHomePage() {
     const onPop = () => {
       const tab = new URL(window.location.href).searchParams.get("tab") as Tab | null;
       const owner = tab ? PRODUCTS.find((p) => p.tabs.includes(tab)) : null;
+      setEntryDecided(true);
       if (owner && tab) { setSelectedProduct(owner.key); setActiveTab(tab); }
       else { setSelectedProduct(null); setActiveTab(null); }
     };
@@ -2578,7 +2587,7 @@ export default function AdminHomePage() {
     document.title = `Satellite | ${here ?? "메인"}`;
   }, [selectedProduct]);
 
-  if (!me) {
+  if (!me || (!selectedProduct && !entryDecided)) {
     return (
       <div className="px-4 pt-4 pb-20 max-w-2xl mx-auto">
         <div className="h-9 bg-gray-100 rounded-2xl animate-pulse mb-5" />
