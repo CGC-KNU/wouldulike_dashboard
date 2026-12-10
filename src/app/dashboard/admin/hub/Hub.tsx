@@ -33,7 +33,10 @@ const todayIso = () => {
 const md = (iso: string | null) => (iso ? iso.slice(5, 10).replace("-", "/") : "");
 const okv = (v: string | null) => Boolean(v && !/^(없음|unknown|미상)$/i.test(v));
 const short = (t: string | null) => { const s = String(t || "").split(/[(.,·]/)[0].trim(); return s.length > 18 ? "" : s; };
-const tier = (s: number) => (s >= 80 ? 3 : s >= 60 ? 2 : 1);
+/** 세기 등급(hub_view 구간): 무료 · 1+1 90~ · 할인율 70~89 · 그 아래 */
+const tier = (s: number) => (s >= 90 ? 3 : s >= 70 ? 2 : 1);
+/** 마감 임박(3일 이내) — 백엔드 urgent, 옛 백엔드면 스냅샷 상태 */
+const isUrgent = (i: HubItem) => i.urgent ?? i.status === "마감임박";
 /** 「12/9 17:05」 — 오늘이 아니면 날짜를 꼭 붙여 멈춘 게 보이게 */
 const syncedLabel = (iso: string | null) => {
   if (!iso) return "—";
@@ -136,7 +139,7 @@ export default function Hub() {
         {items && (
           <div className="ml-auto flex gap-2">
             <Kpi label="오늘 새로" value={ALL.filter((i) => i.isNew).length} />
-            <Kpi label="마감 임박" value={ALL.filter((i) => i.status === "마감임박").length} warn />
+            <Kpi label="마감 임박" value={ALL.filter(isUrgent).length} warn />
             <button type="button" onClick={() => { setPendingMode((v) => !v); setOpen(null); setLv("all"); setSt("all"); setTp("all"); }} aria-pressed={pendingMode}
               className={`rounded-[10px] border px-3 py-1.5 text-[12px] ${focusRing} ${pendingMode ? `${ON} border-transparent` : "bg-white border-gray-200 text-gray-500 hover:border-navy/30"}`}>
               검수 대기<b className={`ml-1 text-[14px] tabular-nums ${pendingMode ? "text-white" : "text-gray-900"}`}>{pendingCount}</b>
@@ -206,8 +209,9 @@ export default function Hub() {
           </div>
 
           <p className="mt-6 text-[11.5px] leading-relaxed text-gray-500">
-            기본 순서는 앱 혜택 탭과 같습니다 — 우리 매장 쿠폰을 맨 앞에(아직 없음), 마감 3일 이내만 위로, 나머지는 혜택 강한 순.
-            혜택 세기는 1+1과 무료를 가장 위에 두고, 할인율은 클수록, 금액 할인은 액수가 클수록, 응모는 아래로 보냅니다. 정가에서 판매가로 바뀐 것은 깎인 폭을 할인율로 바꿔 계산합니다.
+            기본 순서는 앱 혜택 탭과 같습니다 — 우리 매장 쿠폰을 맨 앞에(아직 없음), 그다음 혜택 강한 순(무료 · 1+1 › 할인율 › 금액 › 증정 › 적립 › 대출 › 응모 · 추첨).
+            마감 3일 이내는 같은 등급 안에서만 위로 올립니다 — 마감이 가까워도 응모가 무료 · 1+1 위로 오지는 않습니다.
+            할인율은 클수록, 금액 할인은 액수가 클수록 위이고, 정가에서 판매가로 바뀐 것은 깎인 폭을 할인율로 바꿔 계산합니다.
             캠퍼스와 학과 · 학교 제휴 층은 앱에서 더해지는 층입니다. 지금 학생회 계정은 경북대만 있고, 계명대 · 영남대는 계정 목록을 만드는 중입니다.
           </p>
         </>
@@ -303,7 +307,8 @@ const URGENT = `bg-red-50 text-red-700 [:root[data-theme=dark]_&]:bg-red-400/15 
 function Stat({ it }: { it: HubItem }) {
   const d = it.days_left !== undefined ? it.days_left : it.dday, until = md(it.apply_until);
   const [b, cls, sub] =
-    it.status === "마감임박" ? [d === 0 ? "오늘 마감" : `D-${d}`, URGENT, until ? `${until}까지` : ""]
+    d != null && d < 0 ? ["마감", "bg-gray-100 text-gray-500", until ? `${until}까지였음` : ""]
+    : isUrgent(it) ? [d === 0 ? "오늘 마감" : `D-${d}`, URGENT, until ? `${until}까지` : ""]
       : it.status === "예정" ? ["곧 열림", `bg-amber-50 text-amber-800 [:root[data-theme=dark]_&]:bg-amber-400/15 [:root[data-theme=dark]_&]:text-amber-200`, it.apply_from ? `${md(it.apply_from)} 오픈` : ""]
         : it.status === "상시" ? ["상시", "bg-gray-100 text-gray-500", ""]
           : [d != null ? `D-${d}` : "받는 중", "bg-gray-100 text-gray-600", until ? `${until}까지` : ""];
