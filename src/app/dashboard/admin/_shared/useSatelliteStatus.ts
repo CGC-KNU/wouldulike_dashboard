@@ -39,7 +39,8 @@ export function useSatelliteStatus(enabled = true): SatelliteStatus | null {
      * 나머지로 그린다. 못 읽은 칸은 `undefined` 로 남아 화면에 "—" 로 뜬다 — 0 을 지어내지 않는다.
      */
     // 런처의 다른 훅과 같은 주소를 겹쳐 부르지 않게 fetchJson 을 같이 쓴다 (겹침·동시 3개·재시도 — 그 파일 주석)
-    const j = (u: string) => fetchJson<Record<string, any>>(u); // eslint-disable-line @typescript-eslint/no-explicit-any
+    // 배지 · 할 일은 뒤에서 — 보고 있는 화면의 요청이 먼저 나간다(fetchJson 1210)
+    const j = (u: string) => fetchJson<Record<string, any>>(u, { background: true }); // eslint-disable-line @typescript-eslint/no-explicit-any
     const period = periodLocal();
     Promise.all([j("/api/astro/stores"), j("/api/astro/leads"), j(`/api/astro/invoices?period=${period}`), j("/api/probe/reports"), j("/api/probe/quality"), j("/api/probe/insights"), j("/api/probe/mileage"), j("/api/astro/activities"), j("/api/astro/spots")]).then(
       ([stores, leads, inv, reps, quality, ins, mil, acts, spots]) => {

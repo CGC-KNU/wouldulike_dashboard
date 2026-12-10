@@ -13,6 +13,10 @@
  *   2. 동시에 3개까지만 보낸다. 나머지는 줄을 선다 — 백엔드가 숨 쉴 틈.
  *   3. 25초까지 기다리고, 5xx·타임아웃이면 3초 뒤 한 번 더. 그래도 못 읽으면 null.
  * null 을 받은 쪽은 0 이 아니라 "읽지 못함"으로 그린다.
+ *
+ * 1210 — 줄 순서. 사이드바 배지 · 이번 주 할 일(useSatelliteStatus · useWeekIssues)이 열 개 남짓을 먼저 줄 세워,
+ * 보고 있는 화면(매장 지표)의 요청이 그 뒤에서 6~7초를 기다렸다(운영 실측). 그래서 `background: true` 로 부른 것은
+ * 자리가 나도 **보통 요청이 다 나간 뒤에** 보낸다. 화면이 같은 주소를 보통으로 부르면 줄 선 것을 앞으로 올린다.
  */
 const CACHE_MS = 30000;
 /** 실패도 잠깐은 기억한다 — 401·503 이 0.1초 만에 돌아오면 다음 훅이 곧바로 같은 주소를 또 찌른다 (0919 실측). */
@@ -22,21 +26,25 @@ const MAX_INFLIGHT = 3;
 const inflight = new Map<string, Promise<unknown>>();
 const cache = new Map<string, { at: number; value: unknown }>();
 let running = 0;
-const queue: (() => void)[] = [];
+const queue: { url: string; go: () => void }[] = [];
+/** 뒤에서 부른 주소 — 줄에서 보통 요청보다 늦게 나간다. 화면이 같은 주소를 부르면 여기서 빠진다(앞으로). */
+const background = new Set<string>();
 
-function slot(): Promise<void> {
+function slot(url: string): Promise<void> {
   if (running < MAX_INFLIGHT) { running++; return Promise.resolve(); }
-  return new Promise((res) => queue.push(() => { running++; res(); }));
+  return new Promise((res) => queue.push({ url, go: () => { running++; res(); } }));
 }
 function release() {
   running--;
-  queue.shift()?.();
+  // 보통 요청이 먼저 — 없으면 뒤에서 부른 것을 줄 선 순서대로
+  const i = queue.findIndex((w) => !background.has(w.url));
+  queue.splice(i >= 0 ? i : 0, 1)[0]?.go();
 }
 
 async function once(url: string, timeout: number, retries: number): Promise<unknown> {
   let left = retries;
   for (;;) {
-    await slot();
+    await slot(url);
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(timeout) });
       if (r.ok) return await r.json();
@@ -49,16 +57,19 @@ async function once(url: string, timeout: number, retries: number): Promise<unkn
   }
 }
 
-export function fetchJson<T = unknown>(url: string, opts: { timeout?: number; retries?: number; fresh?: boolean } = {}): Promise<T | null> {
+export function fetchJson<T = unknown>(url: string, opts: { timeout?: number; retries?: number; fresh?: boolean; background?: boolean } = {}): Promise<T | null> {
+  if (!opts.background) background.delete(url); // 화면이 기다리는 주소 — 줄 서 있었으면 앞으로
   if (!opts.fresh) {
     const hit = cache.get(url);
     if (hit && Date.now() - hit.at < (hit.value === null ? FAIL_CACHE_MS : CACHE_MS)) return Promise.resolve(hit.value as T | null);
     const going = inflight.get(url);
     if (going) return going as Promise<T | null>;
   }
+  if (opts.background) background.add(url);
   const p = once(url, opts.timeout ?? 25000, opts.retries ?? 1).then((v) => {
     cache.set(url, { at: Date.now(), value: v });
     inflight.delete(url);
+    background.delete(url);
     return v as T | null;
   });
   inflight.set(url, p);
