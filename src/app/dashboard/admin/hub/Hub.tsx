@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel } from "./hubApi";
@@ -19,7 +19,7 @@ type Row = HubItem & { kids: HubItem[]; isNew: boolean };
 type Sort = "s" | "d" | "t" | "n";
 
 const LV_KEYS: (HubLevel | "all")[] = ["all", "nation", "region", "campus", "dept"];
-const STATUS: [string, string][] = [["all", "전체"], ["마감임박", "마감 임박"], ["접수중", "받는 중"], ["상시", "상시"], ["예정", "곧 열림"]];
+const STATUS: [string, string][] = [["all", "전체"], ["마감임박", "마감 임박"], ["접수중", "받는 중"], ["상시", "상시"], ["예정", "곧 열림"], ["기간없음", "기간 표기 없음"]];
 const SORT_LABEL: Record<Sort, string> = { s: "앱과 같은 순서", d: "마감 가까운 순", t: "믿을 만한 순", n: "새로 들어온 순" };
 const REJECT_REASONS = ["타깃 아님", "약함", "정보 틀림", "중복"];
 
@@ -37,6 +37,11 @@ const short = (t: string | null) => { const s = String(t || "").split(/[(.,·]/)
 const tier = (s: number) => (s >= 90 ? 3 : s >= 70 ? 2 : 1);
 /** 마감 임박(3일 이내) — 백엔드 urgent, 옛 백엔드면 스냅샷 상태 */
 const isUrgent = (i: HubItem) => i.urgent ?? i.status === "마감임박";
+/** 기간을 알 수 없는 것 — 상시도 곧 열림도 아니고 마감일도 없다. 「받는 중」으로 보이면 검수자가 믿고 승인한다 */
+const noPeriod = (i: HubItem) => {
+  const d = i.days_left !== undefined ? i.days_left : i.dday;
+  return d == null && i.status !== "상시" && i.status !== "예정" && i.status !== "마감";
+};
 /** 「12/9 17:05」 — 오늘이 아니면 날짜를 꼭 붙여 멈춘 게 보이게 */
 const syncedLabel = (iso: string | null) => {
   if (!iso) return "—";
@@ -106,7 +111,7 @@ export default function Hub() {
     return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7);
   }, [ALL, inLv]);
   const list = useMemo(() => {
-    const L = ALL.filter((i) => inLv(i) && (st === "all" || (st === "마감임박" ? isUrgent(i) : i.status === st)) && (tp === "all" || (i.topic || "기타") === tp));
+    const L = ALL.filter((i) => inLv(i) && (st === "all" || (st === "마감임박" ? isUrgent(i) : st === "기간없음" ? noPeriod(i) : i.status === st)) && (tp === "all" || (i.topic || "기타") === tp));
     const cmp: Record<Sort, (a: Row, b: Row) => number> = {
       // 백엔드 sort_key 와 같게: rank → 마감 임박 먼저 → 마감 가까운 순(지난 것은 맨 뒤) → 최근 id
       s: (a, b) => rk(b) - rk(a) || Number(isUrgent(b)) - Number(isUrgent(a)) || ddOrd(a) - ddOrd(b) || b.id - a.id,
@@ -117,13 +122,46 @@ export default function Hub() {
     return L.sort(cmp[sort]);
   }, [ALL, inLv, st, tp, sort]);
 
-  /** 승인 · 반려 · 고치기 뒤 — 승인은 그 자리에서, 반려는 목록에서 뺀다 */
-  const afterReview = (id: number, action: "approve" | "reject" | "fix", reason?: string) =>
+  /** 승인 · 반려 · 고치기 뒤 — 승인은 그 자리에서, 반려는 목록에서 뺀다. 검수 대기 모드에서는 다음 카드를 자동으로 펼친다 */
+  const afterReview = useCallback((id: number, action: "approve" | "reject" | "fix", reason?: string) => {
+    if (pendingMode && action !== "fix") {
+      const idx = list.findIndex((r) => r.id === id);   // 묶음의 나머지 줄(대표가 아닌 id)은 건드리지 않는다
+      if (idx >= 0) setOpen((list[idx + 1] ?? list[idx - 1])?.id ?? null);
+    }
     setFeed((cur) => cur ? {
       ...cur,
       items: action === "reject" ? cur.items.filter((i) => i.id !== id)
         : cur.items.map((i) => (i.id === id ? (action === "approve" ? { ...i, review_state: "approved" } : { ...i, fix_note: reason }) : i)),
     } : cur);
+  }, [pendingMode, list]);
+
+  // 검수 대기 단축키: J/K 이동 · A 승인 · 1~4 반려 사유. 입력칸에 포커스가 있으면 동작하지 않는다
+  const keyBusy = useRef(false);
+  useEffect(() => {
+    if (!pendingMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const k = e.key.toLowerCase();
+      const idx = list.findIndex((r) => r.id === open);
+      if (k === "j" || k === "k") {
+        const n = idx < 0 ? list[0] : list[idx + (k === "j" ? 1 : -1)];
+        if (n) setOpen(n.id);
+        e.preventDefault();
+        return;
+      }
+      const cur = list[idx];
+      const reason = /^[1-4]$/.test(k) ? REJECT_REASONS[Number(k) - 1] : undefined;
+      if (!cur || keyBusy.current || (k !== "a" && !reason)) return;
+      e.preventDefault();
+      keyBusy.current = true;
+      const action = k === "a" ? "approve" : "reject";
+      void reviewItem(cur.id, action, reason).then((ok) => { if (ok) afterReview(cur.id, action, reason); }).finally(() => { keyBusy.current = false; });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pendingMode, list, open, afterReview]);
   const logos = feed?.logos ?? {};
 
   return (
@@ -168,7 +206,7 @@ export default function Hub() {
 
       {feed && feed.synced_at && (
         <>
-          {pendingMode && <p className="mb-3 text-[12.5px] text-gray-500">검수 대기만 보는 중입니다. 기간이 비었거나 선착순이거나 근거 문장이 원문에 없어서 사람이 봐야 하는 것들입니다.</p>}
+          {pendingMode && <p className="mb-3 text-[12.5px] text-gray-500">검수 대기만 보는 중입니다. 기간이 비었거나 선착순이거나 근거 문장이 원문에 없어서 사람이 봐야 하는 것들입니다. 단축키: J/K 이동 · A 승인 · 1~4 반려 사유({REJECT_REASONS.map((r, i) => `${i + 1} ${r}`).join(" · ")}). 판단하면 다음 카드가 펼쳐집니다.</p>}
           <Ladder rows={ALL} lv={lv} onPick={(k) => { setLv(k); setTp("all"); setOpen(null); }} />
 
           <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -314,7 +352,8 @@ function Stat({ it }: { it: HubItem }) {
     : isUrgent(it) ? [d === 0 ? "오늘 마감" : `D-${d}`, URGENT, until ? `${until}까지` : ""]
       : it.status === "예정" ? ["곧 열림", `bg-amber-50 text-amber-800 [:root[data-theme=dark]_&]:bg-amber-400/15 [:root[data-theme=dark]_&]:text-amber-200`, it.apply_from ? `${md(it.apply_from)} 오픈` : ""]
         : it.status === "상시" ? ["상시", "bg-gray-100 text-gray-500", ""]
-          : [d != null ? `D-${d}` : "받는 중", "bg-gray-100 text-gray-600", until ? `${until}까지` : ""];
+          : noPeriod(it) ? ["기간 표기 없음", `bg-amber-50 text-amber-800 [:root[data-theme=dark]_&]:bg-amber-400/15 [:root[data-theme=dark]_&]:text-amber-200`, "원문 확인 필요"]
+            : [d != null ? `D-${d}` : "받는 중", "bg-gray-100 text-gray-600", until ? `${until}까지` : ""];
   return (
     <span className="justify-self-end text-right">
       <b className={`inline-block rounded-[7px] px-2 py-1 text-[12px] font-extrabold tabular-nums ${cls}`}>{b}</b>
@@ -378,6 +417,10 @@ function Detail({ it, onReviewed }: { it: Row; onReviewed: OnReviewed }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
+  /** 묶음 전체 판단 — 고른 뒤 「N건에 적용」 확인을 한 번 거친다 */
+  const [bulk, setBulk] = useState<{ action: "approve" | "reject"; reason?: string } | null>(null);
+  const [bulkPick, setBulkPick] = useState(false);
+  const n = it.kids.length + 1;
 
   const ver = okv(it.verify_method) ? it.verify_method : /unknown|미상/i.test(it.verify_method ?? "") ? "원문에 없음" : "필요 없음";
   const kv: [string, string | null][] = ([["대상", it.audience], ["인증", ver], ["기간", it.deadline_raw || (it.status === "상시" ? "상시" : "")], ["수량", it.quota], ["범위", it.scope]] as [string, string | null][]).filter((x) => x[1]);
@@ -387,6 +430,19 @@ function Detail({ it, onReviewed }: { it: Row; onReviewed: OnReviewed }) {
     const ok = await reviewItem(it.id, action, reason);
     setBusy(false);
     if (ok) { setMode(""); onReviewed(it.id, action, reason); } else setErr("저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+  }
+
+  /** 같은 group_key 의 모든 줄(대표 먼저)에 같은 판단을 기존 review API 로 하나씩 보낸다 */
+  async function reviewAll() {
+    if (!bulk) return;
+    setBusy(true); setErr("");
+    let fail = 0;
+    for (const x of [it, ...it.kids]) {
+      if (await reviewItem(x.id, bulk.action, bulk.reason)) onReviewed(x.id, bulk.action, bulk.reason); else fail += 1;
+    }
+    setBusy(false);
+    setBulk(null);
+    if (fail) setErr(`${fail}건은 저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.`);
   }
 
   return (
@@ -412,6 +468,21 @@ function Detail({ it, onReviewed }: { it: Row; onReviewed: OnReviewed }) {
           <button type="button" disabled={busy} onClick={() => setMode(mode === "reject" ? "" : "reject")} aria-expanded={mode === "reject"} className={`${BTN} !text-red-600`}>반려</button>
           {it.source_url && <a href={it.source_url} target="_blank" rel="noreferrer" className={`${BTN} inline-flex items-center gap-1`}>원본 글<IconExternalLink size={13} aria-hidden="true" /></a>}
         </div>
+        {it.kids.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[12px] text-gray-500">묶음 {n}건</span>
+            <button type="button" disabled={busy} onClick={() => { setBulkPick(false); setBulk({ action: "approve" }); }} className={`${BTN} !py-1 !text-[12px]`}>묶음 전체 승인</button>
+            <button type="button" disabled={busy} onClick={() => { setBulk(null); setBulkPick(!bulkPick); }} aria-expanded={bulkPick} className={`${BTN} !py-1 !text-[12px] !text-red-600`}>묶음 전체 반려</button>
+            {bulkPick && REJECT_REASONS.map((r) => <button key={r} type="button" disabled={busy} onClick={() => { setBulkPick(false); setBulk({ action: "reject", reason: r }); }} className={`${BTN} !py-1 !text-[12px]`}>{r}</button>)}
+            {bulk && (
+              <span className="flex items-center gap-1.5 rounded-lg border border-navy/25 bg-white px-2 py-1 text-[12px] text-gray-800">
+                {n}건에 적용 — {bulk.action === "approve" ? "승인" : `반려(${bulk.reason})`}
+                <button type="button" disabled={busy} onClick={() => void reviewAll()} className={`rounded-md px-2 py-0.5 text-[12px] font-bold disabled:opacity-50 ${ON} ${focusRing}`}>적용</button>
+                <button type="button" disabled={busy} onClick={() => setBulk(null)} className={`${BTN} !px-2 !py-0.5 !text-[12px]`}>취소</button>
+              </span>
+            )}
+          </div>
+        )}
         {mode === "reject" && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className="text-[12px] text-gray-500">반려 사유</span>
