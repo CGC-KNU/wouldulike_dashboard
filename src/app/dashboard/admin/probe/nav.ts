@@ -33,6 +33,7 @@ export const PROBE_GROUPS: ProbeGroup[] = [
     { tab: "probe-app", label: "앱" },
     { tab: "probe-web", label: "웹" },
     { tab: "probe-signups", label: "신규 유입" },
+    { tab: "probe-errors", label: "앱 에러" },
   ] },
   { key: "probe-g-insta", label: "인스타", icon: "probe-insta", items: [
     { tab: "probe-insta", label: "인스타 추이" },
