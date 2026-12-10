@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { freshCache } from "@/lib/draft/freshCache";
 import { requireTool } from "@/lib/draft/guard";
 import { fetchBackendJson } from "@/lib/draft/toolProxy";
-import { readGa4Live, type Ga4Live } from "@/lib/bigquery/liveMetrics";
+import { cachedGa4Live } from "@/lib/probe/liveCaches";
 
 /**
  * Probe · 실시간 지표 — 지금부터 24시간(민찬 1108).
@@ -25,22 +24,12 @@ export interface LiveDb {
   last_event_at: string | null;
 }
 
-const cachedGa4 = freshCache(
-  async (): Promise<Ga4Live> => {
-    const r = await readGa4Live();
-    if (!r.ok) throw new Error(r.detail ?? r.reason);
-    return r.data;
-  },
-  ["probe-live-ga4-v1"],
-  { revalidate: 5 * 60 }
-);
-
 export async function GET() {
   const deny = await requireTool("restaurants");
   if (deny) return deny;
   const [db, ga4] = await Promise.all([
     fetchBackendJson<LiveDb>("/api/dashboard/admin/app-stats/live/"),
-    cachedGa4().catch((e) => {
+    cachedGa4Live().catch((e) => {
       console.error("[probe/live] GA4 조회 실패", e);
       return null;
     }),
