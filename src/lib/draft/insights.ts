@@ -79,11 +79,18 @@ export interface InsightsResult {
 
 /** 목록을 처음부터 만든다(10초쯤). 화면용 5분 기억은 라우트에, 크론(자동 초안)은 늘 새로 읽는다. */
 export async function buildInsights(): Promise<InsightsResult> {
-  const backend = await fetchBackendJson<{ restaurants?: BackendRestaurant[] }>("/api/dashboard/restaurants/");
-  const restaurants = (backend?.restaurants ?? (isPreview() ? previewRestaurants() : [])).filter((r) => r.is_affiliate !== false);
+  // 서로 기다릴 필요 없는 것은 처음에 같이 출발한다(1210) — 매장 · 기획 · 앱 지표 · 리포트 목록을 한 줄로 세워 3.3초였다.
+  // 성과만 기획 목록을 기다린다. 실패는 각자 null · [] 로 떨어진다(fetchBackendJson 은 던지지 않는다).
+  const backendP = fetchBackendJson<{ restaurants?: BackendRestaurant[] }>("/api/dashboard/restaurants/");
   // 기획·협찬 기록 모두 석 달 — 리포트 만들기(POST)도 석 달을 읽어서 목록에 뜬 게시물은 다 만들 수 있다.
   // 두 달이던 때(~1005)는 10월이 되자 8/31 큐레이션 게시물이 목록에서 빠졌다. 협찬은 촬영이 발행 전달인 편(9/2 발행 · 8월 촬영)도 이름을 찾게.
-  const pap = await fetchPapillonMonths(3);
+  const papP = fetchPapillonMonths(3);
+  const bulkP = fetchBackendJson<{ stats?: Record<string, StatsEnvelope["stats"]> }>("/api/dashboard/stats/bulk/");
+  // 저장소를 못 읽어도 게시물 목록은 보여 준다 — 그때는 '보냄' 표시만 빠진다
+  const reportsP = listReports().catch((e) => { console.error("[probe/insights] 리포트 목록 실패", e); return [] as StoreReport[]; });
+  const backend = await backendP;
+  const restaurants = (backend?.restaurants ?? (isPreview() ? previewRestaurants() : [])).filter((r) => r.is_affiliate !== false);
+  const pap = await papP;
 
   if (!pap.reachable) {
     return ({ insights: [] as StoreInsight[], papillon_reachable: false, checked: { stores: restaurants.length, plans: 0 }, generated_at: new Date().toISOString(), draft: true, draft_note: "Papillon 기획 목록을 읽지 못했습니다. 비어 있어도 '홍보한 적 없음'이 아닙니다." }) as InsightsResult;
@@ -113,15 +120,14 @@ export async function buildInsights(): Promise<InsightsResult> {
   // 앱 지표는 전 매장을 한 번에 받는다 (백엔드 #37). 옛 백엔드면 매장마다 한 번씩.
   const stats = new Map<number, StatsEnvelope["stats"] | null>();
   const ids = [...new Set(matched.flatMap((m) => (m.r ? [m.r.restaurant_id] : [])))];
-  const bulk = await fetchBackendJson<{ stats?: Record<string, StatsEnvelope["stats"]> }>("/api/dashboard/stats/bulk/");
+  const bulk = await bulkP;
   if (bulk?.stats) {
     // 집계가 성공했으면 줄이 없는 매장은 활동 0 이다 — 모름이 아니다
     for (const id of ids) stats.set(id, bulk.stats[String(id)] ?? {});
   } else {
     await Promise.all(ids.map(async (id) => stats.set(id, (await fetchBackendJson<StatsEnvelope>("/api/dashboard/stats/", `restaurant_id=${id}`))?.stats ?? null)));
   }
-  // 저장소를 못 읽어도 게시물 목록은 보여 준다 — 그때는 '보냄' 표시만 빠진다
-  const reports = await listReports().catch((e) => { console.error("[probe/insights] 리포트 목록 실패", e); return [] as StoreReport[]; });
+  const reports = await reportsP;
   const month = new Date().toISOString().slice(0, 7);
 
   const insights: StoreInsight[] = matched.map(({ r, label, by, plan }) => {
