@@ -15,6 +15,16 @@ import type { BackendRestaurant, StoreOps, StoreReport } from "@/lib/draft/types
  * 지금 값으로 스냅샷을 굳힌 초안을 만든다. 같은 게시물·매장에 살아 있는 리포트가 있으면 새로 만들지 않는다(force 가 아니면 409).
  * 앱에 없는 협찬 매장(1001)은 restaurant_id 대신 store_name — 그 게시물의 협찬 매장(`sponsorStores`)일 때만 받는다.
  */
+/**
+ * 리포트 스냅샷의 대학가 — 앱이 보는 칸(restaurants_affiliate.campus)이 먼저다(1210).
+ * 예전에는 Astro 운영 칸만 봤는데 운영(Vercel)에서는 그게 초안 파일 시드라 대부분 비어 `store.campus` 가 늘 null 이었다.
+ * Probe 는 앱 안 값으로 말한다(1023) — 앱 칸이 비었을 때만 Astro 칸.
+ */
+export function storeCampus(found: Pick<BackendRestaurant, "campus"> | null | undefined, ops: Pick<StoreOps, "campus"> | null | undefined): StoreOps["campus"] | null {
+  const app = typeof found?.campus === "string" ? found.campus.trim() : "";
+  return app || ops?.campus || null;
+}
+
 export type CreateOutcome =
   | { ok: true; report: StoreReport }
   | { ok: false; status: number; detail: string; report?: StoreReport };
@@ -44,7 +54,7 @@ export async function createReportDraft(input: { restaurant_id?: number | null; 
     const found = stores.find((s) => s.restaurant_id === input.restaurant_id);
     if (!found) return { ok: false, status: 404, detail: "매장을 찾을 수 없습니다." };
     const ops = readDraft<StoreOps[]>("astro_store_ops", seedStoreOps).find((o) => o.id === found.restaurant_id);
-    store = { restaurant_id: found.restaurant_id, name: found.name, campus: ops?.campus ?? null };
+    store = { restaurant_id: found.restaurant_id, name: found.name, campus: storeCampus(found, ops) };
   } else {
     const name = sponsorStores(plan.topic, pap.sponsorships).find((n) => normName(n) === normName(sponsorName));
     if (!name) return { ok: false, status: 404, detail: "이 게시물의 협찬 매장이 아닙니다." };
