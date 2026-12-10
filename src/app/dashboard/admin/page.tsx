@@ -41,6 +41,7 @@ import MileageOps from "./probe/MileageOps";
 import SurveyOps from "./probe/SurveyOps";
 import SignupInflow from "./probe/SignupInflow";
 import QrPath from "./probe/QrPath";
+import AppErrors from "./probe/AppErrors";
 import Reports from "./probe/Reports";
 import CastorMap from "./castor/CastorMap";
 import dynamic from "next/dynamic";
@@ -117,6 +118,7 @@ type Tab =
   | "probe-web"
   | "probe-signups"
   | "probe-qr"
+  | "probe-errors"
   | "probe-quality"
   | "probe-reports"
   | "probe-mileage"
@@ -2229,6 +2231,7 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   { key: "probe-web", label: "웹 지표", icon: "◎", allow: (me) => me.permissions.can_restaurants },
   { key: "probe-signups", label: "신규 유입", icon: "+", allow: (me) => me.permissions.can_restaurants },
   { key: "probe-qr", label: "매장 QR", icon: "▣", allow: (me) => me.permissions.can_restaurants },
+  { key: "probe-errors", label: "앱 에러", icon: "!", allow: (me) => me.permissions.can_restaurants },
   { key: "probe-quality", label: "정합성 점검", icon: "!", allow: (me) => me.permissions.can_restaurants },
   { key: "probe-reports", label: "매장 리포트", icon: "▤", allow: (me) => me.permissions.can_restaurants },
   { key: "probe-mileage", label: "마일리지 추첨", icon: "◍", allow: (me) => me.permissions.can_restaurants },
@@ -2360,7 +2363,7 @@ const PRODUCTS: {
     name: "Probe",
     subtitle: "지표 · 데이터 분석",
     description: "매장 지표·리포트 · 앱·웹 사용자 · 인스타 · 마일리지·설문 · 정합성",
-    tabs: ["probe-home", "probe-reports", "probe-mileage", "probe-surveys", "probe-quality", "probe-metrics", "probe-live", "probe-app", "probe-web", "probe-signups", "probe-qr", "probe-insta"],
+    tabs: ["probe-home", "probe-reports", "probe-mileage", "probe-surveys", "probe-quality", "probe-metrics", "probe-live", "probe-app", "probe-web", "probe-signups", "probe-errors", "probe-qr", "probe-insta"],
     ready: true,
   },
   {
@@ -2821,6 +2824,7 @@ export default function AdminHomePage() {
           {activeTab === "probe-web" && <WebMetrics />}
           {activeTab === "probe-signups" && <SignupInflow />}
           {activeTab === "probe-qr" && <QrPath />}
+          {activeTab === "probe-errors" && <AppErrors />}
           {activeTab === "probe-quality" && (
             <DataQuality onGo={go} actor={actorName} />
           )}
