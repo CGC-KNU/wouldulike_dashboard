@@ -11,6 +11,7 @@ import { seedStoreOps } from "@/lib/draft/seed";
 import { templateMissing } from "@/lib/draft/reportTemplateData";
 import { spotMissing, spotSummary } from "@/lib/draft/spotReport";
 import { buildSpotSnapshot, fetchSpotJobs, spotReportsOf } from "@/lib/draft/spotReportCreate";
+import { storeCampus } from "@/lib/draft/reportCreate";
 import type { Activity, BackendRestaurant, ReportProposal, StoreOps, StoreReport } from "@/lib/draft/types";
 
 const storeError = (e: unknown) => NextResponse.json({ detail: e instanceof ReportStoreError ? e.message : "리포트 저장소 오류" }, { status: e instanceof ReportStoreError && e.status < 500 ? e.status : 502 });
@@ -134,7 +135,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const plan = (await fetchPapillonMonths(3)).plans.find((p) => p.id === cur.plan_id);
     if (!store || !plan) return bad("매장이나 Papillon 기획을 찾지 못했습니다 (백엔드 연결 확인).");
     const ops = store.restaurant_id === null ? undefined : readDraft<StoreOps[]>("astro_store_ops", seedStoreOps).find((o) => o.id === store.restaurant_id);
-    const snapshot = await buildSnapshot({ ...store, campus: ops?.campus ?? null }, plan, stores.filter((s) => s.is_affiliate !== false));
+    const snapshot = await buildSnapshot({ ...store, campus: storeCampus("campus" in store ? store : null, ops) }, plan, stores.filter((s) => s.is_affiliate !== false));
     snapshot.cohort_note = cohortNote(snapshot.metrics);
     // 손대지 않은 자동 문장은 새 숫자로 다시 쓰고, 사람이 고친 문장은 그대로 둔다(refreshText).
     // 손으로 옮긴 값은 인스타 API 에서 다시 못 읽는다 — 새 스냅샷으로 옮겨 둔다(1003)
