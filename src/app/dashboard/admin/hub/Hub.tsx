@@ -45,6 +45,8 @@ const syncedLabel = (iso: string | null) => {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 const dd = (i: HubItem) => { const d = i.days_left !== undefined ? i.days_left : i.dday; return d == null ? 999 : d; };
+/** 마감 가까운 순 정렬용 — 지난 항목(음수)은 맨 뒤 */
+const ddOrd = (i: HubItem) => { const d = dd(i); return d < 0 ? 100000 - d : d; };
 /** 정렬 점수 — 백엔드 rank(앱 · 슬랙과 같은 순서). 옛 백엔드면 세기 s */
 const rk = (i: HubItem) => i.rank ?? i.s;
 /** 「대상」 줄 — 백엔드 audience_label, 없으면 같은 규칙으로 */
@@ -104,9 +106,10 @@ export default function Hub() {
     return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7);
   }, [ALL, inLv]);
   const list = useMemo(() => {
-    const L = ALL.filter((i) => inLv(i) && (st === "all" || i.status === st) && (tp === "all" || (i.topic || "기타") === tp));
+    const L = ALL.filter((i) => inLv(i) && (st === "all" || (st === "마감임박" ? isUrgent(i) : i.status === st)) && (tp === "all" || (i.topic || "기타") === tp));
     const cmp: Record<Sort, (a: Row, b: Row) => number> = {
-      s: (a, b) => rk(b) - rk(a) || dd(a) - dd(b) || b.id - a.id,
+      // 백엔드 sort_key 와 같게: rank → 마감 임박 먼저 → 마감 가까운 순(지난 것은 맨 뒤) → 최근 id
+      s: (a, b) => rk(b) - rk(a) || Number(isUrgent(b)) - Number(isUrgent(a)) || ddOrd(a) - ddOrd(b) || b.id - a.id,
       d: (a, b) => dd(a) - dd(b) || b.s - a.s,
       t: (a, b) => (b.trust ?? 0) - (a.trust ?? 0) || b.s - a.s,
       n: (a, b) => Number(b.isNew) - Number(a.isNew) || b.id - a.id,
