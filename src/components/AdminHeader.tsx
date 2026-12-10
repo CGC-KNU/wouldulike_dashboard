@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import NotificationBell from "./NotificationBell";
 import { BusinessCardButton } from "./BusinessCard";
 import { useThemeToggle } from "./ThemeClock";
+import { fetchAdminMe } from "@/lib/adminMe";
 
 type Department = "SUPERADMIN" | "ADMIN" | "MARKETING" | "SALES";
 
@@ -30,10 +31,7 @@ export default function AdminHeader() {
   const { theme, toggle } = useThemeToggle();
 
   useEffect(() => {
-    fetch("/api/dashboard/admin/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setMe(d))
-      .catch(() => setMe(null));
+    fetchAdminMe<Me>().then(setMe);
   }, []);
 
   return (

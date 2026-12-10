@@ -66,6 +66,7 @@ import { probeGroupOf, probeGroups } from "./probe/nav";
 import { useWeekIssues } from "./_shared/useWeekIssues";
 import Satty from "./_shared/Satty";
 import { Spinner } from "@/app/dashboard/admin/_shared/ui";
+import { fetchAdminMe } from "@/lib/adminMe";
 
 /* ─── 타입 ─── */
 interface Restaurant {
@@ -1459,10 +1460,7 @@ function AdminAccountsSection() {
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    fetch("/api/dashboard/admin/me")
-      .then((r) => r.json())
-      .then((d) => setIsSuperadmin(!!d.is_superadmin))
-      .catch(() => setIsSuperadmin(false));
+    fetchAdminMe<AdminMe>().then((d) => setIsSuperadmin(!!d?.is_superadmin));
   }, []);
 
   const loadAccounts = useCallback(async () => {
@@ -2452,9 +2450,10 @@ export default function AdminHomePage() {
   const [castorScreen, setCastorScreen] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/dashboard/admin/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: AdminMe | null) => {
+    // AdminHeader 와 같은 요청을 같이 기다린다(lib/adminMe) — 받은 객체는 나눠 쓰므로 고치기 전에 복사한다
+    fetchAdminMe<AdminMe>()
+      .then((got) => {
+        const d = got ? { ...got } : null;
         if (!d) {
           // 신원을 못 읽으면 최소 권한으로 취급한다
           setMe(FALLBACK_ME);
@@ -2470,8 +2469,7 @@ export default function AdminHomePage() {
           };
         }
         setMe(d);
-      })
-      .catch(() => setMe(FALLBACK_ME));
+      });
   }, []);
 
   // 권한이 정해지면 기본 제품/탭 결정 — ?tab= 이 있으면 그쪽을 우선하고,
