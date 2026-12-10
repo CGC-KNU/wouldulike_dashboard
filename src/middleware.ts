@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { ownerRouteMethods } from "./lib/owner/routes";
 
 const PUBLIC_PATHS = ["/login", "/auth/", "/api/auth/"];
-// 크론 전용 — 판정은 라우트가 백엔드에 묻는다(cronAuth.ts). 앱 지표 보고서(0927) · 매장 리포트 미리보기(0928)
-const CRON_PATHS = new Set(["/api/probe/app-report/cron", "/api/probe/reports/cron-preview"]);
+// 크론 전용 — 판정은 라우트가 백엔드에 묻는다(cronAuth.ts). 앱 지표 보고서(0927) · 매장 리포트 미리보기(0928) · 슬랙 Probe 실시간·웹(1210)
+const CRON_PATHS = new Set(["/api/probe/app-report/cron", "/api/probe/reports/cron-preview", "/api/probe/bot/cron"]);
 // 14일차 자동 초안(1007)은 POST — 리포트를 만든다. 같은 방식으로 라우트가 백엔드에 토큰을 물어 판정한다.
 const CRON_POST_PATHS = new Set(["/api/probe/reports/auto"]);
 // 점주가 로그인 없이 여는 리포트 링크 — 접두어가 아니라 **정확한 모양**만 연다 (40자 hex, 또는 담당자 미리보기는 쿠키가 있어야 하므로 여기 없음).
