@@ -58,3 +58,30 @@ test("자리가 나면 보통 요청이 뒤에서 부른 요청보다 먼저 나
     globalThis.fetch = orig;
   }
 });
+
+test("뒤에서 부른 요청은 한 자리만 쓴다 — 나중에 붙은 화면 요청이 바로 나간다", async () => {
+  const orig = globalThis.fetch;
+  const started: string[] = [];
+  const open = new Map<string, () => void>();
+  globalThis.fetch = ((u: string) => {
+    started.push(u);
+    return new Promise<Response>((res) => open.set(u, () => res(new Response("{}", { status: 200 }))));
+  }) as typeof fetch;
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  try {
+    const all = [1, 2, 3].map((i) => fetchJson(`/c/badge${i}`, { background: true }));
+    await tick();
+    assert.deepEqual(started, ["/c/badge1"], "배지는 하나씩");
+    all.push(fetchJson("/c/overview"), fetchJson("/c/activity"));
+    await tick();
+    assert.deepEqual(started, ["/c/badge1", "/c/overview", "/c/activity"], "화면 요청은 기다리지 않는다");
+    open.get("/c/badge1")!(); await tick();
+    assert.equal(started[3], "/c/badge2");
+    for (const u of ["/c/overview", "/c/activity", "/c/badge2"]) { open.get(u)!(); await tick(); }
+    open.get("/c/badge3")!();
+    await Promise.all(all);
+    assert.equal(started.length, 5);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
