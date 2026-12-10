@@ -20,7 +20,7 @@ type Sort = "s" | "d" | "t" | "n";
 
 const LV_KEYS: (HubLevel | "all")[] = ["all", "nation", "region", "campus", "dept"];
 const STATUS: [string, string][] = [["all", "전체"], ["마감임박", "마감 임박"], ["접수중", "받는 중"], ["상시", "상시"], ["예정", "곧 열림"]];
-const SORT_LABEL: Record<Sort, string> = { s: "혜택 강한 순", d: "마감 가까운 순", t: "믿을 만한 순", n: "새로 들어온 순" };
+const SORT_LABEL: Record<Sort, string> = { s: "앱과 같은 순서", d: "마감 가까운 순", t: "믿을 만한 순", n: "새로 들어온 순" };
 const REJECT_REASONS = ["타깃 아님", "약함", "정보 틀림", "중복"];
 
 /** 18시 다크에서 남색 칸이 바닥에 묻히지 않게 한 단계 밝힌다 */
@@ -33,7 +33,10 @@ const todayIso = () => {
 const md = (iso: string | null) => (iso ? iso.slice(5, 10).replace("-", "/") : "");
 const okv = (v: string | null) => Boolean(v && !/^(없음|unknown|미상)$/i.test(v));
 const short = (t: string | null) => { const s = String(t || "").split(/[(.,·]/)[0].trim(); return s.length > 18 ? "" : s; };
-const tier = (s: number) => (s >= 80 ? 3 : s >= 60 ? 2 : 1);
+/** 세기 등급(hub_view 구간): 무료 · 1+1 90~ · 할인율 70~89 · 그 아래 */
+const tier = (s: number) => (s >= 90 ? 3 : s >= 70 ? 2 : 1);
+/** 마감 임박(3일 이내) — 백엔드 urgent, 옛 백엔드면 스냅샷 상태 */
+const isUrgent = (i: HubItem) => i.urgent ?? i.status === "마감임박";
 /** 「12/9 17:05」 — 오늘이 아니면 날짜를 꼭 붙여 멈춘 게 보이게 */
 const syncedLabel = (iso: string | null) => {
   if (!iso) return "—";
@@ -41,7 +44,11 @@ const syncedLabel = (iso: string | null) => {
   if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
-const dd = (i: HubItem) => (i.dday == null ? 999 : i.dday);
+const dd = (i: HubItem) => { const d = i.days_left !== undefined ? i.days_left : i.dday; return d == null ? 999 : d; };
+/** 정렬 점수 — 백엔드 rank(앱 · 슬랙과 같은 순서). 옛 백엔드면 세기 s */
+const rk = (i: HubItem) => i.rank ?? i.s;
+/** 「대상」 줄 — 백엔드 audience_label, 없으면 같은 규칙으로 */
+const audLabel = (i: HubItem) => i.audience_label ?? ((i.audience ?? "").trim() || "원문에 없음");
 
 /** 같은 캠페인은 가장 센 줄 하나 + 나머지는 펼침 안에 */
 function group(items: HubItem[], today: string): Row[] {
@@ -53,7 +60,7 @@ function group(items: HubItem[], today: string): Row[] {
     else out.push({ ...it, kids: [], isNew: isNew(it) });
   }
   for (const a of g.values()) {
-    const s = [...a].sort((x, y) => y.s - x.s);
+    const s = [...a].sort((x, y) => rk(y) - rk(x));
     out.push({ ...s[0], kids: s.slice(1), isNew: s.some(isNew) });
   }
   return out;
@@ -87,7 +94,7 @@ export default function Hub() {
   useEffect(() => {
     if (opened || !ALL.length) return;
     setOpened(true);
-    setOpen([...ALL].sort((a, b) => b.s - a.s)[0].id);
+    setOpen([...ALL].sort((a, b) => rk(b) - rk(a))[0].id);
   }, [ALL, opened]);
 
   const inLv = useCallback((i: Row) => lv === "all" || i.lv === lv, [lv]);
@@ -99,7 +106,7 @@ export default function Hub() {
   const list = useMemo(() => {
     const L = ALL.filter((i) => inLv(i) && (st === "all" || i.status === st) && (tp === "all" || (i.topic || "기타") === tp));
     const cmp: Record<Sort, (a: Row, b: Row) => number> = {
-      s: (a, b) => b.s - a.s || dd(a) - dd(b) || (b.trust ?? 0) - (a.trust ?? 0),
+      s: (a, b) => rk(b) - rk(a) || dd(a) - dd(b) || b.id - a.id,
       d: (a, b) => dd(a) - dd(b) || b.s - a.s,
       t: (a, b) => (b.trust ?? 0) - (a.trust ?? 0) || b.s - a.s,
       n: (a, b) => Number(b.isNew) - Number(a.isNew) || b.id - a.id,
@@ -132,7 +139,7 @@ export default function Hub() {
         {items && (
           <div className="ml-auto flex gap-2">
             <Kpi label="오늘 새로" value={ALL.filter((i) => i.isNew).length} />
-            <Kpi label="마감 임박" value={ALL.filter((i) => i.status === "마감임박").length} warn />
+            <Kpi label="마감 임박" value={ALL.filter(isUrgent).length} warn />
             <button type="button" onClick={() => { setPendingMode((v) => !v); setOpen(null); setLv("all"); setSt("all"); setTp("all"); }} aria-pressed={pendingMode}
               className={`rounded-[10px] border px-3 py-1.5 text-[12px] ${focusRing} ${pendingMode ? `${ON} border-transparent` : "bg-white border-gray-200 text-gray-500 hover:border-navy/30"}`}>
               검수 대기<b className={`ml-1 text-[14px] tabular-nums ${pendingMode ? "text-white" : "text-gray-900"}`}>{pendingCount}</b>
@@ -202,7 +209,9 @@ export default function Hub() {
           </div>
 
           <p className="mt-6 text-[11.5px] leading-relaxed text-gray-500">
-            혜택 세기는 1+1과 무료를 가장 위에 두고, 할인율은 클수록, 금액 할인은 액수가 클수록, 응모는 아래로 보냅니다. 정가에서 판매가로 바뀐 것은 깎인 폭을 할인율로 바꿔 계산합니다.
+            기본 순서는 앱 혜택 탭과 같습니다 — 우리 매장 쿠폰을 맨 앞에(아직 없음), 그다음 혜택 강한 순(무료 · 1+1 › 할인율 › 금액 › 증정 › 적립 › 대출 › 응모 · 추첨).
+            마감 3일 이내는 같은 등급 안에서만 위로 올립니다 — 마감이 가까워도 응모가 무료 · 1+1 위로 오지는 않습니다.
+            할인율은 클수록, 금액 할인은 액수가 클수록 위이고, 정가에서 판매가로 바뀐 것은 깎인 폭을 할인율로 바꿔 계산합니다.
             캠퍼스와 학과 · 학교 제휴 층은 앱에서 더해지는 층입니다. 지금 학생회 계정은 경북대만 있고, 계명대 · 영남대는 계정 목록을 만드는 중입니다.
           </p>
         </>
@@ -296,9 +305,10 @@ function LvChip({ it }: { it: HubItem }) {
 
 const URGENT = `bg-red-50 text-red-700 [:root[data-theme=dark]_&]:bg-red-400/15 [:root[data-theme=dark]_&]:text-red-200`;
 function Stat({ it }: { it: HubItem }) {
-  const d = it.dday, until = md(it.apply_until);
+  const d = it.days_left !== undefined ? it.days_left : it.dday, until = md(it.apply_until);
   const [b, cls, sub] =
-    it.status === "마감임박" ? [d === 0 ? "오늘 마감" : `D-${d}`, URGENT, until ? `${until}까지` : ""]
+    d != null && d < 0 ? ["마감", "bg-gray-100 text-gray-500", until ? `${until}까지였음` : ""]
+    : isUrgent(it) ? [d === 0 ? "오늘 마감" : `D-${d}`, URGENT, until ? `${until}까지` : ""]
       : it.status === "예정" ? ["곧 열림", `bg-amber-50 text-amber-800 [:root[data-theme=dark]_&]:bg-amber-400/15 [:root[data-theme=dark]_&]:text-amber-200`, it.apply_from ? `${md(it.apply_from)} 오픈` : ""]
         : it.status === "상시" ? ["상시", "bg-gray-100 text-gray-500", ""]
           : [d != null ? `D-${d}` : "받는 중", "bg-gray-100 text-gray-600", until ? `${until}까지` : ""];
@@ -313,7 +323,6 @@ function Stat({ it }: { it: HubItem }) {
 type OnReviewed = (id: number, a: "approve" | "reject" | "fix", reason?: string) => void;
 
 function Card({ it, open, logo, onToggle, onReviewed }: { it: Row; open: boolean; logo?: string; onToggle: () => void; onReviewed: OnReviewed }) {
-  const aud = short(it.audience);
   return (
     <div className={`rounded-[12px] border bg-white overflow-hidden ${open ? "border-navy/30" : "border-gray-200"}`}>
       <button type="button" onClick={onToggle} aria-expanded={open}
@@ -324,11 +333,13 @@ function Card({ it, open, logo, onToggle, onReviewed }: { it: Row; open: boolean
           <span className="block truncate text-[14.5px] font-bold tracking-[-0.015em] text-gray-900">{it.one}</span>
           <span className="mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[12px] text-gray-500">
             <span className="font-bold text-gray-700 truncate">{it.org || it.provider}</span>
-            {aud && it.audience !== "전체" && <><Dot /><span>{aud}</span></>}
             {okv(it.verify_method) && <><Dot /><span>{short(it.verify_method)}</span></>}
             {it.kids.length > 0 && <span className="shrink-0 rounded-[5px] bg-navy/[0.07] px-1.5 py-px text-[11px] font-bold text-navy">채널 {it.kids.length + 1}곳</span>}
             {it.isNew && <span className="shrink-0 rounded-[5px] bg-red-500 px-1.5 py-px text-[10.5px] font-extrabold text-white">새로</span>}
             {it.review_state === "approved" && <span className="shrink-0 rounded-[5px] bg-gray-100 px-1.5 py-px text-[10.5px] font-bold text-gray-600">승인됨</span>}
+          </span>
+          <span className="mt-0.5 block truncate text-[12px] text-gray-500" title={audLabel(it)}>
+            <b className="mr-1 font-semibold text-gray-400">대상</b>{audLabel(it)}
           </span>
         </span>
         <span className="hidden md:block"><LvChip it={it} /></span>
