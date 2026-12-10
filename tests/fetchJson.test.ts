@@ -21,3 +21,40 @@ test("rememberJson 으로 둔 값은 다시 부르지 않고 그 값을 준다 �
     globalThis.fetch = orig;
   }
 });
+
+/**
+ * 1210 — 배지 · 할 일(background)이 먼저 줄을 서도, 화면이 부른 요청이 먼저 나간다.
+ * 운영에서 매장 지표의 요청이 배지 요청 열 개 남짓 뒤에서 6~7초를 기다렸다.
+ */
+test("자리가 나면 보통 요청이 뒤에서 부른 요청보다 먼저 나간다 · 같은 주소를 화면이 부르면 앞으로", async () => {
+  const orig = globalThis.fetch;
+  const started: string[] = [];
+  const open = new Map<string, () => void>();
+  globalThis.fetch = ((u: string) => {
+    started.push(u);
+    return new Promise<Response>((res) => open.set(u, () => res(new Response("{}", { status: 200 }))));
+  }) as typeof fetch;
+  const finish = async (u: string) => { open.get(u)!(); await new Promise((r) => setTimeout(r, 0)); };
+  try {
+    const all = [
+      fetchJson("/q/busy1"), fetchJson("/q/busy2"), fetchJson("/q/busy3"), // 세 자리를 채운다
+      fetchJson("/q/badge1", { background: true }), fetchJson("/q/badge2", { background: true }),
+      fetchJson("/q/screen"),
+    ];
+    await new Promise((r) => setTimeout(r, 0)); // fetch 는 자리를 받은 다음 순간에 나간다
+    assert.deepEqual(started, ["/q/busy1", "/q/busy2", "/q/busy3"]);
+    await finish("/q/busy1");
+    assert.equal(started[3], "/q/screen", "늦게 왔어도 화면 요청이 먼저");
+    // 화면이 배지와 같은 주소를 부르면 그 요청이 앞으로 — 새로 보내지 않고 같이 기다린다
+    all.push(fetchJson("/q/badge2"));
+    await finish("/q/busy2");
+    assert.equal(started[4], "/q/badge2");
+    await finish("/q/busy3");
+    assert.equal(started[5], "/q/badge1");
+    for (const u of ["/q/screen", "/q/badge2", "/q/badge1"]) await finish(u);
+    await Promise.all(all);
+    assert.equal(started.length, 6);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});

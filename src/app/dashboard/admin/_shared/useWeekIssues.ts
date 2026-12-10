@@ -71,7 +71,8 @@ export function useWeekIssues(enabled = true): WeekIssues {
     if (!enabled) return;
     let alive = true;
     // 백엔드가 식어 있으면 첫 요청이 늦다 — 오래 기다리고 한 번 더 찌른다 (fetchJson 주석). 그래도 못 읽으면 failed.
-    const j = (u: string) => fetchJson<Record<string, unknown>>(u);
+    // 배지 · 할 일은 뒤에서 — 보고 있는 화면의 요청이 먼저 나간다(fetchJson 1210)
+    const j = (u: string) => fetchJson<Record<string, unknown>>(u, { background: true });
 
     Promise.all([
       j("/api/astro/stores"), j("/api/astro/leads"), j("/api/astro/spots"),
