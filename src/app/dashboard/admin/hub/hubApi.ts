@@ -52,7 +52,7 @@ export interface HubItem {
   reviewed_by?: string | null;
   fix_note?: string | null;
   // 백엔드가 읽을 때마다 센다(1211) — 앱 공개 읽기(/api/hub/app/items/)와 같은 정렬 점수 · 같은 「대상」 글
-  /** 정렬 점수: 우리 매장 1000 + 마감 3일 이내 100 + 혜택 세기 s. 클수록 위 */
+  /** 정렬 점수: 우리 매장 1000 + 혜택 세기 s, 마감 3일 이내면 s 에 +9(그 등급 구간 위끝까지만). 클수록 위 */
   rank?: number;
   /** 오늘(KST) 기준 마감까지 남은 날 — 스냅샷 dday 는 올린 때 기준이라 낡는다 */
   days_left?: number | null;
