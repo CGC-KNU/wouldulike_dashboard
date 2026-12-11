@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HubItem } from "../src/app/dashboard/admin/hub/hubApi";
-import { contrast, copyLine, dominant, heroCaption, imageMode, inkFor, kindOf, pctOf, pull, tiers } from "../src/app/dashboard/admin/hub/pull";
+import type { HubItem, HubUsed } from "../src/app/dashboard/admin/hub/hubApi";
+import { cleanChannel, contrast, copyLine, hasUsed, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, heroCaption, imageMode, inkFor, kindOf, pctOf, pull, tiers } from "../src/app/dashboard/admin/hub/pull";
 
 /** 허브 끌림(1211) — 끌림 점수 · 세 칸 나누기 · 브랜드 색 대비. 데이터는 지어낸 것이다 */
 
@@ -137,4 +137,28 @@ test("URL 쿼리 왕복 — 다른 쿼리는 보존", () => {
   assert.match(rangeToQuery("x=1", r), /x=1/);
   assert.equal(rangeToQuery("from=2026-12-01&x=1", NO_RANGE), "x=1");
   assert.deepEqual(rangeFromQuery("from=2026-12-20&to=2026-12-01").from, "2026-12-01");
+});
+
+/** 사용한 소재(1211) — 표시만, 거르지 않는다 */
+const u = (at: string, channel: string, over: Partial<HubUsed> = {}): HubUsed => ({ at, channel, by: "민열", note: "", rid: `r${at}${channel}`, ...over });
+
+test("사용 배지 — 기록 없으면 빈 글, 있으면 횟수 · 최근 날짜 · 채널", () => {
+  assert.equal(usedBadge(undefined), "");
+  assert.equal(usedBadge([]), "");
+  assert.equal(usedBadge([u("2026-12-10", "인스타")]), "사용 1회 · 최근 12/10 인스타");
+  assert.equal(usedBadge([u("2026-12-10", "인스타"), u("2026-12-03", "블로그")]), "사용 2회 · 최근 12/10 인스타");
+  // 쌓인 순서와 상관없이 날짜가 가장 늦은 것
+  assert.equal(usedBadge([u("2026-12-10", "릴스"), u("2026-12-01", "블로그")]), "사용 2회 · 최근 12/10 릴스");
+});
+
+test("사용 기록 — 최근 · 있음 · 한 줄 · 채널 정리 · 오늘 날짜", () => {
+  assert.equal(lastUsed([u("2026-12-01", "a"), u("2026-12-01", "b")])?.channel, "b");   // 같은 날이면 나중에 쌓인 것
+  assert.equal(hasUsed(item({})), false);
+  assert.equal(hasUsed(item({ used: [u("2026-12-10", "인스타")] })), true);
+  assert.equal(usedLine(u("2026-12-10", "인스타", { note: "첫 장" })), "12/10 · 인스타 · 민열 · 첫 장");
+  assert.equal(usedLine(u("2026-12-10", "인스타")), "12/10 · 인스타 · 민열");
+  assert.equal(cleanChannel("  스레드   공식  "), "스레드 공식");
+  assert.equal(cleanChannel("가".repeat(30)).length, 20);
+  assert.deepEqual([...USED_CHANNELS], ["인스타", "릴스", "카드뉴스", "블로그", "기타"]);
+  assert.equal(localDay(new Date(2026, 11, 1)), "2026-12-01");
 });

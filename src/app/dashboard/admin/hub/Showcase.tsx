@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { IconCopy, IconCheck, IconExternalLink, IconPhotoDown } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import type { HubItem } from "./hubApi";
+import { UsedBadge, UsedButton } from "./Used";
 import { audLabel, daysOf, dominant, heroCaption, imageMode, inkFor, isUrgent, copyLine, NAVY, noPeriod, periodText, TOPIC_COLOR } from "./pull";
 
 /**
@@ -103,6 +104,7 @@ function MaterialText({ it }: { it: HubItem }) {
           <IconExternalLink size={13} stroke={2.2} aria-hidden="true" />원문<span className="sr-only"> (새 창)</span>
         </a>
       )}
+      <UsedButton it={it} cls={cls} text />
       <span role="status" aria-live="polite" className="text-[11px] font-semibold">{DONE_TEXT[done]}</span>
     </div>
   );
@@ -123,7 +125,7 @@ function MaterialIcons({ it, target, size = "md", place = "right-2 top-2" }: { i
   const { btn: dim, ic } = ICON_SIZE[size];
   return (
     <div data-noexport="" role="group" aria-label={`소재로 쓰기 — ${it.one}`}
-      className={`absolute ${place} z-10 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100`}>
+      className={`absolute ${place} z-10 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100`}>
       {done && <span role="status" aria-live="polite" className="rounded-full bg-[#0B0B2B] px-2.5 py-1 text-[11px] font-bold text-white shadow">{DONE_TEXT[done]}</span>}
       {!done && <span role="status" aria-live="polite" className="sr-only" />}
       <button type="button" onClick={() => void copy()} className={`${btn} ${dim}`} aria-label="카피 한 줄 복사" title={`카피 복사 — ${copyLine(it)}`}>
@@ -134,6 +136,7 @@ function MaterialIcons({ it, target, size = "md", place = "right-2 top-2" }: { i
           <IconExternalLink size={ic} stroke={2} aria-hidden="true" />
         </a>
       )}
+      <UsedButton it={it} cls={`${btn} ${dim}`} ic={ic} />
       <button type="button" onClick={() => void png()} disabled={busy} className={`${btn} ${dim} disabled:opacity-60`} aria-label="카드 그림 PNG 저장" title="PNG 저장">
         {done === "png" ? <IconCheck size={ic} stroke={2.4} aria-hidden="true" /> : <IconPhotoDown size={ic} stroke={2} aria-hidden="true" />}
       </button>
@@ -242,6 +245,7 @@ export function FeatureCard({ it, logo, color, big, open, index, onOpen }: { it:
             <span className={`block overflow-hidden font-bold leading-[1.35] tracking-[-0.02em] text-gray-900 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] ${big ? "text-[17px] sm:text-[22px]" : "text-[14px] sm:text-[15px]"}`}>{it.one}</span>
           </button>
           {aud !== "원문에 없음" && <span className={`block truncate font-medium text-gray-500 ${big ? "text-[13.5px]" : "text-[12px]"}`}>대상 {aud}</span>}
+          <UsedBadge it={it} className="relative z-10 self-start" />
           <span className={`mt-auto flex min-w-0 items-center gap-1.5 ${big ? "pt-2" : "pt-1.5"}`}>
             <Mark it={it} src={logo} size={big ? 22 : 18} />
             <b className={`min-w-0 flex-1 truncate font-bold text-gray-700 ${big ? "text-[13px]" : "text-[12px]"}`}>{org}</b>
@@ -294,6 +298,7 @@ export function Tile({ it, logo, color, open, index, onOpen }: { it: ShowRow; lo
             <b className="max-w-[55%] shrink-0 truncate font-bold text-gray-700">{it.org || it.provider || it.account}</b>
             {aud !== "원문에 없음" && <span className="min-w-0 truncate">· 대상 {aud}</span>}
           </span>
+          <UsedBadge it={it} className="relative z-10 self-start" />
           {cr && <span className="truncate text-[10.5px] font-medium text-gray-500">{cr}</span>}
         </span>
       </div>

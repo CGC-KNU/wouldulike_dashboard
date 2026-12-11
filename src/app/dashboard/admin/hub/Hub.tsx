@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from "react";
 import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
-import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel } from "./hubApi";
+import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel, type HubUsed } from "./hubApi";
 import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
-import { audLabel, hasRange, inRange, isUrgent, kindOf, md, noPeriod, normRange, NO_RANGE, pull, quickRange, rangeFromQuery, rangeToQuery, tiers, type DateRange, type Kind } from "./pull";
+import { audLabel, hasRange, hasUsed, inRange, isUrgent, kindOf, md, noPeriod, normRange, NO_RANGE, pull, quickRange, rangeFromQuery, rangeToQuery, tiers, type DateRange, type Kind } from "./pull";
 import { ScopeBar } from "./ScopeBar";
 import { baseColor, FeatureCard, MaterialPlain, Tile, useBrandColors } from "./Showcase";
+import { UsedBadge, UsedProvider } from "./Used";
 
 /**
  * 허브 — 전국 20대 · 대학생이 받을 수 있는 혜택 DB (1209 「일단 세틀라이트에 붙여」 → 1211 전국판).
@@ -109,6 +110,7 @@ export default function Hub() {
   const [st, setSt] = useState("all");
   const [tp, setTp] = useState("all");
   const [sort, setSort] = useState<Sort>("p");
+  const [usedOnly, setUsedOnly] = useState(false);   // 사용 기록 있는 것만 보기 — 표시용 선택, 기본 꺼짐
   const [pendingMode, setPendingMode] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [opened, setOpened] = useState(false);
@@ -125,6 +127,11 @@ export default function Hub() {
     window.history.replaceState(null, "", `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`);
   }, []);
   useEffect(() => { setRangeState(rangeFromQuery(window.location.search.slice(1))); }, []);
+
+  /** 사용함 저장 · 되돌리기 응답을 그 항목에 바로 반영 — 다시 불러오지 않는다 */
+  const applyUsed = useCallback((id: number, used: HubUsed[]) => {
+    setFeed((cur) => cur ? { ...cur, items: cur.items.map((i) => (i.id === id ? { ...i, used } : i)) } : cur);
+  }, []);
 
   const load = useCallback(async () => {
     setFeed(await loadHub());
@@ -176,7 +183,7 @@ export default function Hub() {
     return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7);
   }, [scoped, inLv]);
   const list = useMemo(() => {
-    const L = scoped.filter((i) => inLv(i) && (st === "all" || (st === "마감임박" ? isUrgent(i) : st === "기간없음" ? noPeriod(i) : i.status === st)) && (tp === "all" || (i.topic || "기타") === tp) && inRange(i, range));
+    const L = scoped.filter((i) => inLv(i) && (st === "all" || (st === "마감임박" ? isUrgent(i) : st === "기간없음" ? noPeriod(i) : i.status === st)) && (tp === "all" || (i.topic || "기타") === tp) && inRange(i, range) && (!usedOnly || hasUsed(i)));
     const cmp: Record<Sort, (a: Row, b: Row) => number> = {
       p: (a, b) => score(b) - score(a) || rk(b) - rk(a) || b.id - a.id,
       // 백엔드 sort_key 와 같게: rank → 마감 임박 먼저 → 마감 가까운 순(지난 것은 맨 뒤) → 최근 id
@@ -186,7 +193,7 @@ export default function Hub() {
       n: (a, b) => Number(b.isNew) - Number(a.isNew) || b.id - a.id,
     };
     return L.sort(cmp[sort]);
-  }, [scoped, inLv, st, tp, sort, score, range]);
+  }, [scoped, inLv, st, tp, sort, score, range, usedOnly]);
   /** 끌림 순 보기 — 여가(피처 · 중간 · 목록) / 공공(목록) */
   const shelf = useMemo(() => {
     const leisure = list.filter((i) => kindOf(i) === "leisure");
@@ -196,7 +203,7 @@ export default function Hub() {
   const rootCount = useMemo(() => group(base, today).length, [base, today]);
 
   const goPath = useCallback((p: Path) => { setMoreL(false); setMoreP(false); setPath(p); setLvF("all"); setTp("all"); setOpen(null); if (!p.region && !p.school) setStudent(false); }, []);
-  const resetFilters = () => { setLvF("all"); setSt("all"); setTp("all"); setRange(NO_RANGE); };
+  const resetFilters = () => { setUsedOnly(false); setLvF("all"); setSt("all"); setTp("all"); setRange(NO_RANGE); };
 
   /** 승인 · 반려 · 고치기 뒤 — 승인은 그 자리에서, 반려는 목록에서 뺀다. 검수 대기 모드에서는 다음 카드를 자동으로 펼친다 */
   const afterReview = useCallback((id: number, action: "approve" | "reject" | "fix", reason?: string) => {
@@ -239,7 +246,7 @@ export default function Hub() {
     return () => window.removeEventListener("keydown", onKey);
   }, [pendingMode, list, open, afterReview]);
   const stale = feed ? isStale(feed.synced_at) : false;
-  const filtered = lvF !== "all" || st !== "all" || tp !== "all" || hasRange(range);
+  const filtered = usedOnly || lvF !== "all" || st !== "all" || tp !== "all" || hasRange(range);
   const placeName = (path.unit ? unitName ?? path.unit : null) ?? schoolName ?? (path.region ? sidoName(path.region) : null);
   const toggle = (id: number) => setOpen(open === id ? null : id);
   const rows = (rs: Row[]) => (
@@ -263,6 +270,7 @@ export default function Hub() {
   };
 
   return (
+    <UsedProvider value={applyUsed}>
     <div className="max-w-[1320px] mx-auto px-4 lg:px-7 pt-5 pb-24">
       {/* 머리 — 제목 · 갱신 시각 · 오늘 숫자 · 보기(게시 중 / 검수 대기) */}
       <header className="mb-5 flex flex-wrap items-end gap-x-6 gap-y-3">
@@ -349,6 +357,8 @@ export default function Hub() {
                 options={(["all", ...LEVEL_ORDER] as (HubLevel | "all")[]).filter((k) => k === "all" || lvCount[k as HubLevel] > 0 || lvF === k)
                   .map((k) => [k, `${k === "all" ? "모든 층" : LEVEL_LABEL[k]} ${k === "all" ? scoped.length : lvCount[k]}`])} />
               <Select label="기간" value={st} onChange={setSt} options={STATUS} />
+              <button type="button" aria-pressed={usedOnly} onClick={() => { setUsedOnly(!usedOnly); setOpen(null); }}
+                className={`rounded-[9px] border px-2.5 py-1.5 text-[12.5px] font-semibold ${focusRing} ${usedOnly ? "border-navy/30 bg-navy/[0.06] text-navy" : "border-gray-200 bg-white text-gray-900"}`}>사용 기록 있는 것</button>
               <Select label="정렬" value={sort} onChange={(v) => setSort(v as Sort)} options={(Object.keys(SORT_LABEL) as Sort[]).map((k) => [k, SORT_LABEL[k]])} />
             </div>
           </div>
@@ -433,6 +443,7 @@ export default function Hub() {
         </section>
       )}
     </div>
+    </UsedProvider>
   );
 }
 
@@ -634,6 +645,7 @@ function Card({ it, open, logo, onToggle, onReviewed, onNotice }: { it: Row; ope
             <span className="truncate text-[14.5px] font-bold tracking-[-0.015em] text-gray-900">{it.one}</span>
             {it.isNew && <Chip tone="new">새로</Chip>}
             {it.kids.length > 0 && <Chip tone="navy">채널 {it.kids.length + 1}곳</Chip>}
+            <UsedBadge it={it} interactive={false} />
             {it.review_state === "approved" && <Chip tone="muted">승인됨</Chip>}
             {it.review_state === "pending" && <Chip tone="warn">검수 대기</Chip>}
           </span>
@@ -746,7 +758,7 @@ function Detail({ it, onReviewed, onNotice }: { it: Row; onReviewed: OnReviewed;
           <button type="button" disabled={busy} onClick={() => setMode(mode === "reject" ? "" : "reject")} aria-expanded={mode === "reject"} className={`${BTN} !text-red-600`}>반려</button>
           {it.source_url && <a href={it.source_url} target="_blank" rel="noreferrer" className={`${BTN} inline-flex items-center gap-1`}>원본 글<IconExternalLink size={13} aria-hidden="true" /></a>}
         </div>
-        <div className="mt-3 rounded-[10px] bg-white px-2.5 py-2 ring-1 ring-inset ring-gray-200"><MaterialPlain it={it} /></div>
+        <div className="mt-3 rounded-[10px] bg-white px-2.5 py-2 ring-1 ring-inset ring-gray-200"><MaterialPlain it={it} /><UsedBadge it={it} className="mt-1.5" /></div>
         {it.kids.length > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className="text-[12px] text-gray-500">묶음 {all.length}건</span>
