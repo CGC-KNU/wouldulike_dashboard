@@ -166,8 +166,8 @@ export function dominant(px: ArrayLike<number>): string | null {
 }
 
 /** 소재 카피 한 줄 — 제목 · 대상 · 기간 */
-/** 카드 이미지 그리는 법 — kogl-3(공공누리 변경금지)은 자르기 · 흐림 · 글자 얹기 없이 원본 비율 그대로(contain) 따로 칸에,
- *  나머지는 배경 장식(cover). 출처 표기는 이미지가 있으면 늘 보인다 */
+/** 카드 사진 칸에 그리는 법 — kogl-3(공공누리 변경금지)은 자르기 없이 원본 비율 그대로(contain),
+ *  나머지는 칸을 채운다(cover). 어느 쪽이든 덮개 · 글자를 얹지 않는다(12/11 v2). 출처 표기는 사진 칸 아래 늘 */
 export function imageMode(i: HubItem): "none" | "cover" | "contain" {
   if (!i.image) return "none";
   return i.image_license === "kogl-3" ? "contain" : "cover";
