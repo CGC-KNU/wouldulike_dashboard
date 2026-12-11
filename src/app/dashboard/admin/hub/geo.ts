@@ -134,21 +134,55 @@ function unitName(i: HubItem): string | null {
 export interface Path { region: string | null; school: string | null; unit: string | null }
 export const ROOT: Path = { region: null, school: null, unit: null };
 
-/** 학교를 골랐으면 시도는 보지 않는다 — 학교 키가 이미 더 좁고, 시도 짐작이 틀려도 그 학교 항목이 빠지지 않게 */
+/** 시도 → 권역. 백엔드 astro/hub.py ZONE_OF 와 같은 표(hub_api_regions.md §2 geo.zones) — 앱 API 와 같은 규칙으로 거르기 위해 */
+export const ZONE_OF: Record<string, string> = {
+  seoul: "capital", incheon: "capital", gyeonggi: "capital",
+  daejeon: "chungcheong", sejong: "chungcheong", chungbuk: "chungcheong", chungnam: "chungcheong",
+  gwangju: "honam", jeonbuk: "honam", jeonnam: "honam", daegu: "daegyeong", gyeongbuk: "daegyeong",
+  busan: "dongnam", ulsan: "dongnam", gyeongnam: "dongnam", gangwon: "gangwon", jeju: "jeju",
+};
+
+/**
+ * 「내 시도」 권역까지 포함해서 이 항목이 보이는가 — 백엔드 `_in_area` 와 같은 규칙.
+ * 전국(region · zone 없음)은 보인다. 시도가 있으면 같은 시도 또는 같은 권역(대구 ↔ 경북). 수도권 · 비수도권만 말하는 항목은 내 시도가 그쪽일 때만.
+ * 학교 · 학과 층은 항목 시도(없으면 학교 소재지)로 본다. 다른 학교 항목이 섞이는 건 호출하는 쪽이 school 로 거른다.
+ */
+export function inArea(i: HubItem, region: string): boolean {
+  const zone = ZONE_OF[region];
+  const lv = levelOf(i);
+  const r = regionOf(i);
+  if (lv === "campus" || lv === "dept") return !r || r === region || ZONE_OF[r] === zone;
+  const z = i.zone ?? null;
+  if (!r && !z) return true;
+  if (r) return r === region || ZONE_OF[r] === zone;
+  if (z === "capital") return zone === "capital";
+  if (z === "noncapital") return zone !== "capital";
+  return z === zone;
+}
+
+/**
+ * 경로 안 항목.
+ *  - 시도만 고름(대구): 그 시도 + 같은 권역(대구경북: 경산 · 상주캠퍼스 등 경북 항목) + 전국 대상 — 앱 API 와 같은 규칙
+ *  - 학교를 고름: 그 학교 캠퍼스 · 학과 항목 + 전국 프랜차이즈 · 브랜드 · 공공 + 그 캠퍼스 근방(소재 시도 · 권역)의 지역 항목. 다른 학교 항목은 뺀다
+ *  - 단위까지 고름: 그 단위만(드릴다운)
+ */
 export function inPath(i: HubItem, p: Path): boolean {
+  const lv = levelOf(i);
+  if (p.unit) return schoolKey(i) === p.school && unitOf(i) === p.unit;
   if (p.school) {
-    if (schoolKey(i) !== p.school) return false;
-  } else if (p.region && regionOf(i) !== p.region) return false;
-  if (p.unit && unitOf(i) !== p.unit) return false;
+    if (schoolKey(i) === p.school) return true;
+    if (lv === "nation") return true;
+    return lv === "region" && !!p.region && inArea(i, p.region);
+  }
+  if (p.region) return inArea(i, p.region);
   return true;
 }
 
-/** 「학생 시점」 — 그 학교 학생이 앱에서 보게 될 위층까지 더한다(전국 공통 + 그 시도 + 그 학교 캠퍼스 층) */
+/** 「학생 시점」 — 시도 · 학교 경로는 이미 위층(전국 · 권역 · 근방)을 포함한다. 시도 짐작이 어긋난 학교 항목만 한 번 더 건진다 */
 export function inStudentView(i: HubItem, p: Path): boolean {
   if (inPath(i, p)) return true;
   const lv = levelOf(i);
   if (lv === "nation") return true;
-  if (lv === "region" && p.region && regionOf(i) === p.region) return true;
   if (lv === "campus" && p.school && schoolKey(i) === p.school) return true;
   return false;
 }

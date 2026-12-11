@@ -5,7 +5,7 @@ import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel } from "./hubApi";
 import { Crumbs, Explorer } from "./Explorer";
-import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
+import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ZONE_OF, ROOT, sidoName, units, type Path } from "./geo";
 
 /**
  * 허브 — 전국 20대 · 대학생이 받을 수 있는 혜택 DB (1209 「일단 세틀라이트에 붙여」 → 1211 전국판).
@@ -299,6 +299,9 @@ export default function Hub() {
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <Crumbs path={path} schoolName={schoolName} unitName={unitName} onPath={goPath} />
                 <span className="text-[12.5px] tabular-nums text-gray-400">{scoped.length}건</span>
+                {path.region && !path.school && ZONE_OF[path.region] === "daegyeong" && (
+                  <span className="text-[12px] text-gray-500">대구경북 권역 · 경산 · 상주 캠퍼스와 전국 혜택 포함</span>
+                )}
                 {!isRoot && (
                   <label className="ml-auto inline-flex cursor-pointer select-none items-center gap-2 text-[12px] text-gray-600" title="그 학교 · 지역 학생이 앱에서 함께 보게 될 위층(전국 공통 · 시도 · 캠퍼스)을 더합니다">
                     <input type="checkbox" className="peer sr-only" checked={student} onChange={(e) => { setStudent(e.target.checked); setLvF("all"); }} />
