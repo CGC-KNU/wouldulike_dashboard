@@ -139,7 +139,12 @@ export function FeatureCard({ it, logo, color, big, open, index, onOpen }: { it:
       <div ref={face} style={{ backgroundColor: bg, color: ink }} className={`relative flex flex-1 flex-col ${big ? "min-h-[360px] p-6" : "min-h-[200px] p-4"}`}>
         <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(120% 90% at 100% 0%, rgba(255,255,255,0.22), transparent 55%), radial-gradient(80% 60% at 0% 100%, rgba(0,0,0,0.18), transparent 60%)" }} />
         {mode === "cover" && (
-          <img src={it.image ?? undefined} alt="" className="pointer-events-none absolute inset-y-0 right-0 h-full w-1/2 object-cover opacity-90 [mask-image:linear-gradient(to_left,black_40%,transparent)]" />
+          /* 12/11 민열님: 사진은 카드 배경 전체에 — 브랜드 색을 위·아래로 덮어 글자 대비 유지 */
+          <>
+            <img src={it.image ?? undefined} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+            <span aria-hidden="true" className="pointer-events-none absolute inset-0"
+              style={{ background: `linear-gradient(180deg, ${bg}e6 0%, ${bg}59 30%, ${bg}40 50%, ${bg}d9 78%, ${bg} 100%)` }} />
+          </>
         )}
         <div className="relative flex items-start gap-2.5">
           <Mark it={it} src={logo} size={big ? 44 : 32} />
@@ -185,9 +190,16 @@ export function Tile({ it, logo, color, open, index, onOpen }: { it: ShowRow; lo
     <article style={{ animationDelay: `${120 + index * 30}ms` }}
       className={`hub-rise relative flex flex-col overflow-hidden rounded-[14px] border bg-white transition-[border-color,box-shadow] ${open ? "border-navy/40 ring-2 ring-periwinkle/60" : "border-gray-200 hover:border-gray-300 hover:shadow-[0_10px_28px_-20px_rgba(5,0,114,0.45)]"}`}>
       <div ref={face} className="relative flex flex-1 items-stretch bg-white">
-        <span style={{ backgroundColor: bg, color: ink }} className="flex w-[92px] shrink-0 flex-col items-center justify-center px-1.5 py-3 text-center">
-          <span className={`font-display leading-none tracking-[-0.04em] tabular-nums ${hero.length > 5 ? "text-[17px]" : "text-[26px]"}`}>{hero}</span>
-          {cap && <span className="mt-1 text-[11px] font-extrabold opacity-90">{cap}</span>}
+        <span style={{ backgroundColor: bg, color: ink }} className="relative flex w-[92px] shrink-0 flex-col items-center justify-center overflow-hidden px-1.5 py-3 text-center">
+          {imageMode(it) === "cover" && (
+            /* 12/11 사진이 있으면 숫자 칸 배경에 — 브랜드 색을 덮어 숫자가 읽히게 */
+            <>
+              <img src={it.image ?? undefined} alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ backgroundColor: `${bg}b3` }} />
+            </>
+          )}
+          <span className={`relative font-display leading-none tracking-[-0.04em] tabular-nums ${hero.length > 5 ? "text-[17px]" : "text-[26px]"}`}>{hero}</span>
+          {cap && <span className="relative mt-1 text-[11px] font-extrabold opacity-90">{cap}</span>}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2.5">
           <span className="flex items-center gap-1.5">
