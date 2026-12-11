@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HubItem } from "../src/app/dashboard/admin/hub/hubApi";
-import { contrast, copyLine, dominant, heroCaption, inkFor, kindOf, pctOf, pull, tiers } from "../src/app/dashboard/admin/hub/pull";
+import { contrast, copyLine, dominant, heroCaption, imageMode, inkFor, kindOf, pctOf, pull, tiers } from "../src/app/dashboard/admin/hub/pull";
 
 /** 허브 끌림(1211) — 끌림 점수 · 세 칸 나누기 · 브랜드 색 대비. 데이터는 지어낸 것이다 */
 
@@ -77,4 +77,12 @@ test("큰 숫자 아래 말 · 카피 한 줄", () => {
   assert.equal(heroCaption(item({ sl: "50%", benefit_type: "캐시백" })), "적립");
   assert.equal(copyLine(item({ one: "유니클로 후리스 체험단", audience: "앱 회원", apply_until: "2026-12-31", dday: 20 })), "유니클로 후리스 체험단 · 대상 앱 회원 · 12/31까지");
   assert.equal(copyLine(item({ one: "상시 할인", status: "상시", dday: null })), "상시 할인 · 상시");
+});
+
+test("카드 이미지 — kogl-3(변경금지)은 contain, 나머지는 cover, 없으면 none", () => {
+  assert.equal(imageMode(item({})), "none");
+  assert.equal(imageMode(item({ image: null })), "none");
+  assert.equal(imageMode(item({ image: "https://tong.visitkorea.or.kr/a.jpg", image_license: "kogl-3" })), "contain");
+  assert.equal(imageMode(item({ image: "https://tong.visitkorea.or.kr/a.jpg", image_license: "kogl-1" })), "cover");
+  assert.equal(imageMode(item({ image: "https://bk.s3.ap-northeast-2.amazonaws.com/hub/img/a.jpg" })), "cover");
 });

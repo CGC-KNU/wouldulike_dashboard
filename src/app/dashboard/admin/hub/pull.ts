@@ -165,6 +165,13 @@ export function dominant(px: ArrayLike<number>): string | null {
 }
 
 /** 소재 카피 한 줄 — 제목 · 대상 · 기간 */
+/** 카드 이미지 그리는 법 — kogl-3(공공누리 변경금지)은 자르기 · 흐림 · 글자 얹기 없이 원본 비율 그대로(contain) 따로 칸에,
+ *  나머지는 배경 장식(cover). 출처 표기는 이미지가 있으면 늘 보인다 */
+export function imageMode(i: HubItem): "none" | "cover" | "contain" {
+  if (!i.image) return "none";
+  return i.image_license === "kogl-3" ? "contain" : "cover";
+}
+
 export function copyLine(i: HubItem): string {
   const aud = audLabel(i);
   return [i.one, aud && aud !== "원문에 없음" ? `대상 ${aud}` : "", periodText(i)].filter(Boolean).join(" · ");
