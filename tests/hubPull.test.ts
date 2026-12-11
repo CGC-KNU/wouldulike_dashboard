@@ -86,3 +86,55 @@ test("카드 이미지 — kogl-3(변경금지)은 contain, 나머지는 cover, 
   assert.equal(imageMode(item({ image: "https://tong.visitkorea.or.kr/a.jpg", image_license: "kogl-1" })), "cover");
   assert.equal(imageMode(item({ image: "https://bk.s3.ap-northeast-2.amazonaws.com/hub/img/a.jpg" })), "cover");
 });
+
+/* ── 날짜 범위(1211) ── */
+import { cleanDate, hasRange, inRange, normRange, overlaps, quickRange, rangeFromQuery, rangeToQuery, seenIn, NO_RANGE, type DateRange } from "../src/app/dashboard/admin/hub/pull";
+const R = (over: Partial<DateRange>): DateRange => ({ ...NO_RANGE, ...over });
+
+test("범위 — 시작 > 끝이면 바꾸고, 잘못된 날짜는 비운다", () => {
+  assert.deepEqual(normRange(R({ from: "2026-12-20", to: "2026-12-01" })), R({ from: "2026-12-01", to: "2026-12-20" }));
+  assert.equal(cleanDate("2026-02-30"), "");
+  assert.equal(cleanDate("12/11"), "");
+  assert.equal(hasRange(NO_RANGE), false);
+});
+
+test("겹침 — 양쪽 · 한쪽만 · 없음(상시 포함 체크)", () => {
+  const r = R({ from: "2026-12-10", to: "2026-12-20" });
+  assert.equal(overlaps({ apply_from: "2026-12-01", apply_until: "2026-12-10" }, r), true);   // 끝날 맞닿음
+  assert.equal(overlaps({ apply_from: "2026-12-01", apply_until: "2026-12-09" }, r), false);
+  assert.equal(overlaps({ apply_from: "2026-12-21", apply_until: "2026-12-31" }, r), false);
+  assert.equal(overlaps({ apply_from: "2026-12-01", apply_until: "2026-12-31" }, r), true);   // 범위를 감쌈
+  assert.equal(overlaps({ apply_from: null, apply_until: "2026-12-15" }, r), true);
+  assert.equal(overlaps({ apply_from: null, apply_until: "2026-12-05" }, r), false);
+  assert.equal(overlaps({ apply_from: "2026-12-15", apply_until: null }, r), true);
+  assert.equal(overlaps({ apply_from: "2026-12-25", apply_until: null }, r), false);
+  assert.equal(overlaps({ apply_from: null, apply_until: null }, r), true);
+  assert.equal(overlaps({ apply_from: null, apply_until: null }, { ...r, always: false }), false);
+  assert.equal(overlaps({ apply_from: "2026-01-01", apply_until: "2026-01-02" }, NO_RANGE), true);   // 범위 없으면 전부
+  assert.equal(overlaps({ apply_from: null, apply_until: "2026-12-05" }, R({ to: "2026-12-20" })), true);   // 한쪽만 지정
+  assert.equal(overlaps({ apply_from: "2026-12-25", apply_until: null }, R({ from: "2026-12-10" })), true);
+});
+
+test("수집일 기준 — created_at, 없으면 뺀다", () => {
+  const r = R({ from: "2026-12-10", to: "2026-12-11", basis: "seen" });
+  assert.equal(seenIn({ created_at: "2026-12-11T08:00:00Z" }, r), true);
+  assert.equal(seenIn({ created_at: "2026-12-09T23:00:00Z" }, r), false);
+  assert.equal(seenIn({ created_at: null }, r), false);
+  assert.equal(inRange(item({ created_at: "2026-12-10" }), r), true);
+});
+
+test("빠른 버튼 — 2026-12-11(금)", () => {
+  const now = new Date(2026, 11, 11);
+  assert.deepEqual(quickRange("week", now), { from: "2026-12-07", to: "2026-12-13" });
+  assert.deepEqual(quickRange("month", now), { from: "2026-12-01", to: "2026-12-31" });
+  assert.deepEqual(quickRange("next", now), { from: "2027-01-01", to: "2027-01-31" });
+  assert.deepEqual(quickRange("last30", now), { from: "2026-11-12", to: "2026-12-11" });
+});
+
+test("URL 쿼리 왕복 — 다른 쿼리는 보존", () => {
+  const r = R({ from: "2026-12-01", to: "2026-12-20", basis: "seen", always: false });
+  assert.deepEqual(rangeFromQuery(rangeToQuery("x=1", r)), r);
+  assert.match(rangeToQuery("x=1", r), /x=1/);
+  assert.equal(rangeToQuery("from=2026-12-01&x=1", NO_RANGE), "x=1");
+  assert.deepEqual(rangeFromQuery("from=2026-12-20&to=2026-12-01").from, "2026-12-01");
+});
