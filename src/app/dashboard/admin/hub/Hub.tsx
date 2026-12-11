@@ -5,7 +5,7 @@ import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel } from "./hubApi";
 import { Crumbs, Explorer } from "./Explorer";
-import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ROOT, sidoName, units, type Path } from "./geo";
+import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
 
 /**
  * 허브 — 전국 20대 · 대학생이 받을 수 있는 혜택 DB (1209 「일단 세틀라이트에 붙여」 → 1211 전국판).
@@ -85,7 +85,7 @@ const eunNeun = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; 
 const placeLabel = (i: HubItem) => {
   const lv = levelOf(i);
   if (lv === "nation") return i.account === "gov24" ? "전국 · 정부" : "전국";
-  if (lv === "region") return sidoName(regionOf(i));
+  if (lv === "region") { const r = regionOf(i); return r ? sidoName(r) : (i.zone && ZONE_LABEL[i.zone]) || "지역 미상"; }
   return i.where || i.school || LEVEL_LABEL[lv];
 };
 
@@ -128,24 +128,29 @@ export default function Hub() {
   /** 기본: 자동 게시 · 승인 · 쓸모 2점 이상 · 마감 전 (시안과 같은 기준). 검수 대기는 따로 */
   const live = useMemo(() => (items ?? []).filter((i) => i.status !== "마감"), [items]);
   const isPub = (i: HubItem) => (i.review_state === "auto" || i.review_state === "approved") && (i.useful ?? 0) >= 2;
-  const pendingCount = useMemo(() => live.filter((i) => i.review_state === "pending").length, [live]);
-  const pubCount = useMemo(() => group(live.filter(isPub), today).length, [live, today]);
-  const ALL = useMemo(() => group(live.filter((i) => (pendingMode ? i.review_state === "pending" : isPub(i))), today), [live, pendingMode, today]);
+  /** 지금 보기(게시 중 / 검수 대기)의 항목 — 묶기 전. 커버리지 · 단위 건수는 여기서 묶음 수로 센다 */
+  const base = useMemo(() => live.filter((i) => (pendingMode ? i.review_state === "pending" : isPub(i))), [live, pendingMode]);
+
+  const isRoot = !path.region && !path.school && !path.unit;
+  const cov = useMemo(() => coverage(base, feed?.geo), [base, feed?.geo]);
+  const unitList = useMemo(() => (path.school ? units(base, path.school, feed?.geo) : []), [base, path.school, feed?.geo]);
+  const schoolName = cov.schools.find((s) => s.key === path.school)?.name;
+  const unitName = unitList.find((u) => u.key === path.unit)?.name;
+
+  /** 경로 안(학생 시점이면 위층까지) — 범위로 먼저 거른 뒤 묶는다. 묶음의 대표가 범위 밖이라 통째로 빠지는 일이 없게 */
+  const inScope = useCallback((i: HubItem) => (student && !isRoot ? inStudentView(i, path) : inPath(i, path)), [student, isRoot, path]);
+  const scoped = useMemo(() => group(base.filter(inScope), today), [base, inScope, today]);
+  /** 보기 전환 숫자도 고른 범위 기준 */
+  const pubCount = useMemo(() => group(live.filter((i) => isPub(i) && inScope(i)), today).length, [live, inScope, today]);
+  const pendingCount = useMemo(() => group(live.filter((i) => i.review_state === "pending" && inScope(i)), today).length, [live, inScope, today]);
 
   // 처음엔 가장 센 줄 하나를 펼쳐서 보여 준다
   useEffect(() => {
-    if (opened || !ALL.length) return;
+    if (opened || !scoped.length) return;
     setOpened(true);
-    setOpen([...ALL].sort((a, b) => rk(b) - rk(a))[0].id);
-  }, [ALL, opened]);
+    setOpen([...scoped].sort((a, b) => rk(b) - rk(a))[0].id);
+  }, [scoped, opened]);
 
-  const isRoot = !path.region && !path.school && !path.unit;
-  const cov = useMemo(() => coverage(ALL, feed?.geo), [ALL, feed?.geo]);
-  const unitList = useMemo(() => (path.school ? units(ALL, path.school) : []), [ALL, path.school]);
-  const schoolName = cov.schools.find((s) => s.key === path.school)?.name;
-
-  /** 경로 안(학생 시점이면 위층까지) — 층 칩 건수는 여기서 센다 */
-  const scoped = useMemo(() => ALL.filter((i) => (student && !isRoot ? inStudentView(i, path) : inPath(i, path))), [ALL, path, student, isRoot]);
   const lvCount = useMemo(() => {
     const c: Record<HubLevel, number> = { nation: 0, region: 0, campus: 0, dept: 0 };
     scoped.forEach((i) => { c[levelOf(i)] += 1; });
@@ -215,7 +220,7 @@ export default function Hub() {
   const logos = feed?.logos ?? {};
   const stale = feed ? isStale(feed.synced_at) : false;
   const filtered = lvF !== "all" || st !== "all" || tp !== "all";
-  const placeName = path.unit ?? schoolName ?? (path.region ? sidoName(path.region) : null);
+  const placeName = (path.unit ? unitName ?? path.unit : null) ?? schoolName ?? (path.region ? sidoName(path.region) : null);
 
   return (
     <div className="max-w-[1320px] mx-auto px-4 lg:px-7 pt-5 pb-24">
@@ -241,8 +246,8 @@ export default function Hub() {
         </div>
         {items && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Stat2 label="오늘 새로" value={ALL.filter((i) => i.isNew).length} />
-            <Stat2 label="마감 임박" value={ALL.filter(isUrgent).length} warn />
+            <Stat2 label="오늘 새로" value={scoped.filter((i) => i.isNew).length} />
+            <Stat2 label="마감 임박" value={scoped.filter(isUrgent).length} warn />
             <div role="group" aria-label="보기" className="flex rounded-[11px] bg-gray-100 p-[3px]">
               {([[false, "게시 중", pubCount], [true, "검수 대기", pendingCount]] as [boolean, string, number][]).map(([pm, label, n]) => (
                 <button key={label} type="button" aria-pressed={pendingMode === pm}
@@ -292,7 +297,7 @@ export default function Hub() {
             {/* 지금 범위 — 브레드크럼 · 층 칩 · 학생 시점 */}
             <div className="mb-3 rounded-[14px] border border-gray-200 bg-white px-4 py-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <Crumbs path={path} schoolName={schoolName} onPath={goPath} />
+                <Crumbs path={path} schoolName={schoolName} unitName={unitName} onPath={goPath} />
                 <span className="text-[12.5px] tabular-nums text-gray-400">{scoped.length}건</span>
                 {!isRoot && (
                   <label className="ml-auto inline-flex cursor-pointer select-none items-center gap-2 text-[12px] text-gray-600" title="그 학교 · 지역 학생이 앱에서 함께 보게 될 위층(전국 공통 · 시도 · 캠퍼스)을 더합니다">
@@ -425,11 +430,12 @@ function Skeleton() {
   );
 }
 
-function Logo({ it, src, size = 28 }: { it: HubItem; src?: string; size?: number }) {
-  const box = { width: size, height: size };
-  if (src) return <img src={src} alt="" width={size} height={size} style={box} className="shrink-0 rounded-[8px] border border-black/[0.06] object-cover" />;
+/** 출처 로고 — 좁을 때 18px, 넓을 때 28px. 한 번만 그린다 */
+function Logo({ it, src }: { it: HubItem; src?: string }) {
+  const box = "h-[18px] w-[18px] rounded-[5px] md:h-7 md:w-7 md:rounded-[8px]";
+  if (src) return <img src={src} alt="" width={28} height={28} className={`shrink-0 border border-black/[0.06] object-cover ${box}`} />;
   const t = it.account === "gov24" ? "정부" : (it.org || it.provider || "?").slice(0, 2);
-  return <span style={box} className="grid shrink-0 place-items-center rounded-[8px] bg-navy/[0.08] text-[10.5px] font-extrabold tracking-[-0.04em] text-navy">{t}</span>;
+  return <span className={`grid shrink-0 place-items-center bg-navy/[0.08] text-[8px] font-extrabold tracking-[-0.04em] text-navy md:text-[10.5px] ${box}`}>{t}</span>;
 }
 
 function Pow({ s, sl, small }: { s: number; sl: string; small?: boolean }) {
@@ -488,11 +494,11 @@ function Card({ it, open, logo, onToggle, onReviewed, onNotice }: { it: Row; ope
   return (
     <div className={`overflow-hidden rounded-[12px] border bg-white transition-shadow ${open ? "border-navy/25 shadow-[0_8px_24px_-16px_rgba(5,0,114,0.35)]" : "border-gray-200 hover:border-gray-300"}`}>
       <button type="button" onClick={onToggle} aria-expanded={open}
-        className={`grid w-full items-center gap-3 px-3.5 py-3 text-left md:gap-4 ${focusRing} grid-cols-[64px_minmax(0,1fr)_auto] md:grid-cols-[64px_minmax(0,1fr)_104px_minmax(0,176px)_16px]`}>
-        <span className="flex flex-col items-center gap-1"><Pow s={it.s} sl={it.sl} /><Meter s={it.s} /></span>
+        className={`grid w-full items-center gap-x-3 gap-y-1 px-3.5 py-3 text-left md:gap-x-4 md:gap-y-0 ${focusRing} grid-cols-[64px_minmax(0,1fr)_auto] md:grid-cols-[64px_minmax(0,1fr)_104px_minmax(0,176px)_16px]`}>
+        <span className="row-span-2 flex flex-col items-center gap-1 md:row-span-1"><Pow s={it.s} sl={it.sl} /><Meter s={it.s} /></span>
 
-        {/* 혜택 · 대상 (좁을 때는 출처도 여기 셋째 줄) */}
-        <span className="min-w-0">
+        {/* 혜택 · 대상 */}
+        <span className="col-start-2 row-start-1 min-w-0">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-[14.5px] font-bold tracking-[-0.015em] text-gray-900">{it.one}</span>
             {it.isNew && <Chip tone="new">새로</Chip>}
@@ -505,24 +511,19 @@ function Card({ it, open, logo, onToggle, onReviewed, onNotice }: { it: Row; ope
             <span className={`truncate ${audLabel(it) === "원문에 없음" ? "italic text-gray-400" : "text-gray-700"}`}>{audLabel(it)}</span>
             {okv(it.verify_method) && short(it.verify_method) && <span className="hidden shrink-0 items-center gap-1.5 sm:inline-flex"><Dot />{short(it.verify_method)}</span>}
           </span>
-          <span className="mt-1 flex min-w-0 items-center gap-1.5 md:hidden">
-            <Logo it={it} src={logo} size={18} />
-            <span className="truncate text-[12px] font-semibold text-gray-700">{src}</span>
-            <Place it={it} />
-          </span>
         </span>
 
-        <Period it={it} />
+        <span className="col-start-3 row-start-1"><Period it={it} /></span>
 
-        {/* 출처 — 넓을 때만 따로 */}
-        <span className="hidden min-w-0 items-center gap-2 md:flex">
+        {/* 출처 — 좁을 때는 둘째 줄, 넓을 때는 넷째 칸. 같은 요소 하나를 자리만 옮긴다 */}
+        <span className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-1.5 md:col-span-1 md:col-start-4 md:row-start-1 md:gap-2">
           <Logo it={it} src={logo} />
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate text-[12.5px] font-semibold text-gray-800">{src}</span>
+          <span className="flex min-w-0 items-center gap-1.5 md:flex-col md:items-start md:gap-0">
+            <span className="truncate text-[12px] font-semibold text-gray-700 md:text-[12.5px] md:text-gray-800">{src}</span>
             <Place it={it} />
           </span>
         </span>
-        <IconChevronRight size={16} stroke={2.2} aria-hidden="true" className={`hidden transition-transform duration-150 md:block ${open ? "rotate-90 text-navy" : "text-gray-300"}`} />
+        <IconChevronRight size={16} stroke={2.2} aria-hidden="true" className={`hidden transition-transform duration-150 md:col-start-5 md:row-start-1 md:block ${open ? "rotate-90 text-navy" : "text-gray-300"}`} />
       </button>
       {open && <Detail it={it} onReviewed={onReviewed} onNotice={onNotice} />}
     </div>

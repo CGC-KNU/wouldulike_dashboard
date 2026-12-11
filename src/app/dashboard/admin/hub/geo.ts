@@ -32,14 +32,22 @@ export const SIDO_BY_CODE: Record<string, Sido> = Object.fromEntries(SIDO.map((s
 export const sidoName = (code: string | null | undefined) => (code ? SIDO_BY_CODE[code]?.short ?? code : "전국");
 
 /** 빠른 선택 — 대구 3대학(지금 바로 쓰는 곳). 데이터에 school_code 가 오면 이름으로 짝짓는다 */
-export const PINNED_SCHOOLS: { name: string; region: string }[] = [
-  { name: "경북대", region: "daegu" },
-  { name: "계명대", region: "daegu" },
-  { name: "영남대", region: "gyeongbuk" },
+export const PINNED_SCHOOLS: { name: string; code: string; region: string }[] = [
+  { name: "경북대", code: "0000005", region: "daegu" },
+  { name: "계명대", code: "0000068", region: "daegu" },
+  { name: "영남대", code: "0000151", region: "gyeongbuk" },
 ];
 
-/** 새 칸이 없을 때 학교 이름 → 시도. 빠른 선택 학교만 알면 된다(나머지는 region 칸이 온다) */
-const SCHOOL_REGION_FALLBACK: Record<string, string> = Object.fromEntries(PINNED_SCHOOLS.map((s) => [s.name, s.region]));
+/** 이름 → 학교 코드(옛 스냅샷은 학교 키가 이름이라 출처 요약을 코드로 찾을 때) */
+const PIN_CODE: Record<string, string> = Object.fromEntries(PINNED_SCHOOLS.map((s) => [s.name, s.code]));
+
+/** 새 칸이 없을 때 학교 이름 → 시도. 이름에 시도가 들어 있어도 소재지가 다른 학교(대구대 → 경북 경산)를 여기서 바로잡는다 */
+export const SCHOOL_REGION_FALLBACK: Record<string, string> = {
+  ...Object.fromEntries(PINNED_SCHOOLS.map((s) => [s.name, s.region])),
+  대구대: "gyeongbuk",
+  대구가톨릭대: "gyeongbuk",
+  대구한의대: "gyeongbuk",
+};
 
 const LEVELS: HubLevel[] = ["nation", "region", "campus", "dept"];
 
@@ -51,12 +59,38 @@ export function levelOf(i: HubItem): HubLevel {
   return i.lv;
 }
 
-/** 시도 이름(한글 일부) → 코드. 「대구 서구」 「동성로」 같은 자유 글에서 짐작할 때 */
-function sidoFromText(t: string | null | undefined): string | null {
+/** 아는 학교 이름(경북대 · 대구대 …)이 글에 있으면 그 학교 소재지 */
+function schoolRegionInText(t: string): string | null {
+  let best: [number, string] | null = null;
+  for (const [nm, code] of Object.entries(SCHOOL_REGION_FALLBACK)) {
+    const at = t.indexOf(nm);
+    // 「대구대」 안의 「대구」처럼 더 긴 이름이 같은 자리에 있으면 긴 쪽
+    if (at >= 0 && (!best || at < best[0] || (at === best[0] && nm.length > 3))) best = [at, code];
+  }
+  return best?.[1] ?? null;
+}
+
+/**
+ * 시도 이름(한글 일부) → 코드. 「대구 서구」 「동성로」 같은 자유 글에서 짐작할 때.
+ *   1) 아는 학교 이름이 있으면 그 소재지(「경북대 북문」 → 대구)
+ *   2) 「OO대」 「OO대학교」는 지운다 — 학교 이름 속 시도(경북대의 경북)는 소재지가 아니다
+ *   3) 동성로 → 대구. 중앙로는 전국에 있으니 「대구」가 같이 있을 때만(그러면 4에서 잡힌다)
+ *   4) 남은 글에서 가장 먼저 나온 시도(「대구·경북」 → 대구)
+ */
+export function sidoFromText(t: string | null | undefined): string | null {
   if (!t) return null;
-  if (/동성로|중앙로/.test(t)) return "daegu";
-  for (const s of SIDO) if (t.includes(s.short) || t.includes(s.name)) return s.code;
-  return null;
+  const known = schoolRegionInText(t);
+  if (known) return known;
+  const rest = t.replace(/[가-힣]+(대학교|대학|대)(?![가-힣])/g, " ");
+  if (/동성로/.test(rest)) return "daegu";
+  let best: [number, string] | null = null;
+  for (const s of SIDO) {
+    for (const nm of [s.name, s.short]) {
+      const at = rest.indexOf(nm);
+      if (at >= 0 && (!best || at < best[0])) best = [at, s.code];
+    }
+  }
+  return best?.[1] ?? null;
 }
 
 /** 학교 키 — 캠퍼스 · 학과 층만. 전국 층 항목에도 school 칸이 붙어 오는 일이 있어(학생회 계정이 올린 브랜드 혜택) 층으로 거른다 */
@@ -68,19 +102,28 @@ export function schoolKey(i: HubItem): string | null {
   return i.school ? i.school.trim() || null : null;
 }
 
-/** 시도 코드. 전국 · 온라인이면 null */
+/** 시도 코드. 전국 · 온라인이면 null. 지역층인데 못 정하면 null(화면은 「지역 미상」) */
 export function regionOf(i: HubItem): string | null {
   if (i.region !== undefined) return i.region && SIDO_BY_CODE[i.region] ? i.region : null;
   const lv = levelOf(i);
   if (lv === "nation") return null;
-  if (i.school && SCHOOL_REGION_FALLBACK[i.school.trim()]) return SCHOOL_REGION_FALLBACK[i.school.trim()];
+  const sc = i.school?.trim();
+  if ((lv === "campus" || lv === "dept") && sc) {
+    const r = SCHOOL_REGION_FALLBACK[sc] ?? sidoFromText(sc);
+    if (r) return r;
+  }
   return sidoFromText(i.where) ?? sidoFromText(i.scope);
 }
 
-/** 학교 안 단위(단과대 · 학과 · 학생회). 캠퍼스 층에서도 조직이 있으면 단위로 본다 */
+/** 학교 안 단위 키 — unit_code(새 칸)가 있으면 그것, 없으면 조직 이름(단과대 · 학과 · 학생회) */
 export function unitOf(i: HubItem): string | null {
   const lv = levelOf(i);
   if (lv !== "campus" && lv !== "dept") return null;
+  if (i.unit_code) return i.unit_code;
+  return unitName(i);
+}
+/** 단위 이름(화면용) */
+function unitName(i: HubItem): string | null {
   const org = (i.org ?? "").replace(/\s*제휴$/, "").trim();
   if (org) return org;
   const w = i.where?.split(" · ")[1]?.trim();
@@ -91,9 +134,11 @@ export function unitOf(i: HubItem): string | null {
 export interface Path { region: string | null; school: string | null; unit: string | null }
 export const ROOT: Path = { region: null, school: null, unit: null };
 
+/** 학교를 골랐으면 시도는 보지 않는다 — 학교 키가 이미 더 좁고, 시도 짐작이 틀려도 그 학교 항목이 빠지지 않게 */
 export function inPath(i: HubItem, p: Path): boolean {
-  if (p.region && regionOf(i) !== p.region) return false;
-  if (p.school && schoolKey(i) !== p.school) return false;
+  if (p.school) {
+    if (schoolKey(i) !== p.school) return false;
+  } else if (p.region && regionOf(i) !== p.region) return false;
   if (p.unit && unitOf(i) !== p.unit) return false;
   return true;
 }
@@ -116,54 +161,80 @@ export interface Coverage {
   schools: SchoolStat[];
 }
 
-/** 시도 · 학교 · 단위별 건수. geo(학교 목록 · 출처 수)가 오면 0건짜리도 이름과 출처 상태가 붙는다 */
+/** 목록 한 줄 = 캠페인 묶음 하나. 칸 건수도 묶음 수로 세서 눌렀을 때 줄 수와 맞춘다 */
+const rowKey = (i: HubItem) => i.group_key || `#${i.id}`;
+const addTo = (m: Map<string, Set<string>>, k: string, v: string) => { const s = m.get(k); if (s) s.add(v); else m.set(k, new Set([v])); };
+
+/** 시도 · 학교별 건수. geo(학교 목록 · 출처 수)가 오면 0건짜리도 이름과 출처 상태가 붙는다 — O(항목 + geo 학교) */
 export function coverage(items: HubItem[], geo: HubGeo | null | undefined): Coverage {
-  const reg = new Map<string, number>();
+  const reg = new Map<string, Set<string>>();
+  const schRows = new Map<string, Set<string>>();
   const sch = new Map<string, SchoolStat>();
-  let national = 0;
+  const nat = new Set<string>();
   const srcR = geo?.sources?.region, srcS = geo?.sources?.school;
   for (const i of items) {
-    const r = regionOf(i);
-    if (r) reg.set(r, (reg.get(r) ?? 0) + 1);
-    else if (levelOf(i) === "nation") national += 1;
+    const r = regionOf(i), rk = rowKey(i);
+    if (r) addTo(reg, r, rk);
+    else if (levelOf(i) === "nation") nat.add(rk);
     const k = schoolKey(i);
     if (k) {
-      const cur = sch.get(k) ?? { key: k, name: i.school || k, region: r, n: 0, sources: srcS?.[k] ?? null, pinned: false, aliases: [] };
-      cur.n += 1;
-      if (!cur.region && r) cur.region = r;
-      sch.set(k, cur);
+      addTo(schRows, k, rk);
+      const cur = sch.get(k);
+      if (!cur) sch.set(k, { key: k, name: i.school || k, region: r, n: 0, sources: srcS?.[k] ?? srcS?.[PIN_CODE[k] ?? ""] ?? null, pinned: false, aliases: [] });
+      else if (!cur.region && r) cur.region = r;
     }
   }
-  // geo 학교 목록 — 데이터에 없는 학교도 0건으로 들어와 검색 · 「더 보기」에 잡힌다. 옛 스냅샷(school 이름 키)과는 이름으로 짝짓는다
+  for (const [k, s] of schRows) sch.get(k)!.n = s.size;
+  /** 이름 · 별칭 → 학교 칸. 옛 스냅샷(school 이름 키)과 geo(코드 키)를 이름으로 짝짓는다 */
+  const byName = new Map<string, SchoolStat>();
+  for (const s of sch.values()) byName.set(s.name, s);
   for (const g of geo?.schools ?? []) {
     const nm = g.short || g.name;
     const names = [g.name, nm, ...(g.aliases ?? [])];
-    const byName = [...sch.values()].find((x) => x.key !== g.code && names.includes(x.key));
-    const cur = sch.get(g.code) ?? byName;
+    const cur = sch.get(g.code) ?? names.map((x) => byName.get(x)).find(Boolean);
+    const src = srcS?.[g.code] ?? (g.has_sources ? 1 : g.has_sources === false ? 0 : null);
     if (cur) {
       cur.name = nm; cur.region = cur.region ?? g.region ?? null; cur.aliases = names;
-      if (cur.sources == null) cur.sources = srcS?.[g.code] ?? (g.has_sources ? 1 : null);
-    } else sch.set(g.code, { key: g.code, name: nm, region: g.region ?? null, n: 0, sources: srcS?.[g.code] ?? (g.has_sources ? 1 : g.has_sources === false ? 0 : null), pinned: false, aliases: names });
+      if (cur.sources == null) cur.sources = src;
+      names.forEach((x) => byName.set(x, cur));
+    } else {
+      const s: SchoolStat = { key: g.code, name: nm, region: g.region ?? null, n: 0, sources: src, pinned: false, aliases: names };
+      sch.set(g.code, s);
+      names.forEach((x) => { if (!byName.has(x)) byName.set(x, s); });
+    }
   }
   // 빠른 선택 학교는 0건이어도 늘 보인다 — 출처가 없는 게 곧 할 일이다
   for (const p of PINNED_SCHOOLS) {
-    const hit = [...sch.values()].find((x) => x.name === p.name || x.aliases.includes(p.name));
-    if (hit) hit.pinned = true;
-    else sch.set(p.name, { key: p.name, name: p.name, region: p.region, n: 0, sources: srcS?.[p.name] ?? null, pinned: true, aliases: [] });
+    const hit = sch.get(p.code) ?? byName.get(p.name);
+    if (hit) { hit.pinned = true; if (hit.sources == null) hit.sources = srcS?.[p.code] ?? null; }
+    else sch.set(p.code, { key: p.code, name: p.name, region: p.region, n: 0, sources: srcS?.[p.code] ?? null, pinned: true, aliases: [p.name] });
   }
   return {
-    national,
+    national: nat.size,
     nationalSources: geo?.sources?.national ?? null,
-    regions: SIDO.map((s) => ({ code: s.code, n: reg.get(s.code) ?? 0, sources: srcR?.[s.code] ?? null })),
+    regions: SIDO.map((s) => ({ code: s.code, n: reg.get(s.code)?.size ?? 0, sources: srcR?.[s.code] ?? null })),
     schools: [...sch.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "ko")),
   };
 }
 
-/** 학교 안 단위별 건수 */
-export function units(items: HubItem[], school: string): { name: string; n: number }[] {
-  const m = new Map<string, number>();
-  for (const i of items) if (schoolKey(i) === school) { const u = unitOf(i); if (u) m.set(u, (m.get(u) ?? 0) + 1); }
-  return [...m.entries()].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "ko"));
+/** 학교 안 단위별 건수(묶음 수). 키는 unit_code 또는 이름, 이름은 geo.units → 항목 조직 이름 */
+export function units(items: HubItem[], school: string, geo?: HubGeo | null): { key: string; name: string; n: number }[] {
+  const names = new Map<string, string>((geo?.units ?? []).map((u) => [u.code, u.name]));
+  const m = new Map<string, { name: string; rows: Set<string> }>();
+  for (const i of items) {
+    if (schoolKey(i) !== school) continue;
+    const k = unitOf(i);
+    if (!k) continue;
+    const cur = m.get(k) ?? { name: names.get(k) ?? unitName(i) ?? k, rows: new Set<string>() };
+    cur.rows.add(rowKey(i));
+    m.set(k, cur);
+  }
+  return [...m.entries()].map(([key, v]) => ({ key, name: v.name, n: v.rows.size })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "ko"));
 }
+
+/** 권역 이름 — 시도 없이 권역만 있는 지역층 칩에 */
+export const ZONE_LABEL: Record<string, string> = {
+  capital: "수도권", noncapital: "비수도권", chungcheong: "충청", honam: "호남", daegyeong: "대구경북", dongnam: "부울경", gangwon: "강원", jeju: "제주",
+};
 
 export const LEVEL_LABEL: Record<HubLevel, string> = { nation: "전국 공통", region: "지역", campus: "캠퍼스", dept: "학과 · 학생회" };
