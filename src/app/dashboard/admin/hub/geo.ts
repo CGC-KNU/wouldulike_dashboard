@@ -163,7 +163,7 @@ export function inArea(i: HubItem, region: string): boolean {
 /**
  * 경로 안 항목.
  *  - 시도만 고름(대구): 그 시도 + 같은 권역(대구경북: 경산 · 상주캠퍼스 등 경북 항목) + 전국 대상 — 앱 API 와 같은 규칙
- *  - 학교를 고름: 그 학교 캠퍼스 · 학과 항목 + 전국 프랜차이즈 · 브랜드 · 공공 + 그 캠퍼스 근방(소재 시도 · 권역)의 지역 항목. 다른 학교 항목은 뺀다
+ *  - 학교를 고름: 그 학교 캠퍼스 · 학과 항목(학생회는 학교 일치만, 상권 · 공공 글은 학교 시도 · 권역이면) + 전국 프랜차이즈 · 브랜드 · 공공 + 그 캠퍼스 근방(소재 시도 · 권역)의 지역 항목. 다른 학교 항목은 뺀다
  *  - 단위까지 고름: 그 단위만(드릴다운)
  */
 export function inPath(i: HubItem, p: Path): boolean {
@@ -172,7 +172,10 @@ export function inPath(i: HubItem, p: Path): boolean {
   if (p.school) {
     if (schoolKey(i) === p.school) return true;
     if (lv === "nation") return true;
-    return lv === "region" && !!p.region && inArea(i, p.region);
+    if (!p.region) return false;
+    // 학교 이름이 붙은 상권 · 공공 글(영대 앞 가게: 층 campus · 출처 학생회 아님)은 학교가 아니라 지역으로 — 백엔드 _in_area 와 같게
+    if ((lv === "campus" || lv === "dept") && i.layer !== "campus") return inArea(i, p.region);
+    return lv === "region" && inArea(i, p.region);
   }
   if (p.region) return inArea(i, p.region);
   return true;
