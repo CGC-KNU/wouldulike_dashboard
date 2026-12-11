@@ -70,6 +70,13 @@ export interface HubItem {
   school_code?: string | null;
   /** 학과 · 단과대 키(dept 층일 때만), 예: '<school_code>.eng' */
   unit_code?: string | null;
+  // 부류(1211 wt/leisure, hub_api_regions.md §1) — 없으면 pull.ts kindOf 가 출처 · 분야로 짐작
+  /** leisure 여가(할인 · 무료 · 문화) · public 공공(장학 · 지원금 · 취창업) */
+  kind?: "leisure" | "public" | null;
+  /** 공공 안 특정 집단 대상 장학금 — 맨 뒤 */
+  narrow?: boolean | null;
+  /** 대표 이미지(축제 firstimage · 인스타 썸네일 등). 아직 스냅샷에 없다 — 오면 피처 카드가 쓴다 */
+  image?: string | null;
 }
 
 /** 지역 · 학교 목록과 출처 요약(선택, hub_api_regions.md §2). 없으면 데이터 건수만으로 커버리지를 그린다 */

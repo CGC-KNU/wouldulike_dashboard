@@ -1,0 +1,80 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { HubItem } from "../src/app/dashboard/admin/hub/hubApi";
+import { contrast, copyLine, dominant, heroCaption, inkFor, kindOf, pctOf, pull, tiers } from "../src/app/dashboard/admin/hub/pull";
+
+/** 허브 끌림(1211) — 끌림 점수 · 세 칸 나누기 · 브랜드 색 대비. 데이터는 지어낸 것이다 */
+
+let seq = 0;
+function item(over: Partial<HubItem>): HubItem {
+  seq += 1;
+  return {
+    id: seq, account: "acc", school: null, org: null, provider: null, title: null, benefit: null, audience: null, verify_method: null, how_to: null,
+    topic: null, benefit_type: null, period_type: null, apply_from: null, apply_until: null, quota: null, deadline_raw: null, evidence: null,
+    source_url: null, review_state: "auto", created_at: null, layer: null, scope: null, useful: 3, oneliner: null, trust: null, verify_note: null,
+    group_key: null, status: "접수중", dday: 20, s: 50, sl: "혜택", lv: "nation", where: "", one: "x",
+    ...over,
+  };
+}
+
+test("부류 — kind 칸이 먼저, 없으면 정부 · 공공 출처 · 분야로 짐작", () => {
+  assert.equal(kindOf(item({ kind: "public", topic: "식음료" })), "public");
+  assert.equal(kindOf(item({ account: "gov24" })), "public");
+  assert.equal(kindOf(item({ topic: "금융지원" })), "public");
+  assert.equal(kindOf(item({ topic: "식음료" })), "leisure");
+});
+
+test("할인율 읽기", () => {
+  assert.equal(pctOf("63%"), 63);
+  assert.equal(pctOf("최대 50 %"), 50);
+  assert.equal(pctOf("무료"), null);
+});
+
+test("끌림 — 여가가 같은 세기의 공공보다, 무료 · 임박 · 로고가 위", () => {
+  const base = { s: 80, sl: "30%" };
+  assert.ok(pull(item({ ...base, kind: "leisure" })) > pull(item({ ...base, kind: "public" })));
+  assert.ok(pull(item({ kind: "leisure", s: 95, sl: "무료" })) > pull(item({ kind: "leisure", s: 95, sl: "혜택" })));
+  assert.ok(pull(item({ kind: "leisure", dday: 2 })) > pull(item({ kind: "leisure", dday: 20 })));
+  assert.ok(pull(item({ kind: "leisure" }), { hasLogo: true }) > pull(item({ kind: "leisure" })));
+  assert.ok(pull(item({ kind: "public", narrow: true })) < pull(item({ kind: "public" })));
+  // 기간 표기 없음은 깎는다
+  assert.ok(pull(item({ kind: "leisure", dday: null, status: "미상" })) < pull(item({ kind: "leisure", dday: 20 })));
+});
+
+test("세 칸 — 피처 5 · 중간 9 까지, 같은 계정은 피처 1장 · 중간 2장", () => {
+  const rows = Array.from({ length: 30 }, (_, k) => item({ account: k < 10 ? "cu" : `a${k}`, kind: "leisure", s: 95, sl: "무료", dday: k < 10 ? 2 : 20 }));
+  const t = tiers(rows, (r) => pull(r, { hasLogo: true }));
+  assert.equal(t.feature.length, 5);
+  assert.equal(t.mid.length, 9);
+  assert.equal(t.feature.length + t.mid.length + t.rest.length, 30);
+  assert.equal(t.feature.filter((r) => r.account === "cu").length, 1);
+  assert.ok(t.mid.filter((r) => r.account === "cu").length <= 2);
+});
+
+test("세 칸 — 약한 것은 피처로 올리지 않는다", () => {
+  const t = tiers([item({ kind: "public", s: 10, sl: "응모" })], (r) => pull(r));
+  assert.equal(t.feature.length, 0);
+  assert.equal(t.rest.length, 1);
+});
+
+test("바탕 · 글자 대비는 4.5:1 이상", () => {
+  for (const c of ["#FFD400", "#E31937", "#00704A", "#7FDBFF", "#141414", "#FFFFFF", "#F5A623"]) {
+    const { bg, ink } = inkFor(c);
+    assert.ok(contrast(bg, ink) >= 4.5, `${c} → ${bg}/${ink} ${contrast(bg, ink).toFixed(2)}`);
+  }
+});
+
+test("로고 색 — 채도 있는 색 · 검은 글자 로고 · 흰 로고", () => {
+  const fill = (rgb: number[], n: number) => Array.from({ length: n }, () => [...rgb, 255]).flat();
+  assert.equal(dominant([...fill([230, 0, 18], 30), ...fill([255, 255, 255], 70)]), "#e60012");
+  assert.equal(dominant([...fill([0, 0, 0], 40), ...fill([255, 255, 255], 60)]), "#141414");
+  assert.equal(dominant(fill([255, 255, 255], 100)), null);
+});
+
+test("큰 숫자 아래 말 · 카피 한 줄", () => {
+  assert.equal(heroCaption(item({ sl: "63%", benefit_type: "할인율" })), "할인");
+  assert.equal(heroCaption(item({ sl: "무료" })), "");
+  assert.equal(heroCaption(item({ sl: "50%", benefit_type: "캐시백" })), "적립");
+  assert.equal(copyLine(item({ one: "유니클로 후리스 체험단", audience: "앱 회원", apply_until: "2026-12-31", dday: 20 })), "유니클로 후리스 체험단 · 대상 앱 회원 · 12/31까지");
+  assert.equal(copyLine(item({ one: "상시 할인", status: "상시", dday: null })), "상시 할인 · 상시");
+});

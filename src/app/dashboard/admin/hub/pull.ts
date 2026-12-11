@@ -1,0 +1,171 @@
+/**
+ * 허브 「끌림」 — 마케팅팀이 소재로 가져다 쓸 혜택을 화면에서 고른다 (1211 민열님: 「그냥 나열」 → 끌리는 것일수록 크게).
+ *
+ * 백엔드 rank(앱 순서)와는 따로 센다. rank 는 학생 앱의 공정한 순서이고, 이 점수는 「광고 소재로 눈길을 끄나」다.
+ *   부류(여가 > 공공) · 세기 s · 무료 · 1+1 · 큰 할인율 · 마감 임박 · 브랜드 로고 · 오늘 새로 · 여러 채널이 같이 민 캠페인.
+ * 점수로 세 칸에 나눈다: 피처(큰 카드) → 중간 격자 → 촘촘한 목록. 같은 계정은 피처 1장 · 중간 2장까지만(편의점 한 곳이 다 차지하지 않게).
+ *
+ * 브랜드 색: 로고(data URL)에서 가장 많은 채도 높은 색을 뽑고, 없으면 분야 색. 글자색은 대비 4.5:1 이 나오게 고른다.
+ * 브라우저 · 서버 의존 없는 순수 함수만 둔다 — tests/hubPull.test.ts
+ */
+import type { HubItem } from "./hubApi";
+
+export type Kind = "leisure" | "public";
+
+/** 오늘 기준 남은 날 — 백엔드 days_left, 옛 백엔드면 스냅샷 dday */
+export const daysOf = (i: HubItem) => (i.days_left !== undefined ? i.days_left : i.dday);
+/** 마감 임박(3일 이내) — 백엔드 urgent, 옛 백엔드면 스냅샷 상태 */
+export const isUrgent = (i: HubItem) => i.urgent ?? i.status === "마감임박";
+/** 기간을 알 수 없는 것 — 상시도 곧 열림도 아니고 마감일도 없다 */
+export const noPeriod = (i: HubItem) => daysOf(i) == null && i.status !== "상시" && i.status !== "예정" && i.status !== "마감";
+/** 「12/31」 */
+export const md = (iso: string | null | undefined) => (iso ? iso.slice(5, 10).replace("-", "/") : "");
+/** 「대상」 줄 — 백엔드 audience_label, 없으면 같은 규칙으로 */
+export const audLabel = (i: HubItem) => i.audience_label ?? ((i.audience ?? "").trim() || "원문에 없음");
+
+const PUBLIC_TOPIC = /금융지원|일자리|학습|주거|장학|취업|창업/;
+/** 부류 — hub kind 칸(12/11), 없는 옛 스냅샷이면 출처 · 분야로 짐작 */
+export function kindOf(i: HubItem): Kind {
+  if (i.kind === "leisure" || i.kind === "public") return i.kind;
+  if (i.account === "gov24" || i.layer === "public") return "public";
+  return PUBLIC_TOPIC.test(i.topic ?? "") ? "public" : "leisure";
+}
+
+/** 세기 글에서 할인율 — 「63%」 「최대 50%」 */
+export function pctOf(sl: string | null | undefined): number | null {
+  const m = /(\d{1,3})\s*%/.exec(sl ?? "");
+  return m ? Number(m[1]) : null;
+}
+const FREEISH = /^(무료|1\+1|2\+1|0원)$/;
+export const isFreeish = (i: HubItem) => FREEISH.test((i.sl ?? "").trim()) || /(^|\s)0원/.test(i.one ?? "");
+
+/** 기간 한 마디 — 카드 · 카피에 같이 쓴다 */
+export function periodText(i: HubItem): string {
+  const d = daysOf(i), until = md(i.apply_until);
+  if (d != null && d < 0) return "마감";
+  if (isUrgent(i)) return d === 0 ? "오늘 마감" : `D-${d}${until ? ` · ${until}까지` : ""}`;
+  if (i.status === "예정") return i.apply_from ? `${md(i.apply_from)} 오픈` : "곧 열림";
+  if (i.status === "상시") return "상시";
+  if (noPeriod(i)) return "기간 표기 없음";
+  return until ? `${until}까지` : d != null ? `D-${d}` : "받는 중";
+}
+
+/** 큰 숫자 아래 작은 말 — 할인율 · 정액은 「할인」, 캐시백은 「적립」 */
+export function heroCaption(i: HubItem): string {
+  const sl = (i.sl ?? "").trim();
+  if (FREEISH.test(sl) || !/\d/.test(sl)) return "";
+  if (i.benefit_type === "캐시백") return "적립";
+  if (i.benefit_type === "지원금") return "지원";
+  if (i.benefit_type === "할인율" || i.benefit_type === "정액" || /%|원$/.test(sl)) return "할인";
+  return "";
+}
+
+export interface PullCtx { hasLogo?: boolean; isNew?: boolean; kids?: number }
+
+/** 끌림 점수(대략 0~120). 클수록 크게 보인다 */
+export function pull(i: HubItem, c: PullCtx = {}): number {
+  let p = kindOf(i) === "leisure" ? 30 : 0;
+  if (i.narrow) p -= 15;
+  p += Math.max(0, Math.min(100, i.s ?? 0)) * 0.4;
+  if (isFreeish(i)) p += 18;
+  const pct = pctOf(i.sl);
+  if (pct != null) p += pct >= 50 ? 12 : pct >= 30 ? 6 : 0;
+  const d = daysOf(i);
+  if (d != null && d >= 0) p += d <= 3 ? 12 : d <= 7 ? 6 : 0;
+  if (noPeriod(i)) p -= 6;
+  if (c.hasLogo) p += 10;
+  if (c.isNew) p += 4;
+  p += 2 * Math.min(3, c.kids ?? 0);
+  return Math.round(p * 10) / 10;
+}
+
+export const FEATURE_MAX = 5;
+export const MID_MAX = 9;
+const FEATURE_MIN = 70;
+const MID_MIN = 52;
+
+/** 끌림 순으로 세 칸에 나눈다. 입력은 이미 거른(부류 · 범위 · 조건) 줄. 같은 계정은 피처 1 · 중간 2 까지 */
+export function tiers<T extends HubItem>(rows: T[], score: (r: T) => number): { feature: T[]; mid: T[]; rest: T[] } {
+  const sorted = [...rows].sort((a, b) => score(b) - score(a) || (b.rank ?? b.s) - (a.rank ?? a.s) || b.id - a.id);
+  const feature: T[] = [], mid: T[] = [], rest: T[] = [];
+  const fAcc = new Map<string, number>(), mAcc = new Map<string, number>();
+  for (const r of sorted) {
+    const sc = score(r);
+    if (feature.length < FEATURE_MAX && sc >= FEATURE_MIN && !fAcc.get(r.account)) { feature.push(r); fAcc.set(r.account, 1); continue; }
+    if (mid.length < MID_MAX && sc >= MID_MIN && (mAcc.get(r.account) ?? 0) < 2) { mid.push(r); mAcc.set(r.account, (mAcc.get(r.account) ?? 0) + 1); continue; }
+    rest.push(r);
+  }
+  return { feature, mid, rest };
+}
+
+/* ── 색 ── */
+
+/** 분야 색 — 로고가 없거나 무채색일 때. 남색(세틀라이트) 옆에서 서로 구분되는 채도 높은 여섯 */
+export const TOPIC_COLOR: Record<string, string> = {
+  식음료: "#E8590C", 패션뷰티: "#C2255C", 문화여가: "#6741D9", 교통여행: "#1971C2",
+  테크: "#0C8599", 건강: "#2B8A3E", 금융지원: "#364FC7", 일자리: "#364FC7", 학습: "#364FC7",
+};
+export const NAVY = "#050072";
+
+export function hexToRgb(h: string): [number, number, number] {
+  const s = h.replace("#", "");
+  const v = s.length === 3 ? s.split("").map((c) => c + c).join("") : s;
+  return [0, 2, 4].map((k) => parseInt(v.slice(k, k + 2), 16)) as [number, number, number];
+}
+export const rgbToHex = (r: number, g: number, b: number) => `#${[r, g, b].map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, "0")).join("")}`;
+/** WCAG 상대 휘도 */
+export function luminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+export function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+export const INK = "#0B0B2B";
+/**
+ * 카드 바탕 · 글자색. 밝은 색(노랑 · 연두)은 짙은 글자, 나머지는 흰 글자 — 흰 글자가 4.5:1 이 안 나오면 바탕을 조금씩 어둡게.
+ * 브랜드 색을 크게 바꾸지 않으려고 어둡게만 한다(색상은 그대로)
+ */
+export function inkFor(bg: string): { bg: string; ink: string; soft: string } {
+  if (contrast(bg, INK) >= 7 && luminance(bg) > 0.4) return { bg, ink: INK, soft: "rgba(11,11,43,0.72)" };
+  let [r, g, b] = hexToRgb(bg);
+  let cur = bg;
+  for (let k = 0; k < 20 && contrast(cur, "#ffffff") < 4.5; k++) { r *= 0.9; g *= 0.9; b *= 0.9; cur = rgbToHex(r, g, b); }
+  return { bg: cur, ink: "#ffffff", soft: "rgba(255,255,255,0.8)" };
+}
+
+/**
+ * 로고 픽셀(RGBA)에서 브랜드 색. 채도 있는 색이 6% 이상이면 가장 많은 색 덩어리의 평균,
+ * 아니면 검은 글자 로고(무신사 · 29CM)는 거의 검정, 그 밖(흰 로고 등)은 null — 분야 색으로 물러난다
+ */
+export function dominant(px: ArrayLike<number>): string | null {
+  const buckets = new Map<number, [number, number, number, number]>();
+  let total = 0, dark = 0, colored = 0;
+  for (let k = 0; k + 3 < px.length; k += 4) {
+    const r = px[k], g = px[k + 1], b = px[k + 2], a = px[k + 3];
+    if (a < 128) continue;
+    total += 1;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx < 60) { dark += 1; continue; }
+    if (mn > 225) continue;
+    if ((mx - mn) / mx < 0.35) continue;
+    colored += 1;
+    const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+    const e = buckets.get(key) ?? [0, 0, 0, 0];
+    e[0] += r; e[1] += g; e[2] += b; e[3] += 1;
+    buckets.set(key, e);
+  }
+  if (!total) return null;
+  if (colored / total >= 0.06) {
+    const top = [...buckets.values()].sort((x, y) => y[3] - x[3])[0];
+    return rgbToHex(top[0] / top[3], top[1] / top[3], top[2] / top[3]);
+  }
+  return dark / total >= 0.15 ? "#141414" : null;
+}
+
+/** 소재 카피 한 줄 — 제목 · 대상 · 기간 */
+export function copyLine(i: HubItem): string {
+  const aud = audLabel(i);
+  return [i.one, aud && aud !== "원문에 없음" ? `대상 ${aud}` : "", periodText(i)].filter(Boolean).join(" · ");
+}

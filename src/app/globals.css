@@ -130,6 +130,9 @@ body {
 .sat-stagger > *:nth-child(5) { animation-delay: 160ms } .sat-stagger > *:nth-child(6) { animation-delay: 200ms }
 .sat-stagger > *:nth-child(n+7) { animation-delay: 240ms }
 @media (prefers-reduced-motion: reduce) { .sat-stagger > * { animation: none } }
+/* 허브 쇼케이스 카드(1211) — 같은 등장, 지연은 카드가 style 로 준다 */
+.hub-rise { animation: sat-rise 320ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+@media (prefers-reduced-motion: reduce) { .hub-rise { animation: none } }
 
 /* Polaris 우주선 — 살짝 떠 있다. reduced-motion 이면 Tailwind motion-safe 가 꺼 준다. */
 @keyframes sat-hover { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
