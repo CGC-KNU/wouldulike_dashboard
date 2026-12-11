@@ -74,6 +74,7 @@ export function pull(i: HubItem, c: PullCtx = {}): number {
   if (d != null && d >= 0) p += d <= 3 ? 12 : d <= 7 ? 6 : 0;
   if (noPeriod(i)) p -= 6;
   if (c.hasLogo) p += 10;
+  if (i.image) p += 14;   // 12/11 사진이 있는 혜택이 소재로 더 끌림 — 큰 카드 · 타일로 먼저
   if (c.isNew) p += 4;
   p += 2 * Math.min(3, c.kids ?? 0);
   return Math.round(p * 10) / 10;
