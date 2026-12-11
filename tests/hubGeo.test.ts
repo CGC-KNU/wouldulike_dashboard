@@ -41,7 +41,28 @@ test("학교를 고르면 시도 조건은 보지 않는다", () => {
   // 학교 소재지 짐작이 틀려도(경북으로 잡혀도) 그 학교 항목은 빠지지 않는다
   const it = item({ lv: "campus", school: "경북대", region: "gyeongbuk", where: "경북대 · IT대학", org: "IT대학" });
   assert.equal(inPath(it, { region: "daegu", school: "경북대", unit: null }), true);
-  assert.equal(inPath(it, { region: "daegu", school: null, unit: null }), false);
+  // 12/11 결정: 대구를 고르면 대구경북 권역(경북 캠퍼스 항목 포함)까지 — 앱 API 와 같은 규칙
+  assert.equal(inPath(it, { region: "daegu", school: null, unit: null }), true);
+  assert.equal(inPath(it, { region: "seoul", school: null, unit: null }), false);
+});
+
+test("대구를 고르면 대구경북 권역 · 전국까지, 다른 권역은 뺀다", () => {
+  const daegu = { region: "daegu", school: null, unit: null };
+  assert.equal(inPath(item({ lv: "region", region: "daegu", scope_level: "region" }), daegu), true);
+  assert.equal(inPath(item({ lv: "region", region: "gyeongbuk", scope_level: "region" }), daegu), true);
+  assert.equal(inPath(item({ lv: "nation", scope_level: "national", region: null }), daegu), true);
+  assert.equal(inPath(item({ lv: "region", region: "seoul", scope_level: "region" }), daegu), false);
+  assert.equal(inPath(item({ lv: "region", region: null, zone: "capital", scope_level: "region" }), daegu), false);
+  assert.equal(inPath(item({ lv: "region", region: null, zone: "noncapital", scope_level: "region" }), daegu), true);
+});
+
+test("특정 대학 = 그 캠퍼스 + 전국 브랜드 · 공공 + 근방 지역, 다른 학교는 뺀다", () => {
+  const p = { region: "daegu", school: "0000005", unit: null };
+  assert.equal(inPath(item({ lv: "campus", school_code: "0000005", region: "daegu", scope_level: "campus" }), p), true);
+  assert.equal(inPath(item({ lv: "campus", school_code: "0000068", region: "daegu", scope_level: "campus" }), p), false);
+  assert.equal(inPath(item({ lv: "nation", scope_level: "national", region: null }), p), true);
+  assert.equal(inPath(item({ lv: "region", region: "daegu", scope_level: "region" }), p), true);
+  assert.equal(inPath(item({ lv: "region", region: "seoul", scope_level: "region" }), p), false);
 });
 
 test("unit_code 가 있으면 단위는 그 칸 · 이름은 geo.units", () => {
