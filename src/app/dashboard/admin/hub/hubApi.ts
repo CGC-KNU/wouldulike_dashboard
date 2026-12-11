@@ -73,6 +73,7 @@ export interface HubItem {
 /** 지역 · 학교 목록과 출처 요약(선택, hub_api_regions.md §2). 없으면 데이터 건수만으로 커버리지를 그린다 */
 export interface HubGeo {
   schools?: { code: string; name: string; short?: string; aliases?: string[]; region?: string | null; has_sources?: boolean }[];
+  units?: { code: string; school: string; name: string; kind?: string; parent?: string | null }[];
   /** 켜진 출처 수 — 혜택이 0건이어도 출처가 있으면 「수집 중」, 둘 다 없으면 「출처 없음」 */
   sources?: HubSources;
 }
@@ -97,15 +98,28 @@ async function loadGeo(): Promise<HubGeo | null> {
   }
 }
 
+/** 키가 하나라도 있는 요약인가 — {} · {region:{}} 은 없는 것 */
+const hasKeys = (o: unknown): boolean => Boolean(o && typeof o === "object" && Object.values(o as object).some((v) => (v && typeof v === "object" ? Object.keys(v).length > 0 : v != null)));
+/** 학교 목록이 비었으면 geo 가 없는 것 */
+const usable = (g: HubGeo | null | undefined): HubGeo | null => (g && Array.isArray(g.schools) && g.schools.length ? g : null);
+
+/**
+ * geo 문서와 출처 요약을 고른다. 백엔드 #247 은 geo 가 아직 없을 때 404 가 아니라 빈 틀(schools:[] · sources:{})을 준다 —
+ * 빈 틀은 없는 것으로 보고, 출처 요약은 키가 있는 첫 것(geo → 스냅샷 geo → 스냅샷 counts.sources)을 쓴다
+ */
+export function pickGeo(g: HubGeo | null | undefined, d: { geo?: HubGeo | null; counts?: { sources?: HubSources } | null }): HubGeo | null {
+  const geo = usable(g) ?? usable(d.geo);
+  const sources = [g?.sources, d.geo?.sources, d.counts?.sources].find(hasKeys);
+  return geo || sources ? { ...geo, sources } : null;
+}
+
 /** 스냅샷 전체. 못 읽으면 null. 출처 요약은 geo 문서 → 스냅샷 counts.sources 순으로 */
 export async function loadHub(): Promise<HubFeed | null> {
   try {
     const [r, g] = await Promise.all([fetch("/api/hub/items", { cache: "no-store" }), loadGeo()]);
     if (!r.ok) return null;
     const d = await r.json();
-    const geo: HubGeo | null = g ?? d.geo ?? null;
-    const sources: HubSources | undefined = geo?.sources ?? d.counts?.sources;
-    return { items: d.items ?? [], synced_at: d.synced_at ?? null, logos: d.logos ?? {}, geo: geo || sources ? { ...geo, sources } : null };
+    return { items: d.items ?? [], synced_at: d.synced_at ?? null, logos: d.logos ?? {}, geo: pickGeo(g, d) };
   } catch {
     return null;
   }
