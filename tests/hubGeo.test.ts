@@ -59,7 +59,11 @@ test("대구를 고르면 대구경북 권역 · 전국까지, 다른 권역은 
 test("특정 대학 = 그 캠퍼스 + 전국 브랜드 · 공공 + 근방 지역, 다른 학교는 뺀다", () => {
   const p = { region: "daegu", school: "0000005", unit: null };
   assert.equal(inPath(item({ lv: "campus", school_code: "0000005", region: "daegu", scope_level: "campus" }), p), true);
-  assert.equal(inPath(item({ lv: "campus", school_code: "0000068", region: "daegu", scope_level: "campus" }), p), false);
+  assert.equal(inPath(item({ lv: "campus", layer: "campus", school_code: "0000068", region: "daegu", scope_level: "campus" }), p), false);
+  // 학교 이름이 붙은 상권 글(출처 학생회 아님)은 학교가 아니라 지역으로 — 영대 앞 가게가 경북대에도 보인다
+  assert.equal(inPath(item({ lv: "campus", layer: "local", school_code: "0000151", region: "gyeongbuk", scope_level: "campus" }), p), true);
+  assert.equal(inPath(item({ lv: "campus", layer: "local", school_code: "0000999", region: "seoul", scope_level: "campus" }), p), false);
+  assert.equal(inPath(item({ lv: "campus", layer: "campus", school_code: "0000151", region: "gyeongbuk", scope_level: "campus" }), p), false);
   assert.equal(inPath(item({ lv: "nation", scope_level: "national", region: null }), p), true);
   assert.equal(inPath(item({ lv: "region", region: "daegu", scope_level: "region" }), p), true);
   assert.equal(inPath(item({ lv: "region", region: "seoul", scope_level: "region" }), p), false);
