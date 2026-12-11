@@ -67,6 +67,9 @@ test("자동이 다루는 것 · 리포트 있는 매장 · 창 밖 · 매장 �
   assert.equal(manualTargets([ins({ available: true, age_days: 14 })], () => false, "2026-10-28").length, 0, "숫자를 읽은 건 자동이 만든다");
   assert.deepEqual(manualTargets([ins({}), ins({ restaurant_id: 2, store: "라라더" })], (i) => i.store === "핵밥", "2026-10-28")[0].stores, ["라라더"]);
   assert.equal(manualTargets([ins({})], () => false, "2026-10-26").length, 0, "13일차");
+  assert.equal(manualTargets([ins({})], () => false, "2026-10-27").length, 0, "14일차 당일은 하루 기다린다(1209)");
+  assert.equal(manualTargets([ins({ age_days: 14 })], () => false, "2026-10-29").length, 0, "성과가 준 나이가 14면 날짜와 상관없이 기다린다");
+  assert.equal(manualTargets([ins({})], () => false, "2026-10-29").length, 1, "16일차");
   assert.equal(manualTargets([ins({})], () => false, "2026-10-30").length, 0, "17일차");
   assert.equal(manualTargets([ins({ restaurant_id: null, matched_by: "marker" })], () => false, "2026-10-28").length, 0, "괄호 이름을 못 찾은 건 사람이 정리");
 });
