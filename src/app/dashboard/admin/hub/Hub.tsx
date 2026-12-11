@@ -4,16 +4,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel } from "./hubApi";
-import { Crumbs, Explorer } from "./Explorer";
-import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ZONE_OF, ROOT, sidoName, units, type Path } from "./geo";
+import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
+import { audLabel, isUrgent, kindOf, md, noPeriod, pull, tiers, type Kind } from "./pull";
+import { ScopeBar } from "./ScopeBar";
+import { baseColor, FeatureCard, MaterialPlain, Tile, useBrandColors } from "./Showcase";
 
 /**
  * 허브 — 전국 20대 · 대학생이 받을 수 있는 혜택 DB (1209 「일단 세틀라이트에 붙여」 → 1211 전국판).
  * 정본 시안: CGC/최상_사내툴_개발_1203/최상_hub_1209/mock/hub_ui_mock_v2.html · docs/UI_레퍼런스_1211_v1.md (가)
  *
- *   왼쪽 범위 탐색기: 전국 → 시도 → 학교 → 학과로 좁힌다. 시도 · 학교는 데이터(와 geo 문서)에서 만들고 건수 순.
- *     빠른 선택(대구 3대학) · 학교 검색 · 시도 커버리지(출처 없는 곳까지) — 전국 DB 를 키우는 운영 도구.
- *   오른쪽 목록: 브레드크럼 · 층 칩 · 상태 · 분야 · 정렬. 한 줄 카드는 「혜택 → 대상 → 기간 → 출처」 순서.
+ *   위 범위 막대(1211 개편): 전국 → 지역 → 학교 → 학과를 칩 한 줄로 좁힌다. 시도 커버리지 · 학교 검색(운영 도구)은 「다른 지역 · 학교」에 접어 둔다.
+ *   거르기 한 줄: 분야 칩 + 층 · 기간 · 정렬 선택.
+ *   기본 보기(끌림 순 · 소재용, 1211 민열님 「그냥 나열」 피드백): 여가 먼저, 공공은 따로 구획.
+ *     여가는 끌림 점수(pull.ts)로 피처 카드(브랜드 색 · 로고 · 큰 숫자) → 중간 타일 → 촘촘한 목록. 공공은 목록.
+ *     카드마다 「소재로 쓰기」 — 카피 한 줄 · 원문 · PNG. 마케팅팀이 여기서 소재를 가져간다.
+ *   다른 정렬(앱과 같은 순서 등) · 검수 대기는 예전처럼 한 줄 카드 목록. 한 줄 카드는 「혜택 → 대상 → 기간 → 출처」 순서.
  *   같은 캠페인(group_key)은 가장 센 줄 하나로 묶고 펼치면 채널별. 검수 대기는 J/K · A · 1~4 단축키로 한 장씩.
  *
  * 데이터는 hubApi.ts 한 곳에서 읽는다 — 민열님 맥 hub 가 매 바퀴 백엔드에 올린 스냅샷. 「hub 갱신」 시각이 멈춰 있으면 맥이 꺼져 있는 것.
@@ -21,10 +26,10 @@ import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_L
  */
 
 type Row = HubItem & { kids: HubItem[]; isNew: boolean };
-type Sort = "s" | "d" | "t" | "n";
+type Sort = "p" | "s" | "d" | "t" | "n";
 
 const STATUS: [string, string][] = [["all", "전체"], ["마감임박", "마감 임박"], ["접수중", "받는 중"], ["상시", "상시"], ["예정", "곧 열림"], ["기간없음", "기간 표기 없음"]];
-const SORT_LABEL: Record<Sort, string> = { s: "앱과 같은 순서", d: "마감 가까운 순", t: "믿을 만한 순", n: "새로 들어온 순" };
+const SORT_LABEL: Record<Sort, string> = { p: "끌림 순 · 소재용", s: "앱과 같은 순서", d: "마감 가까운 순", t: "믿을 만한 순", n: "새로 들어온 순" };
 const REJECT_REASONS = ["타깃 아님", "약함", "정보 틀림", "중복"];
 const LEVEL_ORDER: HubLevel[] = ["nation", "region", "campus", "dept"];
 
@@ -51,18 +56,10 @@ const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-const md = (iso: string | null) => (iso ? iso.slice(5, 10).replace("-", "/") : "");
 const okv = (v: string | null) => Boolean(v && !/^(없음|unknown|미상)$/i.test(v));
 const short = (t: string | null) => { const s = String(t || "").split(/[(.,·]/)[0].trim(); return s.length > 18 ? "" : s; };
 /** 세기 등급(hub_view 구간): 무료 · 1+1 90~ · 할인율 70~89 · 그 아래 */
 const tier = (s: number) => (s >= 90 ? 3 : s >= 70 ? 2 : 1);
-/** 마감 임박(3일 이내) — 백엔드 urgent, 옛 백엔드면 스냅샷 상태 */
-const isUrgent = (i: HubItem) => i.urgent ?? i.status === "마감임박";
-/** 기간을 알 수 없는 것 — 상시도 곧 열림도 아니고 마감일도 없다. 「받는 중」으로 보이면 검수자가 믿고 승인한다 */
-const noPeriod = (i: HubItem) => {
-  const d = i.days_left !== undefined ? i.days_left : i.dday;
-  return d == null && i.status !== "상시" && i.status !== "예정" && i.status !== "마감";
-};
 /** 「12/9 17:05」 — 오늘이 아니면 날짜를 꼭 붙여 멈춘 게 보이게 */
 const syncedLabel = (iso: string | null) => {
   if (!iso) return "—";
@@ -77,8 +74,6 @@ const dd = (i: HubItem) => { const d = i.days_left !== undefined ? i.days_left :
 const ddOrd = (i: HubItem) => { const d = dd(i); return d < 0 ? 100000 - d : d; };
 /** 정렬 점수 — 백엔드 rank(앱 · 슬랙과 같은 순서). 옛 백엔드면 세기 s */
 const rk = (i: HubItem) => i.rank ?? i.s;
-/** 「대상」 줄 — 백엔드 audience_label, 없으면 같은 규칙으로 */
-const audLabel = (i: HubItem) => i.audience_label ?? ((i.audience ?? "").trim() || "원문에 없음");
 /** 받침에 따라 은/는 — 「계명대는」 「공과대학은」 */
 const eunNeun = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c <= 11171 && c % 28 ? "은" : "는"; };
 /** 층 칩 글 — 전국 · 대구 · 경북대 · IT대학 */
@@ -113,11 +108,13 @@ export default function Hub() {
   const [student, setStudent] = useState(false);
   const [st, setSt] = useState("all");
   const [tp, setTp] = useState("all");
-  const [sort, setSort] = useState<Sort>("s");
+  const [sort, setSort] = useState<Sort>("p");
   const [pendingMode, setPendingMode] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [opened, setOpened] = useState(false);
   const [notice, setNotice] = useState("");   // 묶음 처리 부분 실패 등 — 카드가 사라져도 남는 안내
+  const [moreL, setMoreL] = useState(false);
+  const [moreP, setMoreP] = useState(false);
 
   const load = useCallback(async () => {
     setFeed(await loadHub());
@@ -125,6 +122,11 @@ export default function Hub() {
   useEffect(() => { void load(); }, [load]);
 
   const today = todayIso();
+  const logos = useMemo(() => feed?.logos ?? {}, [feed]);
+  const brand = useBrandColors(logos);
+  /** 끌림 점수 — 로고 · 오늘 새로 · 채널 수까지 본다(pull.ts) */
+  const score = useCallback((r: Row) => pull(r, { hasLogo: Boolean(logos[r.account]), isNew: r.isNew, kids: r.kids.length }), [logos]);
+  const curated = !pendingMode && sort === "p";
   /** 기본: 자동 게시 · 승인 · 쓸모 2점 이상 · 마감 전 (시안과 같은 기준). 검수 대기는 따로 */
   const live = useMemo(() => (items ?? []).filter((i) => i.status !== "마감"), [items]);
   const isPub = (i: HubItem) => (i.review_state === "auto" || i.review_state === "approved") && (i.useful ?? 0) >= 2;
@@ -144,12 +146,13 @@ export default function Hub() {
   const pubCount = useMemo(() => group(live.filter((i) => isPub(i) && inScope(i)), today).length, [live, inScope, today]);
   const pendingCount = useMemo(() => group(live.filter((i) => i.review_state === "pending" && inScope(i)), today).length, [live, inScope, today]);
 
-  // 처음엔 가장 센 줄 하나를 펼쳐서 보여 준다
+  // 처음엔 가장 센 줄 하나를 펼쳐서 보여 준다(목록 보기일 때만)
   useEffect(() => {
     if (opened || !scoped.length) return;
     setOpened(true);
+    if (curated) return;   // 끌림 순(피처 카드)에선 처음부터 펴 두지 않는다 — 검수 대기로 넘어가면 J 로 첫 줄부터
     setOpen([...scoped].sort((a, b) => rk(b) - rk(a))[0].id);
-  }, [scoped, opened]);
+  }, [scoped, opened, curated]);
 
   const lvCount = useMemo(() => {
     const c: Record<HubLevel, number> = { nation: 0, region: 0, campus: 0, dept: 0 };
@@ -165,6 +168,7 @@ export default function Hub() {
   const list = useMemo(() => {
     const L = scoped.filter((i) => inLv(i) && (st === "all" || (st === "마감임박" ? isUrgent(i) : st === "기간없음" ? noPeriod(i) : i.status === st)) && (tp === "all" || (i.topic || "기타") === tp));
     const cmp: Record<Sort, (a: Row, b: Row) => number> = {
+      p: (a, b) => score(b) - score(a) || rk(b) - rk(a) || b.id - a.id,
       // 백엔드 sort_key 와 같게: rank → 마감 임박 먼저 → 마감 가까운 순(지난 것은 맨 뒤) → 최근 id
       s: (a, b) => rk(b) - rk(a) || Number(isUrgent(b)) - Number(isUrgent(a)) || ddOrd(a) - ddOrd(b) || b.id - a.id,
       d: (a, b) => dd(a) - dd(b) || b.s - a.s,
@@ -172,9 +176,16 @@ export default function Hub() {
       n: (a, b) => Number(b.isNew) - Number(a.isNew) || b.id - a.id,
     };
     return L.sort(cmp[sort]);
-  }, [scoped, inLv, st, tp, sort]);
+  }, [scoped, inLv, st, tp, sort, score]);
+  /** 끌림 순 보기 — 여가(피처 · 중간 · 목록) / 공공(목록) */
+  const shelf = useMemo(() => {
+    const leisure = list.filter((i) => kindOf(i) === "leisure");
+    return { leisure, pub: list.filter((i) => kindOf(i) === "public"), t: tiers(leisure, score) };
+  }, [list, score]);
+  /** 전국(경로 없음) 줄 수 — 범위 막대의 「전국」 칩 */
+  const rootCount = useMemo(() => group(base, today).length, [base, today]);
 
-  const goPath = useCallback((p: Path) => { setPath(p); setLvF("all"); setTp("all"); setOpen(null); if (!p.region && !p.school) setStudent(false); }, []);
+  const goPath = useCallback((p: Path) => { setMoreL(false); setMoreP(false); setPath(p); setLvF("all"); setTp("all"); setOpen(null); if (!p.region && !p.school) setStudent(false); }, []);
   const resetFilters = () => { setLvF("all"); setSt("all"); setTp("all"); };
 
   /** 승인 · 반려 · 고치기 뒤 — 승인은 그 자리에서, 반려는 목록에서 뺀다. 검수 대기 모드에서는 다음 카드를 자동으로 펼친다 */
@@ -217,10 +228,29 @@ export default function Hub() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [pendingMode, list, open, afterReview]);
-  const logos = feed?.logos ?? {};
   const stale = feed ? isStale(feed.synced_at) : false;
   const filtered = lvF !== "all" || st !== "all" || tp !== "all";
   const placeName = (path.unit ? unitName ?? path.unit : null) ?? schoolName ?? (path.region ? sidoName(path.region) : null);
+  const toggle = (id: number) => setOpen(open === id ? null : id);
+  const rows = (rs: Row[]) => (
+    <div className="flex flex-col gap-1.5">
+      {rs.map((it) => <Card key={it.id} it={it} open={open === it.id} onToggle={() => toggle(it.id)} logo={logos[it.account]} onReviewed={afterReview} onNotice={setNotice} />)}
+    </div>
+  );
+  /** 피처 · 타일을 누르면 그 묶음 아래에 상세를 편다(목록 줄은 줄 안에서 펼친다) */
+  const openIn = (rs: Row[]) => {
+    const it = rs.find((r) => r.id === open);
+    if (!it) return null;
+    return (
+      <div className="mt-3 overflow-hidden rounded-[14px] border border-navy/25 bg-white shadow-[0_12px_32px_-20px_rgba(5,0,114,0.4)]">
+        <div className="flex items-center gap-2 px-4 py-2.5">
+          <b className="min-w-0 flex-1 truncate text-[13.5px] font-bold text-gray-900">{it.one}</b>
+          <button type="button" onClick={() => setOpen(null)} className={`${BTN} !py-1 !text-[12px]`}>접기</button>
+        </div>
+        <Detail it={it} onReviewed={afterReview} onNotice={setNotice} />
+      </div>
+    );
+  };
 
   return (
     <div className="max-w-[1320px] mx-auto px-4 lg:px-7 pt-5 pb-24">
@@ -276,113 +306,160 @@ export default function Hub() {
       {feed && !feed.synced_at && <Empty title="아직 hub 가 올린 혜택이 없습니다" body="민열님 맥의 hub 가 한 바퀴 돌고 나면 여기에 채워집니다." />}
 
       {feed && feed.synced_at && (
-        <div className="grid items-start gap-5 lg:grid-cols-[272px_minmax(0,1fr)]">
-          <aside className="lg:sticky lg:top-4">
-            <Explorer cov={cov} path={path} unitList={unitList} onPath={goPath}
-              nationalOn={isRoot && lvF === "nation"} onNational={() => { goPath(ROOT); setLvF("nation"); }} />
-          </aside>
+        <section aria-label="혜택" className="min-w-0">
+          <ScopeBar cov={cov} path={path} total={rootCount} unitList={unitList} schoolName={schoolName}
+            student={student} onStudent={(v) => { setStudent(v); setLvF("all"); }} onPath={goPath}
+            nationalOn={isRoot && lvF === "nation"} onNational={() => { goPath(ROOT); setLvF("nation"); }} />
 
-          <section aria-label="혜택 목록" className="min-w-0">
-            {pendingMode && (
-              <div className="mb-3 rounded-[12px] border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-amber-900 [:root[data-theme=dark]_&]:border-amber-400/30 [:root[data-theme=dark]_&]:bg-amber-400/10 [:root[data-theme=dark]_&]:text-amber-100">
-                <b className="font-bold">검수 대기만 보는 중</b> — 기간이 비었거나 선착순이거나 근거 문장이 원문에 없어서 사람이 봐야 하는 것들입니다. 판단하면 다음 카드가 펼쳐집니다.
-                <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px]">
-                  <span><Kbd>J</Kbd> <Kbd>K</Kbd> 이동</span>
-                  <span><Kbd>A</Kbd> 승인</span>
-                  <span>{REJECT_REASONS.map((r, i) => <span key={r} className="mr-2 whitespace-nowrap"><Kbd>{i + 1}</Kbd> {r}</span>)}</span>
-                </span>
-              </div>
-            )}
-
-            {/* 지금 범위 — 브레드크럼 · 층 칩 · 학생 시점 */}
-            <div className="mb-3 rounded-[14px] border border-gray-200 bg-white px-4 py-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <Crumbs path={path} schoolName={schoolName} unitName={unitName} onPath={goPath} />
-                <span className="text-[12.5px] tabular-nums text-gray-400">{scoped.length}건</span>
-                {path.region && !path.school && ZONE_OF[path.region] === "daegyeong" && (
-                  <span className="text-[12px] text-gray-500">대구경북 권역 · 경산 · 상주 캠퍼스와 전국 혜택 포함</span>
-                )}
-                {!isRoot && (
-                  <label className="ml-auto inline-flex cursor-pointer select-none items-center gap-2 text-[12px] text-gray-600" title="그 학교 · 지역 학생이 앱에서 함께 보게 될 위층(전국 공통 · 시도 · 캠퍼스)을 더합니다">
-                    <input type="checkbox" className="peer sr-only" checked={student} onChange={(e) => { setStudent(e.target.checked); setLvF("all"); }} />
-                    <span aria-hidden="true" className="relative h-[18px] w-8 rounded-full bg-gray-200 transition-colors peer-checked:bg-navy peer-focus-visible:ring-2 peer-focus-visible:ring-periwinkle/50 after:absolute after:left-[2px] after:top-[2px] after:h-[14px] after:w-[14px] after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-[14px] [:root[data-theme=dark]_&]:peer-checked:bg-[#5B5EDB]" />
-                    학생 시점 · 위층 포함
-                  </label>
-                )}
-              </div>
-              <div role="group" aria-label="층" className="mt-2.5 flex flex-wrap gap-1.5">
-                {(["all", ...LEVEL_ORDER] as (HubLevel | "all")[]).filter((k) => k === "all" || lvCount[k as HubLevel] > 0 || lvF === k).map((k) => {
-                  const on = lvF === k;
-                  const n = k === "all" ? scoped.length : lvCount[k];
-                  return (
-                    <button key={k} type="button" onClick={() => { setLvF(k); setTp("all"); setOpen(null); }} aria-pressed={on}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-semibold ${focusRing} ${on ? "border-navy/30 bg-navy/[0.06] text-navy" : "border-gray-200 text-gray-600 hover:border-gray-300 hover:text-gray-900"}`}>
-                      {k !== "all" && <i aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${LV_DOT[k]}`} />}
-                      {k === "all" ? "모든 층" : LEVEL_LABEL[k]}<span className="tabular-nums opacity-70">{n}</span>
-                    </button>
-                  );
-                })}
-              </div>
+          {pendingMode && (
+            <div className="mb-3 rounded-[12px] border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-amber-900 [:root[data-theme=dark]_&]:border-amber-400/30 [:root[data-theme=dark]_&]:bg-amber-400/10 [:root[data-theme=dark]_&]:text-amber-100">
+              <b className="font-bold">검수 대기만 보는 중</b> — 기간이 비었거나 선착순이거나 근거 문장이 원문에 없어서 사람이 봐야 하는 것들입니다. 판단하면 다음 카드가 펼쳐집니다.
+              <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px]">
+                <span><Kbd>J</Kbd> <Kbd>K</Kbd> 이동</span>
+                <span><Kbd>A</Kbd> 승인</span>
+                <span>{REJECT_REASONS.map((r, i) => <span key={r} className="mr-2 whitespace-nowrap"><Kbd>{i + 1}</Kbd> {r}</span>)}</span>
+              </span>
             </div>
+          )}
 
-            {/* 거르기 — 상태 · 분야 · 정렬 */}
-            <div className="mb-2.5 flex flex-wrap items-center gap-2">
-              <div role="group" aria-label="상태" className="flex flex-wrap rounded-[11px] bg-gray-100 p-[3px]">
-                {STATUS.map(([k, n]) => (
-                  <button key={k} type="button" onClick={() => setSt(k)} aria-pressed={st === k}
-                    className={`rounded-[8px] px-2.5 py-1 text-[12.5px] font-semibold transition-colors ${focusRing} ${st === k ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-gray-500 hover:text-gray-800"}`}>{n}</button>
-                ))}
-              </div>
-              <label className="ml-auto flex items-center gap-1.5 text-[12px] text-gray-500">정렬
-                <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}
-                  className={`rounded-[9px] border border-gray-200 bg-white px-2 py-1.5 text-[12.5px] font-semibold text-gray-900 ${focusRing}`}>
-                  {(Object.keys(SORT_LABEL) as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
-                </select>
-              </label>
-            </div>
+          {/* 거르기 한 줄 — 분야 칩 + 층 · 기간 · 정렬 */}
+          <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
             {topics.length > 0 && (
-              <div role="group" aria-label="분야" className="mb-3 flex flex-wrap gap-1.5">
+              <div role="group" aria-label="분야" className="flex min-w-0 flex-wrap gap-1">
                 {[["all", scoped.filter(inLv).length] as [string, number], ...topics].map(([t, n]) => (
                   <button key={t} type="button" onClick={() => setTp(t)} aria-pressed={tp === t}
-                    className={`rounded-full px-2.5 py-1 text-[12px] font-semibold ${focusRing} ${tp === t ? "bg-gray-900 text-white [:root[data-theme=dark]_&]:bg-gray-100 [:root[data-theme=dark]_&]:text-gray-900" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}>
+                    className={`rounded-full px-2.5 py-1 text-[12.5px] font-semibold ${focusRing} ${tp === t ? "bg-gray-900 text-white [:root[data-theme=dark]_&]:bg-gray-100 [:root[data-theme=dark]_&]:text-gray-900" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}>
                     {t === "all" ? "분야 전체" : t}<span className="ml-1 tabular-nums opacity-60">{n}</span>
                   </button>
                 ))}
               </div>
             )}
-
-            {/* 목록 머리 — 카드 칸 이름(넓을 때만) */}
-            <div className="mb-1.5 hidden grid-cols-[64px_minmax(0,1fr)_104px_minmax(0,176px)_16px] gap-4 px-3.5 text-[11px] font-bold tracking-[0.04em] text-gray-400 md:grid">
-              <span className="text-center">세기</span><span>혜택 · 대상</span><span className="text-right">기간</span><span>출처</span><span />
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+              <Select label="층" value={lvF} onChange={(v) => { setLvF(v as HubLevel | "all"); setTp("all"); setOpen(null); }}
+                options={(["all", ...LEVEL_ORDER] as (HubLevel | "all")[]).filter((k) => k === "all" || lvCount[k as HubLevel] > 0 || lvF === k)
+                  .map((k) => [k, `${k === "all" ? "모든 층" : LEVEL_LABEL[k]} ${k === "all" ? scoped.length : lvCount[k]}`])} />
+              <Select label="기간" value={st} onChange={setSt} options={STATUS} />
+              <Select label="정렬" value={sort} onChange={(v) => setSort(v as Sort)} options={(Object.keys(SORT_LABEL) as Sort[]).map((k) => [k, SORT_LABEL[k]])} />
             </div>
-            <div className="flex flex-col gap-1.5">
-              {list.length ? list.map((it) => (
-                <Card key={it.id} it={it} open={open === it.id} onToggle={() => setOpen(open === it.id ? null : it.id)} logo={logos[it.account]} onReviewed={afterReview} onNotice={setNotice} />
-              )) : scoped.length === 0 && placeName ? (
-                <Empty compact title={`${placeName}${eunNeun(placeName)} 아직 ${pendingMode ? "검수 대기가" : "혜택이"} 없습니다`}
-                  body={pendingMode ? "게시 중 보기로 돌아가면 이미 올라간 혜택이 보입니다." : "이 지역 · 학교의 학생회 · 학교 계정을 hub sources 에 넣으면 다음 바퀴부터 채워집니다. 학생 시점을 켜면 이곳 학생이 함께 보게 될 전국 · 시도 혜택이 보입니다."}
-                  action={<div className="flex flex-wrap justify-center gap-1.5">
-                    {!student && !pendingMode && <button type="button" onClick={() => setStudent(true)} className={BTN}>학생 시점 켜기</button>}
-                    <button type="button" onClick={() => goPath(ROOT)} className={BTN}>전국으로</button>
-                  </div>} />
-              ) : (
-                <Empty compact title={pendingMode && !filtered ? "검수 대기가 비었습니다" : "조건에 맞는 혜택이 없습니다"}
-                  body={pendingMode && !filtered ? "오늘 판단할 것을 모두 마쳤습니다." : "상태나 분야, 층 조건을 풀어 보세요."}
-                  action={filtered ? <button type="button" onClick={resetFilters} className={BTN}>조건 풀기</button> : undefined} />
+          </div>
+
+          {list.length === 0 ? (
+            scoped.length === 0 && placeName ? (
+              <Empty compact title={`${placeName}${eunNeun(placeName)} 아직 ${pendingMode ? "검수 대기가" : "혜택이"} 없습니다`}
+                body={pendingMode ? "게시 중 보기로 돌아가면 이미 올라간 혜택이 보입니다." : "이 지역 · 학교의 학생회 · 학교 계정을 hub sources 에 넣으면 다음 바퀴부터 채워집니다. 학생 시점을 켜면 이곳 학생이 함께 보게 될 전국 · 시도 혜택이 보입니다."}
+                action={<div className="flex flex-wrap justify-center gap-1.5">
+                  {!student && !pendingMode && <button type="button" onClick={() => setStudent(true)} className={BTN}>학생 시점 켜기</button>}
+                  <button type="button" onClick={() => goPath(ROOT)} className={BTN}>전국으로</button>
+                </div>} />
+            ) : (
+              <Empty compact title={pendingMode && !filtered ? "검수 대기가 비었습니다" : "조건에 맞는 혜택이 없습니다"}
+                body={pendingMode && !filtered ? "오늘 판단할 것을 모두 마쳤습니다." : "기간이나 분야, 층 조건을 풀어 보세요."}
+                action={filtered ? <button type="button" onClick={resetFilters} className={BTN}>조건 풀기</button> : undefined} />
+            )
+          ) : curated ? (
+            <>
+              {/* 여가 — 피처 → 중간 타일 → 목록 */}
+              {shelf.leisure.length > 0 && (
+                <section aria-labelledby="hub-leisure" className="mb-9">
+                  <ShelfHead id="hub-leisure" kind="leisure" n={shelf.leisure.length} />
+                  {shelf.t.feature.length > 0 && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:grid-flow-dense">
+                      {shelf.t.feature.map((it, k) => (
+                        <FeatureCard key={it.id} it={it} index={k} big={k === 0} logo={logos[it.account]} color={baseColor(it, brand)}
+                          open={open === it.id} onOpen={() => toggle(it.id)} />
+                      ))}
+                    </div>
+                  )}
+                  {openIn(shelf.t.feature)}
+                  {shelf.t.mid.length > 0 && (
+                    <>
+                      <h3 className="mb-2 mt-6 text-[12px] font-extrabold tracking-[0.02em] text-gray-400">그다음 끌리는 것</h3>
+                      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                        {shelf.t.mid.map((it, k) => (
+                          <Tile key={it.id} it={it} index={k} logo={logos[it.account]} color={baseColor(it, brand)} open={open === it.id} onOpen={() => toggle(it.id)} />
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  {openIn(shelf.t.mid)}
+                  {shelf.t.rest.length > 0 && (
+                    <>
+                      <h3 className="mb-2 mt-6 text-[12px] font-extrabold tracking-[0.02em] text-gray-400">나머지 여가 혜택 {shelf.t.rest.length}</h3>
+                      {rows(moreL ? shelf.t.rest : shelf.t.rest.slice(0, LIST_SHOWN))}
+                      {shelf.t.rest.length > LIST_SHOWN && <More open={moreL} n={shelf.t.rest.length - LIST_SHOWN} onClick={() => setMoreL(!moreL)} />}
+                    </>
+                  )}
+                </section>
               )}
-            </div>
-            {list.length > 0 && <p className="mt-2 px-1 text-[11.5px] text-gray-400">{list.length}줄 · {SORT_LABEL[sort]} · 같은 캠페인은 한 줄로 묶고, 펼치면 채널별로 보입니다</p>}
+              {/* 공공 — 따로 구획, 촘촘한 목록 */}
+              {shelf.pub.length > 0 && (
+                <section aria-labelledby="hub-public">
+                  <ShelfHead id="hub-public" kind="public" n={shelf.pub.length} />
+                  {rows(moreP ? shelf.pub : shelf.pub.slice(0, LIST_SHOWN))}
+                  {shelf.pub.length > LIST_SHOWN && <More open={moreP} n={shelf.pub.length - LIST_SHOWN} onClick={() => setMoreP(!moreP)} />}
+                </section>
+              )}
+            </>
+          ) : (
+            <>
+              {/* 목록 머리 — 카드 칸 이름(넓을 때만) */}
+              <div className="mb-1.5 hidden grid-cols-[64px_minmax(0,1fr)_104px_minmax(0,176px)_16px] gap-4 px-3.5 text-[11px] font-bold tracking-[0.04em] text-gray-400 md:grid">
+                <span className="text-center">세기</span><span>혜택 · 대상</span><span className="text-right">기간</span><span>출처</span><span />
+              </div>
+              {rows(list)}
+              <p className="mt-2 px-1 text-[11.5px] text-gray-400">{list.length}줄 · {SORT_LABEL[sort]} · 같은 캠페인은 한 줄로 묶고, 펼치면 채널별로 보입니다</p>
+            </>
+          )}
 
-            <p className="mt-6 max-w-[760px] text-[11.5px] leading-relaxed text-gray-500">
-              기본 순서는 앱 혜택 탭과 같습니다 — 우리 매장 쿠폰을 맨 앞에(아직 없음), 그다음 혜택 강한 순(무료 · 1+1 › 할인율 › 금액 › 증정 › 적립 › 대출 › 응모 · 추첨).
-              마감 3일 이내는 같은 등급 안에서만 위로 올립니다 — 마감이 가까워도 응모가 무료 · 1+1 위로 오지는 않습니다.
-              할인율은 클수록, 금액 할인은 액수가 클수록 위이고, 정가에서 판매가로 바뀐 것은 깎인 폭을 할인율로 바꿔 계산합니다.
-              시도 커버리지에서 점선 칸은 아직 출처가 없는 곳입니다 — 그곳 학생회 · 학교 · 지자체 계정을 넣는 것이 다음 할 일입니다.
-            </p>
-          </section>
-        </div>
+          <p className="mt-8 max-w-[760px] text-[11.5px] leading-relaxed text-gray-500">
+            끌림 순은 마케팅 소재용입니다 — 여가를 먼저, 그 안에서 무료 · 1+1 · 큰 할인율 · 마감 임박 · 브랜드 로고가 있는 것을 크게 보여 줍니다. 같은 계정은 큰 카드 한 장까지만.
+            앱 혜택 탭과 같은 순서는 정렬에서 「앱과 같은 순서」를 고르세요 — 우리 매장 → 여가 → 공공, 같은 부류 안에서 혜택 강한 순이고 마감 3일 이내는 같은 등급 안에서만 위로 올립니다.
+            「다른 지역 · 학교」의 시도 커버리지에서 점선 칸은 아직 출처가 없는 곳입니다 — 그곳 학생회 · 학교 · 지자체 계정을 넣는 것이 다음 할 일입니다.
+          </p>
+        </section>
       )}
     </div>
+  );
+}
+
+/** 끌림 순 목록에서 처음 보이는 줄 수 — 나머지는 「더 보기」 */
+const LIST_SHOWN = 8;
+
+/** 선택 칸 — 층 · 기간 · 정렬. 칩 줄이 넷이던 것을 하나로 줄이려고 둘째 조건은 선택으로 */
+function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
+  const on = value !== options[0]?.[0];
+  return (
+    <label className="flex items-center gap-1.5 text-[12px] text-gray-500">{label}
+      <select value={value} onChange={(e) => onChange(e.target.value)}
+        className={`rounded-[9px] border px-2 py-1.5 text-[12.5px] font-semibold ${focusRing} ${on ? "border-navy/30 bg-navy/[0.06] text-navy" : "border-gray-200 bg-white text-gray-900"}`}>
+        {options.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+      </select>
+    </label>
+  );
+}
+
+const SHELF: Record<Kind, { title: string; sub: string; bar: string }> = {
+  leisure: { title: "여가", sub: "대학생이 바로 쓰는 할인 · 무료 · 문화 — 끌리는 것일수록 크게", bar: "bg-[#E8590C]" },
+  public: { title: "공공 · 지원", sub: "장학 · 지원금 · 취창업 — 촘촘한 목록", bar: "bg-navy [:root[data-theme=dark]_&]:bg-[#9A9CF2]" },
+};
+function ShelfHead({ id, kind, n }: { id: string; kind: Kind; n: number }) {
+  const h = SHELF[kind];
+  return (
+    <div className="mb-3 flex items-end gap-3">
+      <span aria-hidden="true" className={`h-7 w-1.5 rounded-full ${h.bar}`} />
+      <h2 id={id} className="font-display text-[22px] leading-none tracking-[-0.02em] text-gray-900">{h.title}</h2>
+      <span className="pb-0.5 text-[13px] font-bold tabular-nums text-gray-400">{n}</span>
+      <span className="hidden pb-0.5 text-[12px] text-gray-500 sm:inline">{h.sub}</span>
+    </div>
+  );
+}
+
+function More({ open, n, onClick }: { open: boolean; n: number; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-expanded={open}
+      className={`mt-1.5 w-full rounded-[10px] border border-dashed border-gray-300 py-2 text-[12.5px] font-bold text-gray-600 hover:border-navy/30 hover:text-navy ${focusRing}`}>
+      {open ? "접기" : `${n}건 더 보기`}
+    </button>
   );
 }
 
@@ -618,6 +695,7 @@ function Detail({ it, onReviewed, onNotice }: { it: Row; onReviewed: OnReviewed;
           <button type="button" disabled={busy} onClick={() => setMode(mode === "reject" ? "" : "reject")} aria-expanded={mode === "reject"} className={`${BTN} !text-red-600`}>반려</button>
           {it.source_url && <a href={it.source_url} target="_blank" rel="noreferrer" className={`${BTN} inline-flex items-center gap-1`}>원본 글<IconExternalLink size={13} aria-hidden="true" /></a>}
         </div>
+        <div className="mt-3 rounded-[10px] bg-white px-2.5 py-2 ring-1 ring-inset ring-gray-200"><MaterialPlain it={it} /></div>
         {it.kids.length > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <span className="text-[12px] text-gray-500">묶음 {all.length}건</span>
