@@ -72,7 +72,7 @@ export interface HubItem {
 
 /** 지역 · 학교 목록과 출처 요약(선택, hub_api_regions.md §2). 없으면 데이터 건수만으로 커버리지를 그린다 */
 export interface HubGeo {
-  schools?: { code: string; name: string; short?: string; aliases?: string[]; region?: string | null }[];
+  schools?: { code: string; name: string; short?: string; aliases?: string[]; region?: string | null; has_sources?: boolean }[];
   /** 켜진 출처 수 — 혜택이 0건이어도 출처가 있으면 「수집 중」, 둘 다 없으면 「출처 없음」 */
   sources?: HubSources;
 }

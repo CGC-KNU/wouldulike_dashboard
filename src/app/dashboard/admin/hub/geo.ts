@@ -63,7 +63,9 @@ function sidoFromText(t: string | null | undefined): string | null {
 export function schoolKey(i: HubItem): string | null {
   const lv = levelOf(i);
   if (lv !== "campus" && lv !== "dept") return null;
-  return i.school_code || (i.school ? i.school.trim() : null) || null;
+  // 새 스냅샷(school_code 칸이 있음)은 그 칸만 믿는다 — 옛 school 칸엔 정부24 항목 기본값 「경북대」가 남아 있다
+  if (i.school_code !== undefined) return i.school_code || null;
+  return i.school ? i.school.trim() || null : null;
 }
 
 /** 시도 코드. 전국 · 온라인이면 null */
@@ -140,8 +142,8 @@ export function coverage(items: HubItem[], geo: HubGeo | null | undefined): Cove
     const cur = sch.get(g.code) ?? byName;
     if (cur) {
       cur.name = nm; cur.region = cur.region ?? g.region ?? null; cur.aliases = names;
-      if (cur.sources == null) cur.sources = srcS?.[g.code] ?? null;
-    } else sch.set(g.code, { key: g.code, name: nm, region: g.region ?? null, n: 0, sources: srcS?.[g.code] ?? null, pinned: false, aliases: names });
+      if (cur.sources == null) cur.sources = srcS?.[g.code] ?? (g.has_sources ? 1 : null);
+    } else sch.set(g.code, { key: g.code, name: nm, region: g.region ?? null, n: 0, sources: srcS?.[g.code] ?? (g.has_sources ? 1 : g.has_sources === false ? 0 : null), pinned: false, aliases: names });
   }
   // 빠른 선택 학교는 0건이어도 늘 보인다 — 출처가 없는 게 곧 할 일이다
   for (const p of PINNED_SCHOOLS) {

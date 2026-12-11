@@ -23,8 +23,8 @@ function heat(n: number, max: number) {
   return "bg-navy/[0.04] text-navy border-transparent [:root[data-theme=dark]_&]:bg-[rgb(99_102_224/0.12)]";
 }
 
-/** 0건일 때 — 출처가 있으면 「수집 중」, 출처 수를 모르거나 없으면 「출처 없음」 */
-const emptyLabel = (sources: number | null) => (sources && sources > 0 ? `출처 ${sources} · 수집 중` : "출처 없음");
+/** 0건일 때 — 출처가 있으면 「수집 중」, 없거나 모르면 「출처 없음」 */
+const emptyLabel = (sources: number | null) => (sources && sources > 0 ? "수집 중" : "출처 없음");
 
 export function Explorer({ cov, path, nationalOn, unitList, onPath, onNational }: {
   cov: Coverage;
