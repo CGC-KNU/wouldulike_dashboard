@@ -62,6 +62,8 @@ export interface HubItem {
   // 전국판(1211, hub_api_regions.md) — 없으면 화면이 lv · where · school 로 짐작한다
   /** 시도 영문 소문자 17개(seoul … jeju). 전국 · 온라인 대상은 null */
   region?: string | null;
+  /** 권역 코드(capital · chungcheong · honam · daegyeong · dongnam · gangwon · jeju) 또는 noncapital. 「수도권 · 비수도권」만 말하는 항목은 region=null 에 zone 만 */
+  zone?: string | null;
   /** 층 — 기존 scope(자유 글)와 별개의 새 칸 */
   scope_level?: HubLevel | "national" | null;
   /** 공식 학교 코드. 화면 이름은 school */

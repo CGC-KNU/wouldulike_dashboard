@@ -5,7 +5,7 @@ import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel } from "./hubApi";
 import { Crumbs, Explorer } from "./Explorer";
-import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ROOT, sidoName, units, type Path } from "./geo";
+import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
 
 /**
  * 허브 — 전국 20대 · 대학생이 받을 수 있는 혜택 DB (1209 「일단 세틀라이트에 붙여」 → 1211 전국판).
@@ -85,7 +85,7 @@ const eunNeun = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; 
 const placeLabel = (i: HubItem) => {
   const lv = levelOf(i);
   if (lv === "nation") return i.account === "gov24" ? "전국 · 정부" : "전국";
-  if (lv === "region") { const r = regionOf(i); return r ? sidoName(r) : "지역 미상"; }
+  if (lv === "region") { const r = regionOf(i); return r ? sidoName(r) : (i.zone && ZONE_LABEL[i.zone]) || "지역 미상"; }
   return i.where || i.school || LEVEL_LABEL[lv];
 };
 

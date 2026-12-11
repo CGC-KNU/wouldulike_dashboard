@@ -232,4 +232,9 @@ export function units(items: HubItem[], school: string, geo?: HubGeo | null): { 
   return [...m.entries()].map(([key, v]) => ({ key, name: v.name, n: v.rows.size })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "ko"));
 }
 
+/** 권역 이름 — 시도 없이 권역만 있는 지역층 칩에 */
+export const ZONE_LABEL: Record<string, string> = {
+  capital: "수도권", noncapital: "비수도권", chungcheong: "충청", honam: "호남", daegyeong: "대구경북", dongnam: "부울경", gangwon: "강원", jeju: "제주",
+};
+
 export const LEVEL_LABEL: Record<HubLevel, string> = { nation: "전국 공통", region: "지역", campus: "캠퍼스", dept: "학과 · 학생회" };
