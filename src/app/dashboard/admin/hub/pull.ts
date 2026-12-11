@@ -176,3 +176,71 @@ export function copyLine(i: HubItem): string {
   const aud = audLabel(i);
   return [i.one, aud && aud !== "원문에 없음" ? `대상 ${aud}` : "", periodText(i)].filter(Boolean).join(" · ");
 }
+
+/* ── 날짜 범위 필터(1211) — 마케팅팀이 소재가 겹치지 않게 고를 때 ── */
+
+export type RangeBasis = "period" | "seen";
+export interface DateRange { from: string; to: string; basis: RangeBasis; always: boolean }
+export const NO_RANGE: DateRange = { from: "", to: "", basis: "period", always: true };
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+/** 「2026-12-11」 모양이 아니거나 없는 날(2월 30일)이면 빈 글 */
+export function cleanDate(v: string | null | undefined): string {
+  const s = (v ?? "").trim();
+  if (!ISO.test(s)) return "";
+  const d = new Date(`${s}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s ? "" : s;
+}
+/** 시작 > 끝이면 서로 바꾼다. 둘 중 하나만 있어도 된다 */
+export function normRange(r: DateRange): DateRange {
+  const from = cleanDate(r.from), to = cleanDate(r.to);
+  return from && to && from > to ? { ...r, from: to, to: from } : { ...r, from, to };
+}
+export const hasRange = (r: DateRange) => Boolean(r.from || r.to);
+
+/** 혜택 기간이 [from, to] 와 겹치나. 시작 · 끝 중 하나만 있으면 그쪽으로 연다. 둘 다 없으면 always 가 정한다 */
+export function overlaps(i: Pick<HubItem, "apply_from" | "apply_until">, r: DateRange): boolean {
+  if (!hasRange(r)) return true;
+  const a = cleanDate((i.apply_from ?? "").slice(0, 10)), b = cleanDate((i.apply_until ?? "").slice(0, 10));
+  if (!a && !b) return r.always;
+  if (r.from && b && b < r.from) return false;
+  if (r.to && a && a > r.to) return false;
+  return true;
+}
+/** 수집일(hub 에 들어온 날 = created_at)이 범위 안인가. 날짜가 없으면 뺀다 */
+export function seenIn(i: Pick<HubItem, "created_at">, r: DateRange): boolean {
+  if (!hasRange(r)) return true;
+  const d = cleanDate((i.created_at ?? "").slice(0, 10));
+  if (!d) return false;
+  return (!r.from || d >= r.from) && (!r.to || d <= r.to);
+}
+export const inRange = (i: HubItem, r: DateRange) => (r.basis === "seen" ? seenIn(i, r) : overlaps(i, r));
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+/** 빠른 버튼 — 이번 주(월~일) · 이번 달 · 다음 달 · 지난 30일(오늘 포함) */
+export function quickRange(kind: "week" | "month" | "next" | "last30", now: Date): { from: string; to: string } {
+  const y = now.getFullYear(), m = now.getMonth();
+  if (kind === "week") { const mon = addDays(now, -((now.getDay() + 6) % 7)); return { from: ymd(mon), to: ymd(addDays(mon, 6)) }; }
+  if (kind === "month") return { from: ymd(new Date(y, m, 1)), to: ymd(new Date(y, m + 1, 0)) };
+  if (kind === "next") return { from: ymd(new Date(y, m + 1, 1)), to: ymd(new Date(y, m + 2, 0)) };
+  return { from: ymd(addDays(now, -29)), to: ymd(now) };
+}
+
+/** URL 쿼리 ↔ 범위 — from · to · basis(seen) · always=0 */
+export function rangeFromQuery(q: string): DateRange {
+  const p = new URLSearchParams(q);
+  return normRange({ from: p.get("from") ?? "", to: p.get("to") ?? "", basis: p.get("basis") === "seen" ? "seen" : "period", always: p.get("always") !== "0" });
+}
+/** 범위를 쿼리에 얹은 새 쿼리 글(앞의 ? 없음). 다른 쿼리는 그대로 */
+export function rangeToQuery(q: string, r: DateRange): string {
+  const p = new URLSearchParams(q);
+  ["from", "to", "basis", "always"].forEach((k) => p.delete(k));
+  if (hasRange(r)) {
+    if (r.from) p.set("from", r.from);
+    if (r.to) p.set("to", r.to);
+    if (r.basis === "seen") p.set("basis", "seen");
+    if (!r.always) p.set("always", "0");
+  }
+  return p.toString();
+}

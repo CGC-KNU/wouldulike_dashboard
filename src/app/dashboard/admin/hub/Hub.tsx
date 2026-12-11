@@ -5,7 +5,7 @@ import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel } from "./hubApi";
 import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
-import { audLabel, isUrgent, kindOf, md, noPeriod, pull, tiers, type Kind } from "./pull";
+import { audLabel, hasRange, inRange, isUrgent, kindOf, md, noPeriod, normRange, NO_RANGE, pull, quickRange, rangeFromQuery, rangeToQuery, tiers, type DateRange, type Kind } from "./pull";
 import { ScopeBar } from "./ScopeBar";
 import { baseColor, FeatureCard, MaterialPlain, Tile, useBrandColors } from "./Showcase";
 
@@ -115,6 +115,16 @@ export default function Hub() {
   const [notice, setNotice] = useState("");   // 묶음 처리 부분 실패 등 — 카드가 사라져도 남는 안내
   const [moreL, setMoreL] = useState(false);
   const [moreP, setMoreP] = useState(false);
+  const [range, setRangeState] = useState<DateRange>(NO_RANGE);
+  /** 날짜 범위 — URL 쿼리(from · to · basis)에 남겨 링크를 나누면 같은 결과가 나온다 */
+  const setRange = useCallback((r: DateRange) => {
+    const n = normRange(r);
+    setRangeState(n);
+    setOpen(null);
+    const q = rangeToQuery(window.location.search.slice(1), n);
+    window.history.replaceState(null, "", `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`);
+  }, []);
+  useEffect(() => { setRangeState(rangeFromQuery(window.location.search.slice(1))); }, []);
 
   const load = useCallback(async () => {
     setFeed(await loadHub());
@@ -166,7 +176,7 @@ export default function Hub() {
     return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7);
   }, [scoped, inLv]);
   const list = useMemo(() => {
-    const L = scoped.filter((i) => inLv(i) && (st === "all" || (st === "마감임박" ? isUrgent(i) : st === "기간없음" ? noPeriod(i) : i.status === st)) && (tp === "all" || (i.topic || "기타") === tp));
+    const L = scoped.filter((i) => inLv(i) && (st === "all" || (st === "마감임박" ? isUrgent(i) : st === "기간없음" ? noPeriod(i) : i.status === st)) && (tp === "all" || (i.topic || "기타") === tp) && inRange(i, range));
     const cmp: Record<Sort, (a: Row, b: Row) => number> = {
       p: (a, b) => score(b) - score(a) || rk(b) - rk(a) || b.id - a.id,
       // 백엔드 sort_key 와 같게: rank → 마감 임박 먼저 → 마감 가까운 순(지난 것은 맨 뒤) → 최근 id
@@ -176,7 +186,7 @@ export default function Hub() {
       n: (a, b) => Number(b.isNew) - Number(a.isNew) || b.id - a.id,
     };
     return L.sort(cmp[sort]);
-  }, [scoped, inLv, st, tp, sort, score]);
+  }, [scoped, inLv, st, tp, sort, score, range]);
   /** 끌림 순 보기 — 여가(피처 · 중간 · 목록) / 공공(목록) */
   const shelf = useMemo(() => {
     const leisure = list.filter((i) => kindOf(i) === "leisure");
@@ -186,7 +196,7 @@ export default function Hub() {
   const rootCount = useMemo(() => group(base, today).length, [base, today]);
 
   const goPath = useCallback((p: Path) => { setMoreL(false); setMoreP(false); setPath(p); setLvF("all"); setTp("all"); setOpen(null); if (!p.region && !p.school) setStudent(false); }, []);
-  const resetFilters = () => { setLvF("all"); setSt("all"); setTp("all"); };
+  const resetFilters = () => { setLvF("all"); setSt("all"); setTp("all"); setRange(NO_RANGE); };
 
   /** 승인 · 반려 · 고치기 뒤 — 승인은 그 자리에서, 반려는 목록에서 뺀다. 검수 대기 모드에서는 다음 카드를 자동으로 펼친다 */
   const afterReview = useCallback((id: number, action: "approve" | "reject" | "fix", reason?: string) => {
@@ -229,7 +239,7 @@ export default function Hub() {
     return () => window.removeEventListener("keydown", onKey);
   }, [pendingMode, list, open, afterReview]);
   const stale = feed ? isStale(feed.synced_at) : false;
-  const filtered = lvF !== "all" || st !== "all" || tp !== "all";
+  const filtered = lvF !== "all" || st !== "all" || tp !== "all" || hasRange(range);
   const placeName = (path.unit ? unitName ?? path.unit : null) ?? schoolName ?? (path.region ? sidoName(path.region) : null);
   const toggle = (id: number) => setOpen(open === id ? null : id);
   const rows = (rs: Row[]) => (
@@ -342,6 +352,7 @@ export default function Hub() {
               <Select label="정렬" value={sort} onChange={(v) => setSort(v as Sort)} options={(Object.keys(SORT_LABEL) as Sort[]).map((k) => [k, SORT_LABEL[k]])} />
             </div>
           </div>
+          <RangeBar range={range} onChange={setRange} shown={list.length} />
 
           {list.length === 0 ? (
             scoped.length === 0 && placeName ? (
@@ -429,6 +440,43 @@ export default function Hub() {
 const LIST_SHOWN = 8;
 
 /** 선택 칸 — 층 · 기간 · 정렬. 칩 줄이 넷이던 것을 하나로 줄이려고 둘째 조건은 선택으로 */
+/** 날짜 범위 — 키보드로 쓰거나 달력으로 고른다. 기준은 혜택 기간(겹침) 또는 수집일 */
+function RangeBar({ range, onChange, shown }: { range: DateRange; onChange: (r: DateRange) => void; shown: number }) {
+  const on = hasRange(range);
+  const field = `rounded-[9px] border px-2 py-1.5 text-[12.5px] font-semibold tabular-nums ${focusRing} ${on ? "border-navy/30 bg-navy/[0.06] text-navy" : "border-gray-200 bg-white text-gray-900"}`;
+  const quick: [string, "week" | "month" | "next" | "last30"][] = [["이번 주", "week"], ["이번 달", "month"], ["다음 달", "next"], ["지난 30일", "last30"]];
+  return (
+    <div role="group" aria-label="날짜 범위" className="mb-4 -mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[12px] text-gray-500">
+      <label className="flex items-center gap-1.5">시작
+        <input type="date" value={range.from} onChange={(e) => onChange({ ...range, from: e.target.value })} className={field} />
+      </label>
+      <span aria-hidden>~</span>
+      <label className="flex items-center gap-1.5">끝
+        <input type="date" value={range.to} onChange={(e) => onChange({ ...range, to: e.target.value })} className={field} />
+      </label>
+      <label className="flex items-center gap-1.5">기준
+        <select value={range.basis} onChange={(e) => onChange({ ...range, basis: e.target.value === "seen" ? "seen" : "period" })} className={field}>
+          <option value="period">혜택 기간이 겹침</option>
+          <option value="seen">수집일</option>
+        </select>
+      </label>
+      <label className={`flex items-center gap-1.5 ${range.basis === "seen" ? "opacity-50" : ""}`}>
+        <input type="checkbox" checked={range.always} disabled={range.basis === "seen"} onChange={(e) => onChange({ ...range, always: e.target.checked })} />
+        상시 포함
+      </label>
+      <span className="flex flex-wrap gap-1">
+        {quick.map(([n, k]) => (
+          <button key={k} type="button" onClick={() => onChange({ ...range, ...quickRange(k, new Date()) })}
+            className={`rounded-full px-2.5 py-1 text-[12.5px] font-semibold text-gray-600 hover:bg-gray-100 hover:text-gray-900 ${focusRing}`}>{n}</button>
+        ))}
+        <button type="button" onClick={() => onChange(NO_RANGE)} disabled={!on}
+          className={`rounded-full px-2.5 py-1 text-[12.5px] font-semibold text-gray-600 hover:bg-gray-100 hover:text-gray-900 disabled:opacity-40 ${focusRing}`}>지우기</button>
+      </span>
+      {on && <span aria-live="polite" className="tabular-nums">{shown}줄</span>}
+    </div>
+  );
+}
+
 function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
   const on = value !== options[0]?.[0];
   return (
