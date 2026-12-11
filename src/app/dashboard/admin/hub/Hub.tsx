@@ -374,7 +374,7 @@ export default function Hub() {
                 <section aria-labelledby="hub-leisure" className="mb-9">
                   <ShelfHead id="hub-leisure" kind="leisure" n={shelf.leisure.length} />
                   {shelf.t.feature.length > 0 && (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:grid-flow-dense">
+                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4 lg:grid-flow-dense">
                       {shelf.t.feature.map((it, k) => (
                         <FeatureCard key={it.id} it={it} index={k} big={k === 0} logo={logos[it.account]} color={baseColor(it, brand)}
                           open={open === it.id} onOpen={() => toggle(it.id)} />
