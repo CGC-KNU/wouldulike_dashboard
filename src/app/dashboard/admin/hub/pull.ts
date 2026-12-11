@@ -8,7 +8,7 @@
  * 브랜드 색: 로고(data URL)에서 가장 많은 채도 높은 색을 뽑고, 없으면 분야 색. 글자색은 대비 4.5:1 이 나오게 고른다.
  * 브라우저 · 서버 의존 없는 순수 함수만 둔다 — tests/hubPull.test.ts
  */
-import type { HubItem } from "./hubApi";
+import type { HubItem, HubUsed } from "./hubApi";
 
 export type Kind = "leisure" | "public";
 
@@ -177,6 +177,29 @@ export function copyLine(i: HubItem): string {
   const aud = audLabel(i);
   return [i.one, aud && aud !== "원문에 없음" ? `대상 ${aud}` : "", periodText(i)].filter(Boolean).join(" · ");
 }
+
+/* ── 사용한 소재(1211) — 숨기지 않고 표시만 ── */
+
+export const USED_CHANNELS = ["인스타", "릴스", "카드뉴스", "블로그", "기타"] as const;
+/** 기록이 있는가 */
+export const hasUsed = (i: Pick<HubItem, "used">) => (i.used?.length ?? 0) > 0;
+/** 가장 최근 기록 — 날짜가 같으면 나중에 쌓인 것 */
+export function lastUsed(used: HubUsed[] | null | undefined): HubUsed | null {
+  let best: HubUsed | null = null;
+  for (const u of used ?? []) if (!best || u.at >= best.at) best = u;
+  return best;
+}
+/** 「사용 2회 · 최근 12/10 인스타」 — 기록이 없으면 빈 글 */
+export function usedBadge(used: HubUsed[] | null | undefined): string {
+  const last = lastUsed(used);
+  return last ? `사용 ${used!.length}회 · 최근 ${md(last.at)} ${last.channel}` : "";
+}
+/** 기록 한 줄 — 「12/10 · 인스타 · 민열 · 메모」 */
+export const usedLine = (u: HubUsed) => [md(u.at), u.channel, u.by, u.note].filter(Boolean).join(" · ");
+/** 오늘(로컬) YYYY-MM-DD — 날짜 칸 기본값 */
+export const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** 채널 입력 정리 — 앞뒤 공백 · 이어진 공백 · 20자 */
+export const cleanChannel = (v: string) => v.replace(/\s+/g, " ").trim().slice(0, 20);
 
 /* ── 날짜 범위 필터(1211) — 마케팅팀이 소재가 겹치지 않게 고를 때 ── */
 

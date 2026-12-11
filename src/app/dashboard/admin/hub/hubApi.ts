@@ -10,6 +10,18 @@
 export type HubLevel = "nation" | "region" | "campus" | "dept";
 export type HubStatus = "예정" | "접수중" | "마감임박" | "상시" | "마감" | "미상";
 
+/** 「사용한 소재」 한 건(1211) — 마케팅팀이 이 혜택으로 소재를 만들어 올린 기록. 숨기지 않고 표시만 한다 */
+export interface HubUsed {
+  /** 사용한 날(YYYY-MM-DD) */
+  at: string;
+  channel: string;
+  /** 기록한 사람 */
+  by: string;
+  note: string;
+  /** 되돌리기 키 */
+  rid: string;
+}
+
 /** hub.py items 한 줄 + hub_view.decorate 가 붙인 칸 */
 export interface HubItem {
   id: number;
@@ -51,6 +63,8 @@ export interface HubItem {
   // 백엔드가 덧입힘 — 스냅샷 뒤에 화면에서 누른 것
   reviewed_by?: string | null;
   fix_note?: string | null;
+  /** 사용한 소재 기록(1211, 백엔드 #251) — 없으면 칸이 없다 */
+  used?: HubUsed[];
   // 백엔드가 읽을 때마다 센다(1211) — 앱 공개 읽기(/api/hub/app/items/)와 같은 정렬 점수 · 같은 「대상」 글
   /** 정렬 점수: 우리 매장 1000 + 혜택 세기 s, 마감 3일 이내면 s 에 +9(그 등급 구간 위끝까지만). 클수록 위 */
   rank?: number;
@@ -143,6 +157,29 @@ export async function reviewItem(id: number, action: "approve" | "reject" | "fix
   try {
     const r = await fetch("/api/hub/review", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action, reason }) });
     return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** 사용함 기록 추가. 성공하면 새 기록, 실패하면 null */
+export async function addUsed(id: number, channel: string, date?: string, note?: string): Promise<HubUsed | null> {
+  try {
+    const r = await fetch("/api/hub/used", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, channel, date: date || undefined, note: note || undefined }) });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return d?.ok && d.used ? (d.used as HubUsed) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 사용함 기록 되돌리기(rid) */
+export async function undoUsed(rid: string): Promise<boolean> {
+  try {
+    const r = await fetch("/api/hub/used", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ undo: rid }) });
+    if (!r.ok) return false;
+    return Boolean((await r.json())?.ok);
   } catch {
     return false;
   }
