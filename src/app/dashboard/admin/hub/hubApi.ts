@@ -75,8 +75,12 @@ export interface HubItem {
   kind?: "leisure" | "public" | null;
   /** 공공 안 특정 집단 대상 장학금 — 맨 뒤 */
   narrow?: boolean | null;
-  /** 대표 이미지(축제 firstimage · 인스타 썸네일 등). 아직 스냅샷에 없다 — 오면 피처 카드가 쓴다 */
+  /** 대표 이미지(축제 firstimage · 인스타 썸네일, hub_api_regions.md §1). 없으면 칸이 없다 — 오면 피처 카드가 쓴다 */
   image?: string | null;
+  /** 이미지 출처 표기(「한국관광공사 · 공공누리 제1유형」 · 「인스타그램 @계정」) — 이미지가 있을 때만 */
+  image_credit?: string | null;
+  /** 이미지 이용 조건 — kogl-1 공공누리 1유형(출처표시) · kogl-3 3유형(출처표시 · 변경금지). 인스타 썸네일은 없음 */
+  image_license?: "kogl-1" | "kogl-3" | string | null;
 }
 
 /** 지역 · 학교 목록과 출처 요약(선택, hub_api_regions.md §2). 없으면 데이터 건수만으로 커버리지를 그린다 */

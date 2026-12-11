@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { IconCopy, IconCheck, IconExternalLink, IconPhotoDown } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import type { HubItem } from "./hubApi";
-import { audLabel, daysOf, dominant, heroCaption, inkFor, isUrgent, copyLine, NAVY, noPeriod, periodText, TOPIC_COLOR } from "./pull";
+import { audLabel, daysOf, dominant, heroCaption, imageMode, inkFor, isUrgent, copyLine, NAVY, noPeriod, periodText, TOPIC_COLOR } from "./pull";
 
 /**
  * 허브 쇼케이스(1211) — 끌리는 혜택을 크게. 피처 카드(브랜드 색 · 로고 · 큰 숫자 · D-day)와 중간 타일.
@@ -131,14 +131,15 @@ export function FeatureCard({ it, logo, color, big, open, index, onOpen }: { it:
   const aud = audLabel(it);
   const hero = (it.sl || "혜택").trim();
   const heroSize = big ? (hero.length > 5 ? "clamp(48px, 7vw, 88px)" : "clamp(96px, 13vw, 168px)") : hero.length > 5 ? 38 : 56;
+  const mode = imageMode(it);
   return (
     <article style={{ animationDelay: `${index * 50}ms` }}
       className={`hub-rise group relative flex flex-col overflow-hidden rounded-[18px] transition-[transform,box-shadow] duration-200 motion-safe:hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-22px_rgba(5,0,114,0.55)] ${big ? "sm:col-span-2 lg:row-span-2" : ""} ${open ? "ring-[3px] ring-periwinkle ring-offset-2 ring-offset-[rgb(var(--bg))]" : ""}`}>
       {/* 카드 면 — PNG 로 저장되는 부분 */}
       <div ref={face} style={{ backgroundColor: bg, color: ink }} className={`relative flex flex-1 flex-col ${big ? "min-h-[360px] p-6" : "min-h-[200px] p-4"}`}>
         <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(120% 90% at 100% 0%, rgba(255,255,255,0.22), transparent 55%), radial-gradient(80% 60% at 0% 100%, rgba(0,0,0,0.18), transparent 60%)" }} />
-        {it.image && (
-          <img src={it.image} alt="" className="pointer-events-none absolute inset-y-0 right-0 h-full w-1/2 object-cover opacity-90 [mask-image:linear-gradient(to_left,black_40%,transparent)]" />
+        {mode === "cover" && (
+          <img src={it.image ?? undefined} alt="" className="pointer-events-none absolute inset-y-0 right-0 h-full w-1/2 object-cover opacity-90 [mask-image:linear-gradient(to_left,black_40%,transparent)]" />
         )}
         <div className="relative flex items-start gap-2.5">
           <Mark it={it} src={logo} size={big ? 44 : 32} />
@@ -148,6 +149,10 @@ export function FeatureCard({ it, logo, color, big, open, index, onOpen }: { it:
           </span>
           <PeriodBadge it={it} onColor />
         </div>
+        {mode === "contain" && (
+          /* 공공누리 3유형(변경금지) — 자르기 · 흐림 · 글자 얹기 없이 원본 비율 그대로, 글자와 겹치지 않는 제 칸에 */
+          <img src={it.image ?? undefined} alt="" className={`pointer-events-none relative mt-3 block w-full rounded-[10px] bg-black/10 object-contain ${big ? "max-h-[220px]" : "max-h-[120px]"}`} />
+        )}
         <div className={`relative flex items-end gap-2 ${big ? "mt-auto pt-8" : "mt-auto pt-4"}`}>
           <span style={{ fontSize: heroSize, lineHeight: 0.92 }} className="font-display tracking-[-0.04em] tabular-nums">{hero}</span>
           {cap && <span className={`pb-1 font-extrabold ${big ? "text-[20px]" : "text-[14px]"}`}>{cap}</span>}
@@ -158,6 +163,10 @@ export function FeatureCard({ it, logo, color, big, open, index, onOpen }: { it:
           {aud !== "원문에 없음" && <span style={{ color: soft }} className={`mt-1 block truncate font-medium ${big ? "text-[13.5px]" : "text-[12px]"}`}>대상 {aud}</span>}
         </button>
         <span className="relative mt-2 flex flex-wrap gap-1"><Badges it={it} onColor /></span>
+        {mode !== "none" && it.image_credit && (
+          /* 출처 표기 — 이미지가 있으면 늘 보이게(공공누리 조건) */
+          <span style={{ color: soft }} className="relative mt-2 block truncate text-right text-[10.5px] font-semibold">이미지 {it.image_credit}</span>
+        )}
       </div>
       <div style={{ backgroundColor: bg, color: ink }} className="relative border-t border-black/10 px-3 py-2 [filter:brightness(0.92)]">
         <Material it={it} target={face} tone="onColor" />
