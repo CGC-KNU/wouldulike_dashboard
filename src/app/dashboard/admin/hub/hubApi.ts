@@ -59,7 +59,24 @@ export interface HubItem {
   urgent?: boolean;
   /** 카드 「대상」 줄 — 원문에 없으면 「원문에 없음」 */
   audience_label?: string;
+  // 전국판(1211, hub_api_regions.md) — 없으면 화면이 lv · where · school 로 짐작한다
+  /** 시도 영문 소문자 17개(seoul … jeju). 전국 · 온라인 대상은 null */
+  region?: string | null;
+  /** 층 — 기존 scope(자유 글)와 별개의 새 칸 */
+  scope_level?: HubLevel | "national" | null;
+  /** 공식 학교 코드. 화면 이름은 school */
+  school_code?: string | null;
+  /** 학과 · 단과대 키(dept 층일 때만), 예: '<school_code>.eng' */
+  unit_code?: string | null;
 }
+
+/** 지역 · 학교 목록과 출처 요약(선택, hub_api_regions.md §2). 없으면 데이터 건수만으로 커버리지를 그린다 */
+export interface HubGeo {
+  schools?: { code: string; name: string; short?: string; aliases?: string[]; region?: string | null }[];
+  /** 켜진 출처 수 — 혜택이 0건이어도 출처가 있으면 「수집 중」, 둘 다 없으면 「출처 없음」 */
+  sources?: HubSources;
+}
+export interface HubSources { national?: number; region?: Record<string, number>; school?: Record<string, number> }
 
 export interface HubFeed {
   items: HubItem[];
@@ -67,15 +84,28 @@ export interface HubFeed {
   synced_at: string | null;
   /** 계정 → 프로필 사진 data URL */
   logos: Record<string, string>;
+  geo?: HubGeo | null;
 }
 
-/** 스냅샷 전체. 못 읽으면 null */
+/** geo 문서(GET /api/hub/geo/). 백엔드에 아직 없으면 null — 화면은 그대로 돈다 */
+async function loadGeo(): Promise<HubGeo | null> {
+  try {
+    const r = await fetch("/api/hub/geo", { cache: "no-store" });
+    return r.ok ? ((await r.json()) as HubGeo) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 스냅샷 전체. 못 읽으면 null. 출처 요약은 geo 문서 → 스냅샷 counts.sources 순으로 */
 export async function loadHub(): Promise<HubFeed | null> {
   try {
-    const r = await fetch("/api/hub/items", { cache: "no-store" });
+    const [r, g] = await Promise.all([fetch("/api/hub/items", { cache: "no-store" }), loadGeo()]);
     if (!r.ok) return null;
     const d = await r.json();
-    return { items: d.items ?? [], synced_at: d.synced_at ?? null, logos: d.logos ?? {} };
+    const geo: HubGeo | null = g ?? d.geo ?? null;
+    const sources: HubSources | undefined = geo?.sources ?? d.counts?.sources;
+    return { items: d.items ?? [], synced_at: d.synced_at ?? null, logos: d.logos ?? {}, geo: geo || sources ? { ...geo, sources } : null };
   } catch {
     return null;
   }

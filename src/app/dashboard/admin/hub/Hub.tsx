@@ -4,27 +4,48 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel } from "./hubApi";
+import { Crumbs, Explorer } from "./Explorer";
+import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ROOT, sidoName, units, type Path } from "./geo";
 
 /**
- * 허브 — 대학생 · 20대가 받을 수 있는 혜택 모음 (1209 민열님 「일단 세틀라이트에 붙여」).
- * 정본 시안: CGC/최상_사내툴_개발_1203/최상_hub_1209/mock/hub_ui_mock_v2.html (슬랙 연동 장은 화면 앱에 넣지 않는다)
+ * 허브 — 전국 20대 · 대학생이 받을 수 있는 혜택 DB (1209 「일단 세틀라이트에 붙여」 → 1211 전국판).
+ * 정본 시안: CGC/최상_사내툴_개발_1203/최상_hub_1209/mock/hub_ui_mock_v2.html · docs/UI_레퍼런스_1211_v1.md (가)
  *
- *   층 사다리(전국 › 권역 › 캠퍼스 › 학과 · 학교 제휴) · 상태 · 분야 · 정렬(기본 혜택 강한 순)
- *   한 줄 카드 → 누르면 펼침. 같은 캠페인(group_key)은 가장 센 줄 하나로 묶고 펼치면 채널별.
+ *   왼쪽 범위 탐색기: 전국 → 시도 → 학교 → 학과로 좁힌다. 시도 · 학교는 데이터(와 geo 문서)에서 만들고 건수 순.
+ *     빠른 선택(대구 3대학) · 학교 검색 · 시도 커버리지(출처 없는 곳까지) — 전국 DB 를 키우는 운영 도구.
+ *   오른쪽 목록: 브레드크럼 · 층 칩 · 상태 · 분야 · 정렬. 한 줄 카드는 「혜택 → 대상 → 기간 → 출처」 순서.
+ *   같은 캠페인(group_key)은 가장 센 줄 하나로 묶고 펼치면 채널별. 검수 대기는 J/K · A · 1~4 단축키로 한 장씩.
  *
- * 데이터는 hubApi.ts 한 곳에서 읽는다 — 민열님 맥 hub 가 매 바퀴 백엔드에 올린 스냅샷. 머리의 「hub 갱신」 시각이 멈춰 있으면 맥이 꺼져 있는 것.
+ * 데이터는 hubApi.ts 한 곳에서 읽는다 — 민열님 맥 hub 가 매 바퀴 백엔드에 올린 스냅샷. 「hub 갱신」 시각이 멈춰 있으면 맥이 꺼져 있는 것.
+ * 지역 칸(region · school_code · scope_level)이 아직 없는 스냅샷이면 geo.ts 가 lv · where · school 로 짐작한다.
  */
 
 type Row = HubItem & { kids: HubItem[]; isNew: boolean };
 type Sort = "s" | "d" | "t" | "n";
 
-const LV_KEYS: (HubLevel | "all")[] = ["all", "nation", "region", "campus", "dept"];
 const STATUS: [string, string][] = [["all", "전체"], ["마감임박", "마감 임박"], ["접수중", "받는 중"], ["상시", "상시"], ["예정", "곧 열림"], ["기간없음", "기간 표기 없음"]];
 const SORT_LABEL: Record<Sort, string> = { s: "앱과 같은 순서", d: "마감 가까운 순", t: "믿을 만한 순", n: "새로 들어온 순" };
 const REJECT_REASONS = ["타깃 아님", "약함", "정보 틀림", "중복"];
+const LEVEL_ORDER: HubLevel[] = ["nation", "region", "campus", "dept"];
 
-/** 18시 다크에서 남색 칸이 바닥에 묻히지 않게 한 단계 밝힌다 */
+/** 남색 칠 — 승인 같은 주된 행동에만. 18시 다크에서 바닥에 묻히지 않게 한 단계 밝힌다 */
 const ON = "bg-navy text-white [:root[data-theme=dark]_&]:bg-[#3B3DB0]";
+
+/* ── 상태 칩 한 벌 — 기간 · 새로 · 승인 · 묶음 · 층이 모두 같은 모양 ── */
+type Tone = "neutral" | "navy" | "urgent" | "warn" | "new" | "muted";
+const TONE: Record<Tone, string> = {
+  neutral: "bg-gray-100 text-gray-700",
+  navy: "bg-navy/[0.07] text-navy",
+  urgent: "bg-red-50 text-red-700 [:root[data-theme=dark]_&]:bg-red-400/15 [:root[data-theme=dark]_&]:text-red-200",
+  warn: "bg-amber-50 text-amber-800 [:root[data-theme=dark]_&]:bg-amber-400/15 [:root[data-theme=dark]_&]:text-amber-200",
+  new: "bg-red-500 text-white",
+  muted: "bg-transparent text-gray-500 ring-1 ring-inset ring-gray-200",
+};
+function Chip({ tone = "neutral", children, className = "", title }: { tone?: Tone; children: React.ReactNode; className?: string; title?: string }) {
+  return <span title={title} className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] px-1.5 py-[2px] text-[11px] font-bold leading-[1.45] tabular-nums ${TONE[tone]} ${className}`}>{children}</span>;
+}
+/** 층 표시점 — 칩 하나에 색 점만 달리해 네 층을 구분한다(칩 색이 넷으로 흩어지지 않게) */
+const LV_DOT: Record<HubLevel, string> = { nation: "bg-gray-400", region: "bg-sky-500", campus: "bg-amber-500", dept: "bg-pink-500" };
 
 const todayIso = () => {
   const d = new Date();
@@ -49,6 +70,8 @@ const syncedLabel = (iso: string | null) => {
   if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
+/** hub 는 매시 돈다 — 3시간 넘게 멈췄으면 맥이 꺼진 것 */
+const isStale = (iso: string | null) => { const t = iso ? new Date(iso).getTime() : NaN; return Number.isNaN(t) || Date.now() - t > 3 * 3600_000; };
 const dd = (i: HubItem) => { const d = i.days_left !== undefined ? i.days_left : i.dday; return d == null ? 999 : d; };
 /** 마감 가까운 순 정렬용 — 지난 항목(음수)은 맨 뒤 */
 const ddOrd = (i: HubItem) => { const d = dd(i); return d < 0 ? 100000 - d : d; };
@@ -56,6 +79,15 @@ const ddOrd = (i: HubItem) => { const d = dd(i); return d < 0 ? 100000 - d : d; 
 const rk = (i: HubItem) => i.rank ?? i.s;
 /** 「대상」 줄 — 백엔드 audience_label, 없으면 같은 규칙으로 */
 const audLabel = (i: HubItem) => i.audience_label ?? ((i.audience ?? "").trim() || "원문에 없음");
+/** 받침에 따라 은/는 — 「계명대는」 「공과대학은」 */
+const eunNeun = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c <= 11171 && c % 28 ? "은" : "는"; };
+/** 층 칩 글 — 전국 · 대구 · 경북대 · IT대학 */
+const placeLabel = (i: HubItem) => {
+  const lv = levelOf(i);
+  if (lv === "nation") return i.account === "gov24" ? "전국 · 정부" : "전국";
+  if (lv === "region") return sidoName(regionOf(i));
+  return i.where || i.school || LEVEL_LABEL[lv];
+};
 
 /** 같은 캠페인은 가장 센 줄 하나 + 나머지는 펼침 안에 */
 function group(items: HubItem[], today: string): Row[] {
@@ -76,7 +108,9 @@ function group(items: HubItem[], today: string): Row[] {
 export default function Hub() {
   const [feed, setFeed] = useState<HubFeed | null | undefined>(undefined);   // undefined 읽는 중 · null 못 읽음
   const items = feed?.items;
-  const [lv, setLv] = useState<HubLevel | "all">("all");
+  const [path, setPath] = useState<Path>(ROOT);
+  const [lvF, setLvF] = useState<HubLevel | "all">("all");
+  const [student, setStudent] = useState(false);
   const [st, setSt] = useState("all");
   const [tp, setTp] = useState("all");
   const [sort, setSort] = useState<Sort>("s");
@@ -93,10 +127,10 @@ export default function Hub() {
   const today = todayIso();
   /** 기본: 자동 게시 · 승인 · 쓸모 2점 이상 · 마감 전 (시안과 같은 기준). 검수 대기는 따로 */
   const live = useMemo(() => (items ?? []).filter((i) => i.status !== "마감"), [items]);
+  const isPub = (i: HubItem) => (i.review_state === "auto" || i.review_state === "approved") && (i.useful ?? 0) >= 2;
   const pendingCount = useMemo(() => live.filter((i) => i.review_state === "pending").length, [live]);
-  const ALL = useMemo(() => group(live.filter((i) => (pendingMode
-    ? i.review_state === "pending"
-    : (i.review_state === "auto" || i.review_state === "approved") && (i.useful ?? 0) >= 2)), today), [live, pendingMode, today]);
+  const pubCount = useMemo(() => group(live.filter(isPub), today).length, [live, today]);
+  const ALL = useMemo(() => group(live.filter((i) => (pendingMode ? i.review_state === "pending" : isPub(i))), today), [live, pendingMode, today]);
 
   // 처음엔 가장 센 줄 하나를 펼쳐서 보여 준다
   useEffect(() => {
@@ -105,14 +139,26 @@ export default function Hub() {
     setOpen([...ALL].sort((a, b) => rk(b) - rk(a))[0].id);
   }, [ALL, opened]);
 
-  const inLv = useCallback((i: Row) => lv === "all" || i.lv === lv, [lv]);
+  const isRoot = !path.region && !path.school && !path.unit;
+  const cov = useMemo(() => coverage(ALL, feed?.geo), [ALL, feed?.geo]);
+  const unitList = useMemo(() => (path.school ? units(ALL, path.school) : []), [ALL, path.school]);
+  const schoolName = cov.schools.find((s) => s.key === path.school)?.name;
+
+  /** 경로 안(학생 시점이면 위층까지) — 층 칩 건수는 여기서 센다 */
+  const scoped = useMemo(() => ALL.filter((i) => (student && !isRoot ? inStudentView(i, path) : inPath(i, path))), [ALL, path, student, isRoot]);
+  const lvCount = useMemo(() => {
+    const c: Record<HubLevel, number> = { nation: 0, region: 0, campus: 0, dept: 0 };
+    scoped.forEach((i) => { c[levelOf(i)] += 1; });
+    return c;
+  }, [scoped]);
+  const inLv = useCallback((i: Row) => lvF === "all" || levelOf(i) === lvF, [lvF]);
   const topics = useMemo(() => {
     const c = new Map<string, number>();
-    ALL.filter(inLv).forEach((i) => c.set(i.topic || "기타", (c.get(i.topic || "기타") ?? 0) + 1));
+    scoped.filter(inLv).forEach((i) => c.set(i.topic || "기타", (c.get(i.topic || "기타") ?? 0) + 1));
     return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7);
-  }, [ALL, inLv]);
+  }, [scoped, inLv]);
   const list = useMemo(() => {
-    const L = ALL.filter((i) => inLv(i) && (st === "all" || (st === "마감임박" ? isUrgent(i) : st === "기간없음" ? noPeriod(i) : i.status === st)) && (tp === "all" || (i.topic || "기타") === tp));
+    const L = scoped.filter((i) => inLv(i) && (st === "all" || (st === "마감임박" ? isUrgent(i) : st === "기간없음" ? noPeriod(i) : i.status === st)) && (tp === "all" || (i.topic || "기타") === tp));
     const cmp: Record<Sort, (a: Row, b: Row) => number> = {
       // 백엔드 sort_key 와 같게: rank → 마감 임박 먼저 → 마감 가까운 순(지난 것은 맨 뒤) → 최근 id
       s: (a, b) => rk(b) - rk(a) || Number(isUrgent(b)) - Number(isUrgent(a)) || ddOrd(a) - ddOrd(b) || b.id - a.id,
@@ -121,7 +167,10 @@ export default function Hub() {
       n: (a, b) => Number(b.isNew) - Number(a.isNew) || b.id - a.id,
     };
     return L.sort(cmp[sort]);
-  }, [ALL, inLv, st, tp, sort]);
+  }, [scoped, inLv, st, tp, sort]);
+
+  const goPath = useCallback((p: Path) => { setPath(p); setLvF("all"); setTp("all"); setOpen(null); if (!p.region && !p.school) setStudent(false); }, []);
+  const resetFilters = () => { setLvF("all"); setSt("all"); setTp("all"); };
 
   /** 승인 · 반려 · 고치기 뒤 — 승인은 그 자리에서, 반려는 목록에서 뺀다. 검수 대기 모드에서는 다음 카드를 자동으로 펼친다 */
   const afterReview = useCallback((id: number, action: "approve" | "reject" | "fix", reason?: string) => {
@@ -164,28 +213,46 @@ export default function Hub() {
     return () => window.removeEventListener("keydown", onKey);
   }, [pendingMode, list, open, afterReview]);
   const logos = feed?.logos ?? {};
+  const stale = feed ? isStale(feed.synced_at) : false;
+  const filtered = lvF !== "all" || st !== "all" || tp !== "all";
+  const placeName = path.unit ?? schoolName ?? (path.region ? sidoName(path.region) : null);
 
   return (
-    <div className="max-w-[1180px] mx-auto px-4 lg:px-7 pt-5 pb-24">
-      <header className="flex flex-wrap items-end gap-x-3.5 gap-y-2 mb-4">
-        <h1 className="text-[22px] font-bold tracking-[-0.02em] text-gray-900 inline-flex items-center gap-2">
-          <img src="/satellite/hub_app.svg" alt="" width={26} height={26} className="w-[26px] h-[26px] rounded-[7px] border border-black/[0.08]" aria-hidden="true" />
-          허브
-        </h1>
-        <span className="text-[13px] text-gray-500 pb-0.5">대학생 · 20대가 받을 수 있는 혜택 모음 · 우리만 보는 화면</span>
-        {feed && (
-          <span className="text-[12px] text-gray-400 pb-0.5 tabular-nums" title="민열님 맥의 hub 가 매시 수집한 뒤 올린 시각입니다. 맥이 꺼져 있으면 이 시각에서 멈춥니다.">
-            hub 갱신 {syncedLabel(feed.synced_at)}
-          </span>
-        )}
+    <div className="max-w-[1320px] mx-auto px-4 lg:px-7 pt-5 pb-24">
+      {/* 머리 — 제목 · 갱신 시각 · 오늘 숫자 · 보기(게시 중 / 검수 대기) */}
+      <header className="mb-5 flex flex-wrap items-end gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-[22px] font-bold tracking-[-0.02em] text-gray-900">
+            <img src="/satellite/hub_app.svg" alt="" width={26} height={26} className="h-[26px] w-[26px] rounded-[7px] border border-black/[0.08]" aria-hidden="true" />
+            허브
+          </h1>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-gray-500">
+            <span>전국 20대 · 대학생 혜택 DB</span>
+            <span aria-hidden="true" className="text-gray-300">|</span>
+            <span>우리만 보는 화면</span>
+            {feed && (
+              <span className="inline-flex items-center gap-1.5 tabular-nums" title="민열님 맥의 hub 가 매시 수집한 뒤 올린 시각입니다. 맥이 꺼져 있으면 이 시각에서 멈춥니다.">
+                <span aria-hidden="true" className="text-gray-300">|</span>
+                <i aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${stale ? "bg-amber-500" : "bg-emerald-500"}`} />
+                hub 갱신 {syncedLabel(feed.synced_at)}{stale && feed.synced_at ? <b className="font-semibold text-amber-700 [:root[data-theme=dark]_&]:text-amber-200"> · 멈춘 것 같음</b> : null}
+              </span>
+            )}
+          </p>
+        </div>
         {items && (
-          <div className="ml-auto flex gap-2">
-            <Kpi label="오늘 새로" value={ALL.filter((i) => i.isNew).length} />
-            <Kpi label="마감 임박" value={ALL.filter(isUrgent).length} warn />
-            <button type="button" onClick={() => { setPendingMode((v) => !v); setOpen(null); setLv("all"); setSt("all"); setTp("all"); }} aria-pressed={pendingMode}
-              className={`rounded-[10px] border px-3 py-1.5 text-[12px] ${focusRing} ${pendingMode ? `${ON} border-transparent` : "bg-white border-gray-200 text-gray-500 hover:border-navy/30"}`}>
-              검수 대기<b className={`ml-1 text-[14px] tabular-nums ${pendingMode ? "text-white" : "text-gray-900"}`}>{pendingCount}</b>
-            </button>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Stat2 label="오늘 새로" value={ALL.filter((i) => i.isNew).length} />
+            <Stat2 label="마감 임박" value={ALL.filter(isUrgent).length} warn />
+            <div role="group" aria-label="보기" className="flex rounded-[11px] bg-gray-100 p-[3px]">
+              {([[false, "게시 중", pubCount], [true, "검수 대기", pendingCount]] as [boolean, string, number][]).map(([pm, label, n]) => (
+                <button key={label} type="button" aria-pressed={pendingMode === pm}
+                  onClick={() => { if (pendingMode === pm) return; setPendingMode(pm); setOpen(null); resetFilters(); }}
+                  className={`flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${focusRing} ${pendingMode === pm ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-gray-500 hover:text-gray-800"}`}>
+                  {pm && n > 0 && <i aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
+                  {label}<b className="tabular-nums font-extrabold">{n}</b>
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </header>
@@ -196,139 +263,179 @@ export default function Hub() {
           <button type="button" onClick={() => setNotice("")} className={`${BTN} !py-0.5 !text-[12px]`}>닫기</button>
         </div>
       )}
-      {feed === undefined && <div className="h-64 rounded-[14px] bg-white border border-gray-200 animate-pulse" />}
+      {feed === undefined && <Skeleton />}
       {feed === null && (
-        <div className="rounded-[14px] border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
-          <p className="text-[14px] font-bold text-gray-800">허브 데이터를 읽지 못했습니다</p>
-          <p className="mt-2 text-[12.5px] leading-relaxed text-gray-500">서버가 깨어나는 중이거나 권한이 없을 수 있습니다. 잠시 뒤 다시 눌러 주세요.</p>
-          <button type="button" onClick={() => { setFeed(undefined); void load(); }} className={`mt-4 h-9 px-4 rounded-[10px] text-[12.5px] font-bold ${ON} ${focusRing}`}>다시 읽기</button>
-        </div>
+        <Empty title="허브 데이터를 읽지 못했습니다" body="서버가 깨어나는 중이거나 권한이 없을 수 있습니다. 잠시 뒤 다시 눌러 주세요."
+          action={<button type="button" onClick={() => { setFeed(undefined); void load(); }} className={`h-9 rounded-[10px] px-4 text-[12.5px] font-bold ${ON} ${focusRing}`}>다시 읽기</button>} />
       )}
-      {feed && !feed.synced_at && (
-        <div className="rounded-[14px] border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
-          <p className="text-[14px] font-bold text-gray-800">아직 hub 가 올린 혜택이 없습니다</p>
-          <p className="mt-2 text-[12.5px] leading-relaxed text-gray-500">민열님 맥의 hub 가 한 바퀴 돌고 나면 여기에 채워집니다.</p>
-        </div>
-      )}
+      {feed && !feed.synced_at && <Empty title="아직 hub 가 올린 혜택이 없습니다" body="민열님 맥의 hub 가 한 바퀴 돌고 나면 여기에 채워집니다." />}
 
       {feed && feed.synced_at && (
-        <>
-          {pendingMode && <p className="mb-3 text-[12.5px] text-gray-500">검수 대기만 보는 중입니다. 기간이 비었거나 선착순이거나 근거 문장이 원문에 없어서 사람이 봐야 하는 것들입니다. 단축키: J/K 이동 · A 승인 · 1~4 반려 사유({REJECT_REASONS.map((r, i) => `${i + 1} ${r}`).join(" · ")}). 판단하면 다음 카드가 펼쳐집니다.</p>}
-          <Ladder rows={ALL} lv={lv} onPick={(k) => { setLv(k); setTp("all"); setOpen(null); }} />
+        <div className="grid items-start gap-5 lg:grid-cols-[272px_minmax(0,1fr)]">
+          <aside className="lg:sticky lg:top-4">
+            <Explorer cov={cov} path={path} unitList={unitList} onPath={goPath}
+              nationalOn={isRoot && lvF === "nation"} onNational={() => { goPath(ROOT); setLvF("nation"); }} />
+          </aside>
 
-          <div className="flex flex-wrap items-center gap-2 mb-3">
-            <div role="group" aria-label="상태" className="flex rounded-[10px] border border-gray-200 bg-white p-[3px]">
-              {STATUS.map(([k, n]) => (
-                <button key={k} type="button" onClick={() => setSt(k)} aria-pressed={st === k}
-                  className={`rounded-[7px] px-2.5 py-1 text-[12.5px] font-semibold ${focusRing} ${st === k ? ON : "text-gray-500 hover:text-gray-900"}`}>{n}</button>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {[["all", 0] as [string, number], ...topics].map(([t, n]) => (
-                <button key={t} type="button" onClick={() => setTp(t)} aria-pressed={tp === t}
-                  className={`rounded-full border px-2.5 py-1 text-[12.5px] font-semibold ${focusRing} ${tp === t ? "bg-navy/[0.07] border-navy/25 text-navy" : "bg-white border-gray-200 text-gray-700 hover:border-navy/25"}`}>
-                  {t === "all" ? "분야 전체" : `${t} ${n}`}
-                </button>
-              ))}
-            </div>
-            <label className="ml-auto flex items-center gap-1.5 text-[12px] text-gray-500">정렬
-              <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}
-                className={`rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-[12.5px] font-bold text-gray-900 ${focusRing}`}>
-                {(Object.keys(SORT_LABEL) as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
-              </select>
-            </label>
-          </div>
-
-          <div className="flex justify-between items-center text-[12px] text-gray-500 mx-0.5 mb-2">
-            <span>{list.length}줄 · {SORT_LABEL[sort]}</span>
-            <span className="hidden sm:inline">같은 캠페인은 한 줄로 묶고, 펼치면 채널별로 보입니다</span>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            {list.length ? list.map((it) => (
-              <Card key={it.id} it={it} open={open === it.id} onToggle={() => setOpen(open === it.id ? null : it.id)} logo={logos[it.account]} onReviewed={afterReview} onNotice={setNotice} />
-            )) : (
-              <div className="rounded-[12px] border border-dashed border-gray-300 bg-white px-6 py-7 text-center text-[13px] leading-relaxed text-gray-500">
-                {lv === "campus" || lv === "dept"
-                  ? <>이 층은 아직 비어 있습니다.<br />계명대 · 영남대 학생회 계정을 넣으면 채워집니다.</>
-                  : "조건에 맞는 혜택이 없습니다."}
+          <section aria-label="혜택 목록" className="min-w-0">
+            {pendingMode && (
+              <div className="mb-3 rounded-[12px] border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-amber-900 [:root[data-theme=dark]_&]:border-amber-400/30 [:root[data-theme=dark]_&]:bg-amber-400/10 [:root[data-theme=dark]_&]:text-amber-100">
+                <b className="font-bold">검수 대기만 보는 중</b> — 기간이 비었거나 선착순이거나 근거 문장이 원문에 없어서 사람이 봐야 하는 것들입니다. 판단하면 다음 카드가 펼쳐집니다.
+                <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px]">
+                  <span><Kbd>J</Kbd> <Kbd>K</Kbd> 이동</span>
+                  <span><Kbd>A</Kbd> 승인</span>
+                  <span>{REJECT_REASONS.map((r, i) => <span key={r} className="mr-2 whitespace-nowrap"><Kbd>{i + 1}</Kbd> {r}</span>)}</span>
+                </span>
               </div>
             )}
-          </div>
 
-          <p className="mt-6 text-[11.5px] leading-relaxed text-gray-500">
-            기본 순서는 앱 혜택 탭과 같습니다 — 우리 매장 쿠폰을 맨 앞에(아직 없음), 그다음 혜택 강한 순(무료 · 1+1 › 할인율 › 금액 › 증정 › 적립 › 대출 › 응모 · 추첨).
-            마감 3일 이내는 같은 등급 안에서만 위로 올립니다 — 마감이 가까워도 응모가 무료 · 1+1 위로 오지는 않습니다.
-            할인율은 클수록, 금액 할인은 액수가 클수록 위이고, 정가에서 판매가로 바뀐 것은 깎인 폭을 할인율로 바꿔 계산합니다.
-            캠퍼스와 학과 · 학교 제휴 층은 앱에서 더해지는 층입니다. 지금 학생회 계정은 경북대만 있고, 계명대 · 영남대는 계정 목록을 만드는 중입니다.
-          </p>
-        </>
+            {/* 지금 범위 — 브레드크럼 · 층 칩 · 학생 시점 */}
+            <div className="mb-3 rounded-[14px] border border-gray-200 bg-white px-4 py-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Crumbs path={path} schoolName={schoolName} onPath={goPath} />
+                <span className="text-[12.5px] tabular-nums text-gray-400">{scoped.length}건</span>
+                {!isRoot && (
+                  <label className="ml-auto inline-flex cursor-pointer select-none items-center gap-2 text-[12px] text-gray-600" title="그 학교 · 지역 학생이 앱에서 함께 보게 될 위층(전국 공통 · 시도 · 캠퍼스)을 더합니다">
+                    <input type="checkbox" className="peer sr-only" checked={student} onChange={(e) => { setStudent(e.target.checked); setLvF("all"); }} />
+                    <span aria-hidden="true" className="relative h-[18px] w-8 rounded-full bg-gray-200 transition-colors peer-checked:bg-navy peer-focus-visible:ring-2 peer-focus-visible:ring-periwinkle/50 after:absolute after:left-[2px] after:top-[2px] after:h-[14px] after:w-[14px] after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-[14px] [:root[data-theme=dark]_&]:peer-checked:bg-[#5B5EDB]" />
+                    학생 시점 · 위층 포함
+                  </label>
+                )}
+              </div>
+              <div role="group" aria-label="층" className="mt-2.5 flex flex-wrap gap-1.5">
+                {(["all", ...LEVEL_ORDER] as (HubLevel | "all")[]).filter((k) => k === "all" || lvCount[k as HubLevel] > 0 || lvF === k).map((k) => {
+                  const on = lvF === k;
+                  const n = k === "all" ? scoped.length : lvCount[k];
+                  return (
+                    <button key={k} type="button" onClick={() => { setLvF(k); setTp("all"); setOpen(null); }} aria-pressed={on}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-semibold ${focusRing} ${on ? "border-navy/30 bg-navy/[0.06] text-navy" : "border-gray-200 text-gray-600 hover:border-gray-300 hover:text-gray-900"}`}>
+                      {k !== "all" && <i aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${LV_DOT[k]}`} />}
+                      {k === "all" ? "모든 층" : LEVEL_LABEL[k]}<span className="tabular-nums opacity-70">{n}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 거르기 — 상태 · 분야 · 정렬 */}
+            <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="상태" className="flex flex-wrap rounded-[11px] bg-gray-100 p-[3px]">
+                {STATUS.map(([k, n]) => (
+                  <button key={k} type="button" onClick={() => setSt(k)} aria-pressed={st === k}
+                    className={`rounded-[8px] px-2.5 py-1 text-[12.5px] font-semibold transition-colors ${focusRing} ${st === k ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-gray-500 hover:text-gray-800"}`}>{n}</button>
+                ))}
+              </div>
+              <label className="ml-auto flex items-center gap-1.5 text-[12px] text-gray-500">정렬
+                <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}
+                  className={`rounded-[9px] border border-gray-200 bg-white px-2 py-1.5 text-[12.5px] font-semibold text-gray-900 ${focusRing}`}>
+                  {(Object.keys(SORT_LABEL) as Sort[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+                </select>
+              </label>
+            </div>
+            {topics.length > 0 && (
+              <div role="group" aria-label="분야" className="mb-3 flex flex-wrap gap-1.5">
+                {[["all", scoped.filter(inLv).length] as [string, number], ...topics].map(([t, n]) => (
+                  <button key={t} type="button" onClick={() => setTp(t)} aria-pressed={tp === t}
+                    className={`rounded-full px-2.5 py-1 text-[12px] font-semibold ${focusRing} ${tp === t ? "bg-gray-900 text-white [:root[data-theme=dark]_&]:bg-gray-100 [:root[data-theme=dark]_&]:text-gray-900" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}>
+                    {t === "all" ? "분야 전체" : t}<span className="ml-1 tabular-nums opacity-60">{n}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* 목록 머리 — 카드 칸 이름(넓을 때만) */}
+            <div className="mb-1.5 hidden grid-cols-[64px_minmax(0,1fr)_104px_minmax(0,176px)_16px] gap-4 px-3.5 text-[11px] font-bold tracking-[0.04em] text-gray-400 md:grid">
+              <span className="text-center">세기</span><span>혜택 · 대상</span><span className="text-right">기간</span><span>출처</span><span />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {list.length ? list.map((it) => (
+                <Card key={it.id} it={it} open={open === it.id} onToggle={() => setOpen(open === it.id ? null : it.id)} logo={logos[it.account]} onReviewed={afterReview} onNotice={setNotice} />
+              )) : scoped.length === 0 && placeName ? (
+                <Empty compact title={`${placeName}${eunNeun(placeName)} 아직 ${pendingMode ? "검수 대기가" : "혜택이"} 없습니다`}
+                  body={pendingMode ? "게시 중 보기로 돌아가면 이미 올라간 혜택이 보입니다." : "이 지역 · 학교의 학생회 · 학교 계정을 hub sources 에 넣으면 다음 바퀴부터 채워집니다. 학생 시점을 켜면 이곳 학생이 함께 보게 될 전국 · 시도 혜택이 보입니다."}
+                  action={<div className="flex flex-wrap justify-center gap-1.5">
+                    {!student && !pendingMode && <button type="button" onClick={() => setStudent(true)} className={BTN}>학생 시점 켜기</button>}
+                    <button type="button" onClick={() => goPath(ROOT)} className={BTN}>전국으로</button>
+                  </div>} />
+              ) : (
+                <Empty compact title={pendingMode && !filtered ? "검수 대기가 비었습니다" : "조건에 맞는 혜택이 없습니다"}
+                  body={pendingMode && !filtered ? "오늘 판단할 것을 모두 마쳤습니다." : "상태나 분야, 층 조건을 풀어 보세요."}
+                  action={filtered ? <button type="button" onClick={resetFilters} className={BTN}>조건 풀기</button> : undefined} />
+              )}
+            </div>
+            {list.length > 0 && <p className="mt-2 px-1 text-[11.5px] text-gray-400">{list.length}줄 · {SORT_LABEL[sort]} · 같은 캠페인은 한 줄로 묶고, 펼치면 채널별로 보입니다</p>}
+
+            <p className="mt-6 max-w-[760px] text-[11.5px] leading-relaxed text-gray-500">
+              기본 순서는 앱 혜택 탭과 같습니다 — 우리 매장 쿠폰을 맨 앞에(아직 없음), 그다음 혜택 강한 순(무료 · 1+1 › 할인율 › 금액 › 증정 › 적립 › 대출 › 응모 · 추첨).
+              마감 3일 이내는 같은 등급 안에서만 위로 올립니다 — 마감이 가까워도 응모가 무료 · 1+1 위로 오지는 않습니다.
+              할인율은 클수록, 금액 할인은 액수가 클수록 위이고, 정가에서 판매가로 바뀐 것은 깎인 폭을 할인율로 바꿔 계산합니다.
+              시도 커버리지에서 점선 칸은 아직 출처가 없는 곳입니다 — 그곳 학생회 · 학교 · 지자체 계정을 넣는 것이 다음 할 일입니다.
+            </p>
+          </section>
+        </div>
       )}
     </div>
   );
 }
 
-function Kpi({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
+const Kbd = ({ children }: { children: React.ReactNode }) => (
+  <kbd className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-amber-300/80 bg-white px-1 font-sans text-[10.5px] font-bold text-amber-900 shadow-[0_1px_0_rgba(0,0,0,0.06)] [:root[data-theme=dark]_&]:border-amber-300/30 [:root[data-theme=dark]_&]:text-amber-100">{children}</kbd>
+);
+
+function Stat2({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
   return (
-    <span className="rounded-[10px] border border-gray-200 bg-white px-3 py-1.5 text-[12px] text-gray-500">
-      {label}<b className={`ml-1 text-[14px] tabular-nums ${warn ? "text-red-600" : "text-gray-900"}`}>{value}</b>
+    <span className="flex items-baseline gap-1.5 rounded-[11px] border border-gray-200 bg-white px-3 py-1.5 text-[12px] text-gray-500">
+      {label}<b className={`text-[15px] font-extrabold tabular-nums ${warn && value > 0 ? "text-red-600 [:root[data-theme=dark]_&]:text-red-300" : "text-gray-900"}`}>{value}</b>
     </span>
   );
 }
 
-/** 층 사다리 — 전국 › 권역 › 캠퍼스 › 학과 · 학교 제휴 (3 · 4층은 앱에서 더해짐) */
-function Ladder({ rows, lv, onPick }: { rows: Row[]; lv: HubLevel | "all"; onPick: (k: HubLevel | "all") => void }) {
-  const c = (k: HubLevel | "all") => rows.filter((i) => k === "all" || i.lv === k).length;
-  const steps: Record<HubLevel | "all", { k: string; v: string; subs: [string, boolean][]; app?: boolean }> = {
-    all: { k: "모두", v: "전체", subs: [] },
-    nation: { k: "1층 · 전국", v: "20대 · 대학생", subs: [["브랜드", true], ["정부 · 청년 정책", true], ["온라인", false]] },
-    region: { k: "2층 · 권역", v: "대구", subs: [["대구", true], ["수도권", false], ["부울경", false], ["충청", false], ["호남", false]] },
-    campus: { k: "3층 · 캠퍼스", v: "경북대", subs: [["경북대", true], ["계명대 0", false], ["영남대 0", false]], app: true },
-    dept: { k: "4층 · 확보되면", v: "학과 · 학교 제휴", subs: [["학부 · 학과 학생회", true]], app: true },
-  };
+function Empty({ title, body, action, compact }: { title: string; body: string; action?: React.ReactNode; compact?: boolean }) {
   return (
-    <div className="mb-3 overflow-x-auto rounded-[14px] border border-gray-200 bg-white [scrollbar-width:none]">
-      <div className="grid min-w-[860px] grid-cols-[auto_1fr_1fr_1fr_1fr]">
-        {LV_KEYS.map((k, idx) => {
-          const s = steps[k];
-          const on = lv === k;
-          return (
-            <button key={k} type="button" onClick={() => onPick(k)} aria-pressed={on}
-              className={`relative min-h-[64px] text-left py-2.5 ${idx === 0 ? "pl-4 pr-4 min-w-[86px]" : "pl-6 pr-4 border-l border-gray-200"} ${focusRing} ${on ? ON : "hover:bg-gray-50"}`}>
-              <div className={`text-[11px] font-bold tracking-[0.02em] ${on ? "text-white/60" : "text-gray-400"}`}>
-                {s.k}
-                {s.app && <span className={`ml-1 inline-block rounded-[5px] px-1.5 py-px align-[1px] text-[10px] font-bold bg-amber-50 text-amber-800 [:root[data-theme=dark]_&]:bg-amber-400/20 [:root[data-theme=dark]_&]:text-amber-200`}>앱에서 더해짐</span>}
-              </div>
-              <div className="mt-0.5 flex items-baseline gap-1.5 text-[14.5px] font-extrabold">
-                {s.v}<small className={`text-[12px] font-semibold ${on ? "text-white/75" : "text-gray-500"}`}>{c(k)}건</small>
-              </div>
-              {s.subs.length > 0 && (
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {s.subs.map(([t, live]) => (
-                    <i key={t} className={`not-italic rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${on
-                      ? (live ? "bg-white text-navy" : "bg-white/15 text-white/70")
-                      : (live ? "bg-navy/[0.07] text-navy" : "bg-gray-100 text-gray-500")}`}>{t}</i>
-                  ))}
-                </div>
-              )}
-            </button>
-          );
-        })}
+    <div className={`rounded-[14px] border border-dashed border-gray-300 bg-white text-center ${compact ? "px-6 py-9" : "px-6 py-14"}`}>
+      <p className="text-[14px] font-bold text-gray-800">{title}</p>
+      <p className="mx-auto mt-1.5 max-w-[440px] text-[12.5px] leading-relaxed text-gray-500">{body}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
+
+/** 읽는 중 — 실제 배치(왼쪽 탐색기 + 오른쪽 카드 줄)와 같은 모양으로 */
+function Skeleton() {
+  const bar = "rounded-md bg-gray-100 animate-pulse";
+  return (
+    <div aria-busy="true" aria-label="허브 읽는 중" className="grid items-start gap-5 lg:grid-cols-[272px_minmax(0,1fr)]">
+      <div className="flex flex-col gap-3 rounded-[16px] border border-gray-200 bg-white p-4">
+        <div className={`h-9 ${bar}`} />
+        <div className="grid grid-cols-3 gap-1.5">{[0, 1, 2].map((i) => <div key={i} className={`h-12 ${bar}`} />)}</div>
+        <div className="grid grid-cols-3 gap-1.5">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className={`h-12 ${bar}`} />)}</div>
+        {[0, 1, 2, 3].map((i) => <div key={i} className={`h-7 ${bar}`} />)}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <div className={`mb-2 h-[86px] !rounded-[14px] ${bar}`} />
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+          <div key={i} className="grid grid-cols-[64px_minmax(0,1fr)_104px] items-center gap-4 rounded-[12px] border border-gray-200 bg-white px-3.5 py-3" style={{ opacity: 1 - i * 0.11 }}>
+            <div className={`h-8 ${bar}`} />
+            <div className="flex flex-col gap-1.5"><div className={`h-4 w-3/5 ${bar}`} /><div className={`h-3 w-2/5 ${bar}`} /></div>
+            <div className={`ml-auto h-6 w-16 ${bar}`} />
+          </div>
+        ))}
       </div>
     </div>
   );
 }
 
-function Logo({ it, src }: { it: HubItem; src?: string }) {
-  if (src) return <img src={src} alt="" width={40} height={40} className="w-10 h-10 rounded-[11px] object-cover border border-black/[0.06] shrink-0" />;
-  const t = it.account === "gov24" ? "정부" : (it.org || "?").slice(0, 2);
-  return <span className="w-10 h-10 rounded-[11px] bg-navy text-white text-[12px] font-extrabold tracking-[-0.03em] grid place-items-center shrink-0">{t}</span>;
+function Logo({ it, src, size = 28 }: { it: HubItem; src?: string; size?: number }) {
+  const box = { width: size, height: size };
+  if (src) return <img src={src} alt="" width={size} height={size} style={box} className="shrink-0 rounded-[8px] border border-black/[0.06] object-cover" />;
+  const t = it.account === "gov24" ? "정부" : (it.org || it.provider || "?").slice(0, 2);
+  return <span style={box} className="grid shrink-0 place-items-center rounded-[8px] bg-navy/[0.08] text-[10.5px] font-extrabold tracking-[-0.04em] text-navy">{t}</span>;
 }
 
 function Pow({ s, sl, small }: { s: number; sl: string; small?: boolean }) {
   const t = tier(s);
   const cls = t === 3 ? ON : t === 2 ? "bg-navy/[0.08] text-navy" : "bg-gray-100 text-gray-600";
-  return <span className={`block w-[66px] text-center rounded-lg font-extrabold tracking-[-0.03em] tabular-nums ${small ? "py-0.5 text-[12.5px]" : "py-1 text-[15px]"} ${cls}`}>{sl}</span>;
+  return <span className={`block w-[64px] rounded-[8px] text-center font-extrabold tracking-[-0.03em] tabular-nums ${small ? "py-0.5 text-[12.5px]" : "py-1 text-[15px]"} ${cls}`}>{sl}</span>;
 }
 
 function Meter({ s }: { s: number }) {
@@ -340,31 +447,31 @@ function Meter({ s }: { s: number }) {
   );
 }
 
-const LV_CHIP: Record<HubLevel, string> = {
-  nation: "bg-gray-100 text-gray-600",
-  region: `bg-sky-50 text-sky-800 [:root[data-theme=dark]_&]:bg-sky-400/15 [:root[data-theme=dark]_&]:text-sky-200`,
-  campus: `bg-amber-50 text-amber-800 [:root[data-theme=dark]_&]:bg-amber-400/15 [:root[data-theme=dark]_&]:text-amber-200`,
-  dept: `bg-pink-50 text-pink-800 [:root[data-theme=dark]_&]:bg-pink-400/15 [:root[data-theme=dark]_&]:text-pink-200`,
-};
-function LvChip({ it }: { it: HubItem }) {
-  const n = it.lv === "nation" ? (it.account === "gov24" ? "전국 · 정부" : "전국") : it.lv === "region" ? "대구" : it.where;
-  return <span className={`justify-self-start max-w-[150px] truncate rounded-[7px] px-2 py-1 text-[11.5px] font-bold ${LV_CHIP[it.lv]}`}>{n}</span>;
+/** 층 칩 — 색 점 + 이름(전국 · 대구 · 경북대 · IT대학) */
+function Place({ it }: { it: HubItem }) {
+  const lv = levelOf(it);
+  return (
+    <span title={LEVEL_LABEL[lv]} className="inline-flex min-w-0 max-w-full items-center gap-1 text-[11.5px] text-gray-500">
+      <i aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${LV_DOT[lv]}`} />
+      <span className="truncate">{placeLabel(it)}</span>
+    </span>
+  );
 }
 
-const URGENT = `bg-red-50 text-red-700 [:root[data-theme=dark]_&]:bg-red-400/15 [:root[data-theme=dark]_&]:text-red-200`;
-function Stat({ it }: { it: HubItem }) {
+/** 기간 칩 — 마감 · D-n · 곧 열림 · 상시 · 기간 표기 없음 · 받는 중 */
+function Period({ it }: { it: HubItem }) {
   const d = it.days_left !== undefined ? it.days_left : it.dday, until = md(it.apply_until);
-  const [b, cls, sub] =
-    d != null && d < 0 ? ["마감", "bg-gray-100 text-gray-500", until ? `${until}까지였음` : ""]
-    : isUrgent(it) ? [d === 0 ? "오늘 마감" : `D-${d}`, URGENT, until ? `${until}까지` : ""]
-      : it.status === "예정" ? ["곧 열림", `bg-amber-50 text-amber-800 [:root[data-theme=dark]_&]:bg-amber-400/15 [:root[data-theme=dark]_&]:text-amber-200`, it.apply_from ? `${md(it.apply_from)} 오픈` : ""]
-        : it.status === "상시" ? ["상시", "bg-gray-100 text-gray-500", ""]
-          : noPeriod(it) ? ["기간 표기 없음", `bg-amber-50 text-amber-800 [:root[data-theme=dark]_&]:bg-amber-400/15 [:root[data-theme=dark]_&]:text-amber-200`, "원문 확인 필요"]
-            : [d != null ? `D-${d}` : "받는 중", "bg-gray-100 text-gray-600", until ? `${until}까지` : ""];
+  const [b, tone, sub]: [string, Tone, string] =
+    d != null && d < 0 ? ["마감", "muted", until ? `${until}까지였음` : ""]
+    : isUrgent(it) ? [d === 0 ? "오늘 마감" : `D-${d}`, "urgent", until ? `${until}까지` : ""]
+      : it.status === "예정" ? ["곧 열림", "warn", it.apply_from ? `${md(it.apply_from)} 오픈` : ""]
+        : it.status === "상시" ? ["상시", "neutral", ""]
+          : noPeriod(it) ? ["기간 표기 없음", "warn", "원문 확인 필요"]
+            : [d != null ? `D-${d}` : "받는 중", "neutral", until ? `${until}까지` : ""];
   return (
-    <span className="justify-self-end text-right">
-      <b className={`inline-block rounded-[7px] px-2 py-1 text-[12px] font-extrabold tabular-nums ${cls}`}>{b}</b>
-      <small className="block mt-0.5 text-[10.5px] text-gray-400 min-h-[14px]">{sub}</small>
+    <span className="flex flex-col items-end text-right">
+      <Chip tone={tone} className="!text-[11.5px] !px-2 !py-[3px]">{b}</Chip>
+      {sub && <small className="mt-0.5 text-[10.5px] tabular-nums text-gray-400">{sub}</small>}
     </span>
   );
 }
@@ -375,29 +482,47 @@ const sameOffer = (a: HubItem, b: HubItem) => norm(a.benefit || a.one) === norm(
 
 type OnReviewed = (id: number, a: "approve" | "reject" | "fix", reason?: string) => void;
 
+/** 한 줄 카드 — 혜택 → 대상 → 기간 → 출처 */
 function Card({ it, open, logo, onToggle, onReviewed, onNotice }: { it: Row; open: boolean; logo?: string; onToggle: () => void; onReviewed: OnReviewed; onNotice: (m: string) => void }) {
+  const src = it.org || it.provider || it.account;
   return (
-    <div className={`rounded-[12px] border bg-white overflow-hidden ${open ? "border-navy/30" : "border-gray-200"}`}>
+    <div className={`overflow-hidden rounded-[12px] border bg-white transition-shadow ${open ? "border-navy/25 shadow-[0_8px_24px_-16px_rgba(5,0,114,0.35)]" : "border-gray-200 hover:border-gray-300"}`}>
       <button type="button" onClick={onToggle} aria-expanded={open}
-        className={`w-full grid items-center gap-3 sm:gap-3.5 py-2.5 pl-3 pr-3.5 text-left hover:bg-gray-50 ${focusRing} grid-cols-[40px_66px_minmax(0,1fr)_72px] md:grid-cols-[40px_66px_minmax(0,1fr)_150px_96px_18px]`}>
-        <Logo it={it} src={logo} />
+        className={`grid w-full items-center gap-3 px-3.5 py-3 text-left md:gap-4 ${focusRing} grid-cols-[64px_minmax(0,1fr)_auto] md:grid-cols-[64px_minmax(0,1fr)_104px_minmax(0,176px)_16px]`}>
         <span className="flex flex-col items-center gap-1"><Pow s={it.s} sl={it.sl} /><Meter s={it.s} /></span>
+
+        {/* 혜택 · 대상 (좁을 때는 출처도 여기 셋째 줄) */}
         <span className="min-w-0">
-          <span className="block truncate text-[14.5px] font-bold tracking-[-0.015em] text-gray-900">{it.one}</span>
-          <span className="mt-0.5 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[12px] text-gray-500">
-            <span className="font-bold text-gray-700 truncate">{it.org || it.provider}</span>
-            {okv(it.verify_method) && <><Dot /><span>{short(it.verify_method)}</span></>}
-            {it.kids.length > 0 && <span className="shrink-0 rounded-[5px] bg-navy/[0.07] px-1.5 py-px text-[11px] font-bold text-navy">채널 {it.kids.length + 1}곳</span>}
-            {it.isNew && <span className="shrink-0 rounded-[5px] bg-red-500 px-1.5 py-px text-[10.5px] font-extrabold text-white">새로</span>}
-            {it.review_state === "approved" && <span className="shrink-0 rounded-[5px] bg-gray-100 px-1.5 py-px text-[10.5px] font-bold text-gray-600">승인됨</span>}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[14.5px] font-bold tracking-[-0.015em] text-gray-900">{it.one}</span>
+            {it.isNew && <Chip tone="new">새로</Chip>}
+            {it.kids.length > 0 && <Chip tone="navy">채널 {it.kids.length + 1}곳</Chip>}
+            {it.review_state === "approved" && <Chip tone="muted">승인됨</Chip>}
+            {it.review_state === "pending" && <Chip tone="warn">검수 대기</Chip>}
           </span>
-          <span className="mt-0.5 block truncate text-[12px] text-gray-500" title={audLabel(it)}>
-            <b className="mr-1 font-semibold text-gray-400">대상</b>{audLabel(it)}
+          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-gray-500" title={audLabel(it)}>
+            <b className="shrink-0 font-semibold text-gray-400">대상</b>
+            <span className={`truncate ${audLabel(it) === "원문에 없음" ? "italic text-gray-400" : "text-gray-700"}`}>{audLabel(it)}</span>
+            {okv(it.verify_method) && short(it.verify_method) && <span className="hidden shrink-0 items-center gap-1.5 sm:inline-flex"><Dot />{short(it.verify_method)}</span>}
+          </span>
+          <span className="mt-1 flex min-w-0 items-center gap-1.5 md:hidden">
+            <Logo it={it} src={logo} size={18} />
+            <span className="truncate text-[12px] font-semibold text-gray-700">{src}</span>
+            <Place it={it} />
           </span>
         </span>
-        <span className="hidden md:block"><LvChip it={it} /></span>
-        <Stat it={it} />
-        <IconChevronRight size={18} stroke={2.2} aria-hidden="true" className={`hidden md:block transition-transform duration-150 ${open ? "rotate-90 text-navy" : "text-gray-400"}`} />
+
+        <Period it={it} />
+
+        {/* 출처 — 넓을 때만 따로 */}
+        <span className="hidden min-w-0 items-center gap-2 md:flex">
+          <Logo it={it} src={logo} />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-[12.5px] font-semibold text-gray-800">{src}</span>
+            <Place it={it} />
+          </span>
+        </span>
+        <IconChevronRight size={16} stroke={2.2} aria-hidden="true" className={`hidden transition-transform duration-150 md:block ${open ? "rotate-90 text-navy" : "text-gray-300"}`} />
       </button>
       {open && <Detail it={it} onReviewed={onReviewed} onNotice={onNotice} />}
     </div>
@@ -467,7 +592,7 @@ function Detail({ it, onReviewed, onNotice }: { it: Row; onReviewed: OnReviewed;
   }
 
   return (
-    <div className="grid gap-5 border-t border-gray-200 bg-gray-50/60 px-4 py-4 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:pl-[132px] md:pr-5">
+    <div className="grid gap-5 border-t border-gray-200 bg-gray-50/60 px-4 py-4 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:pl-[94px] md:pr-5">
       <div className="min-w-0">
         <H4>혜택</H4>
         <p className="mb-3.5 text-[15px] font-bold leading-normal text-gray-900">{it.benefit || it.title}</p>
@@ -551,7 +676,7 @@ function Detail({ it, onReviewed, onNotice }: { it: Row; onReviewed: OnReviewed;
         <div className="md:col-span-2 border-t border-dashed border-gray-200 pt-3">
           <H4>같은 캠페인 · 다른 채널 {it.kids.length}곳</H4>
           {it.kids.map((k) => (
-            <div key={k.id} className="grid grid-cols-[66px_1fr_auto] sm:grid-cols-[66px_1fr_110px_80px] items-center gap-3 py-1 text-[12.5px]">
+            <div key={k.id} className="grid grid-cols-[64px_1fr_auto] sm:grid-cols-[64px_1fr_110px_80px] items-center gap-3 py-1 text-[12.5px]">
               <Pow s={k.s} sl={k.sl} small />
               <span className="min-w-0 truncate text-gray-800">{k.one}<span className="ml-1.5 text-gray-400">{k.org}</span></span>
               <span className="hidden sm:block text-gray-500">{k.apply_until ? `${md(k.apply_until)}까지` : ""}</span>
