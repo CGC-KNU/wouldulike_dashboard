@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from "react";
 import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel } from "./hubApi";
@@ -374,14 +374,17 @@ export default function Hub() {
                   {shelf.t.mid.length > 0 && (
                     <>
                       <h3 className="mb-2 mt-6 text-[12px] font-extrabold tracking-[0.02em] text-gray-400">그다음 끌리는 것</h3>
-                      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                      <div className="grid grid-flow-dense grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
                         {shelf.t.mid.map((it, k) => (
-                          <Tile key={it.id} it={it} index={k} logo={logos[it.account]} color={baseColor(it, brand)} open={open === it.id} onOpen={() => toggle(it.id)} />
+                          <Fragment key={it.id}>
+                            <Tile it={it} index={k} logo={logos[it.account]} color={baseColor(it, brand)} open={open === it.id} onOpen={() => toggle(it.id)} />
+                            {/* 12/11 펼친 상세는 그 타일 바로 다음 줄에(맨 아래가 아니라) — 남는 칸은 dense 로 뒤 타일이 채움 */}
+                            {open === it.id && <div className="md:col-span-2 xl:col-span-3">{openIn([it])}</div>}
+                          </Fragment>
                         ))}
                       </div>
                     </>
                   )}
-                  {openIn(shelf.t.mid)}
                   {shelf.t.rest.length > 0 && (
                     <>
                       <h3 className="mb-2 mt-6 text-[12px] font-extrabold tracking-[0.02em] text-gray-400">나머지 여가 혜택 {shelf.t.rest.length}</h3>
