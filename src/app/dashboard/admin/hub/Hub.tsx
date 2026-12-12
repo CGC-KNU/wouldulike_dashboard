@@ -5,7 +5,7 @@ import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel, type HubUsed } from "./hubApi";
 import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
-import { audLabel, hasRange, hasUsed, inRange, isUrgent, kindOf, md, noPeriod, normRange, NO_RANGE, pull, quickRange, rangeFromQuery, rangeToQuery, tiers, type DateRange, type Kind } from "./pull";
+import { audLabel, hasRange, hasUsed, inRange, isUrgent, kindOf, md, noPeriod, normRange, NO_RANGE, POPUP_TOPIC, pull, quickRange, rangeFromQuery, rangeToQuery, tiers, type DateRange, type Kind } from "./pull";
 import { ScopeBar } from "./ScopeBar";
 import { baseColor, FeatureCard, MaterialPlain, Tile, useBrandColors } from "./Showcase";
 import { UsedBadge, UsedProvider } from "./Used";
@@ -180,7 +180,10 @@ export default function Hub() {
   const topics = useMemo(() => {
     const c = new Map<string, number>();
     scoped.filter(inLv).forEach((i) => c.set(i.topic || "기타", (c.get(i.topic || "기타") ?? 0) + 1));
-    return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7);
+    const top = [...c.entries()].sort((a, b) => b[1] - a[1]);
+    // 12/12 「팝업·굿즈」 칩은 건수가 적어도 늘 보이게(있을 때) — 맨 앞
+    const pop = top.filter(([t]) => t === POPUP_TOPIC);
+    return [...pop, ...top.filter(([t]) => t !== POPUP_TOPIC).slice(0, 7 - pop.length)];
   }, [scoped, inLv]);
   const list = useMemo(() => {
     const L = scoped.filter((i) => inLv(i) && (st === "all" || (st === "마감임박" ? isUrgent(i) : st === "기간없음" ? noPeriod(i) : i.status === st)) && (tp === "all" || (i.topic || "기타") === tp) && inRange(i, range) && (!usedOnly || hasUsed(i)));

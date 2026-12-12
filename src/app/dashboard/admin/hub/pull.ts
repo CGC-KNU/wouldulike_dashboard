@@ -60,6 +60,25 @@ export function heroCaption(i: HubItem): string {
   return "";
 }
 
+export const POPUP_TOPIC = "팝업·굿즈";
+/** 팝업 · 굿즈 — hub popup 칸(12/12), 없는 옛 스냅샷이면 분야로 */
+export const isPopup = (i: HubItem) => i.popup === true || (i.popup == null && i.topic === POPUP_TOPIC);
+/** 대구 · 대구경북 권역 — 팝업 끌림을 더 준다(민열님 12/12: 대구 먼저) */
+const DAEGYEONG = (i: HubItem) => i.region === "daegu" || i.region === "gyeongbuk" || i.zone === "daegyeong";
+export const POPUP_PULL_NEAR = 15;
+export const POPUP_PULL_FAR = 5;
+
+/** 「12/1~12/17」 */
+const span = (i: HubItem) => (i.apply_from && i.apply_until ? `${md(i.apply_from)}~${md(i.apply_until)}` : i.apply_until ? `~${md(i.apply_until)}` : i.apply_from ? `${md(i.apply_from)}~` : "");
+/** 팝업 카드 한 줄 — 기간 · 장소 · 굿즈 · 예약 · 증정(모르는 칸은 뺀다). 팝업이 아니면 "" */
+export function popupLine(i: HubItem): string {
+  if (!isPopup(i)) return "";
+  const p = i.popup_info ?? {};
+  const where = p.venue || (i.place ?? "") || "";
+  return [span(i), where, p.goods === true ? "굿즈 판매" : "", p.reserve === true ? "예약 필요" : p.reserve === false ? "예약 없이 입장" : "",
+    p.gift ? `현장 증정 ${p.gift}` : ""].filter(Boolean).join(" · ");
+}
+
 export interface PullCtx { hasLogo?: boolean; isNew?: boolean; kids?: number }
 
 /** 끌림 점수(대략 0~120). 클수록 크게 보인다 */
@@ -75,6 +94,7 @@ export function pull(i: HubItem, c: PullCtx = {}): number {
   if (noPeriod(i)) p -= 6;
   if (c.hasLogo) p += 10;
   if (i.image) p += 14;   // 12/11 사진이 있는 혜택이 소재로 더 끌림 — 큰 카드 · 타일로 먼저
+  if (isPopup(i)) p += DAEGYEONG(i) ? POPUP_PULL_NEAR : POPUP_PULL_FAR;   // 12/12 팝업 · 굿즈 — 대구 · 대구경북 +15, 그 밖 +5
   if (c.isNew) p += 4;
   p += 2 * Math.min(3, c.kids ?? 0);
   return Math.round(p * 10) / 10;
@@ -105,6 +125,7 @@ export function tiers<T extends HubItem>(rows: T[], score: (r: T) => number): { 
 export const TOPIC_COLOR: Record<string, string> = {
   식음료: "#E8590C", 패션뷰티: "#C2255C", 문화여가: "#6741D9", 교통여행: "#1971C2",
   테크: "#0C8599", 건강: "#2B8A3E", 금융지원: "#364FC7", 일자리: "#364FC7", 학습: "#364FC7",
+  "팝업·굿즈": "#F08C00",
 };
 export const NAVY = "#050072";
 

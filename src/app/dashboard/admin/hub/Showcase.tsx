@@ -5,7 +5,7 @@ import { IconCopy, IconCheck, IconExternalLink, IconPhotoDown } from "@tabler/ic
 import { focusRing } from "../_shared/ui";
 import type { HubItem } from "./hubApi";
 import { UsedBadge, UsedButton } from "./Used";
-import { audLabel, daysOf, dominant, heroCaption, imageMode, inkFor, isUrgent, copyLine, NAVY, noPeriod, periodText, TOPIC_COLOR } from "./pull";
+import { audLabel, daysOf, dominant, heroCaption, imageMode, inkFor, isPopup, isUrgent, copyLine, NAVY, noPeriod, periodText, popupLine, TOPIC_COLOR } from "./pull";
 
 /**
  * 허브 쇼케이스(1211 v2) — 끌리는 혜택을 크게. 피처 카드와 중간 타일.
@@ -156,6 +156,7 @@ function PeriodBadge({ it, big }: { it: HubItem; big?: boolean }) {
 function Badges({ it }: { it: ShowRow }) {
   return (
     <>
+      {isPopup(it) && <span className="shrink-0 rounded-full bg-[#FFF4E0] px-2 py-[3px] text-[10.5px] font-extrabold text-[#8A4B00] [:root[data-theme=dark]_&]:bg-amber-400/15 [:root[data-theme=dark]_&]:text-amber-200">팝업</span>}
       {it.isNew && <span className="shrink-0 rounded-full bg-[#D92D20] px-2 py-[3px] text-[10.5px] font-extrabold text-white">새로</span>}
       {it.kids.length > 0 && <span className="shrink-0 rounded-full bg-navy/[0.07] px-2 py-[3px] text-[10.5px] font-extrabold text-navy">채널 {it.kids.length + 1}곳</span>}
     </>
@@ -234,7 +235,7 @@ export function FeatureCard({ it, logo, color, big, open, index, onOpen }: { it:
           {cr && <figcaption className={`truncate border-b border-gray-100 font-medium text-gray-500 ${big ? "px-4 py-1.5 text-[11px]" : "px-3 py-1 text-[10.5px]"}`}>{cr}</figcaption>}
         </figure>
         <div className={`flex min-w-0 flex-1 flex-col ${big ? "justify-center gap-2.5 p-4 sm:p-6 lg:flex-none lg:justify-start lg:gap-2 lg:p-5" : "gap-1.5 p-3 sm:p-3.5"}`}>
-          {(photo || it.isNew || it.kids.length > 0) && (
+          {(photo || it.isNew || it.kids.length > 0 || isPopup(it)) && (
             <span className="flex flex-wrap items-center gap-1.5">
               {photo && <HeroChip it={it} color={color} big={big} />}
               <Badges it={it} />
@@ -244,6 +245,7 @@ export function FeatureCard({ it, logo, color, big, open, index, onOpen }: { it:
             className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[18px] focus-visible:after:ring-[3px] focus-visible:after:ring-inset focus-visible:after:ring-periwinkle">
             <span className={`block overflow-hidden font-bold leading-[1.35] tracking-[-0.02em] text-gray-900 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] ${big ? "text-[17px] sm:text-[22px]" : "text-[14px] sm:text-[15px]"}`}>{it.one}</span>
           </button>
+          {popupLine(it) && <span className={`block truncate font-semibold text-gray-600 ${big ? "text-[13.5px]" : "text-[12px]"}`}>{popupLine(it)}</span>}
           {aud !== "원문에 없음" && <span className={`block truncate font-medium text-gray-500 ${big ? "text-[13.5px]" : "text-[12px]"}`}>대상 {aud}</span>}
           <UsedBadge it={it} className="relative z-10 self-start" />
           <span className={`mt-auto flex min-w-0 items-center gap-1.5 ${big ? "pt-2" : "pt-1.5"}`}>
@@ -293,6 +295,7 @@ export function Tile({ it, logo, color, open, index, onOpen }: { it: ShowRow; lo
             className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[14px] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-periwinkle">
             <span className="block overflow-hidden text-[14px] font-bold leading-snug tracking-[-0.015em] text-gray-900 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]">{it.one}</span>
           </button>
+          {popupLine(it) && <span className="truncate text-[11.5px] font-semibold text-gray-600">{popupLine(it)}</span>}
           <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-gray-500">
             <Mark it={it} src={logo} size={16} />
             <b className="max-w-[55%] shrink-0 truncate font-bold text-gray-700">{it.org || it.provider || it.account}</b>

@@ -95,6 +95,23 @@ export interface HubItem {
   image_credit?: string | null;
   /** 이미지 이용 조건 — kogl-1 공공누리 1유형(출처표시) · kogl-3 3유형(출처표시 · 변경금지). 인스타 썸네일은 없음 */
   image_license?: "kogl-1" | "kogl-3" | string | null;
+  // 팝업 · 굿즈(1212 hub wt/popup, hub_api_regions.md §1) — 없는 옛 스냅샷이면 topic 「팝업·굿즈」로 본다
+  /** 매장 · 장소 이름(스냅샷 place) */
+  place?: string | null;
+  /** 팝업 · 굿즈 행사 — 할인이 없어도 정보 자체가 혜택 */
+  popup?: boolean | null;
+  /** 팝업일 때만. brand 운영 브랜드 · addr 장소 주소 · goods 굿즈 판매 · reserve 입장 예약 · gift 현장 증정 · venue 장소 이름 · region_by 지역 근거 */
+  popup_info?: HubPopupInfo | null;
+}
+
+export interface HubPopupInfo {
+  brand?: string | null;
+  addr?: string | null;
+  goods?: boolean | null;
+  reserve?: boolean | null;
+  gift?: string | null;
+  venue?: string | null;
+  region_by?: "addr" | "venue" | "text" | null;
 }
 
 /** 지역 · 학교 목록과 출처 요약(선택, hub_api_regions.md §2). 없으면 데이터 건수만으로 커버리지를 그린다 */
