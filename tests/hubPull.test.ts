@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HubItem, HubUsed } from "../src/app/dashboard/admin/hub/hubApi";
-import { cleanChannel, contrast, copyLine, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, heroCaption, imageMode, inkFor, kindOf, pctOf, pull, tiers } from "../src/app/dashboard/admin/hub/pull";
+import { cleanChannel, contrast, copyLine, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, FEATURE_MAX, heroCaption, imageCredit, imageMode, inkFor, isStudent, KIND_LABEL, kindOf, pctOf, pull, tiers } from "../src/app/dashboard/admin/hub/pull";
 
 /** 허브 끌림(1211) — 끌림 점수 · 세 칸 나누기 · 브랜드 색 대비. 데이터는 지어낸 것이다 */
 
@@ -41,10 +41,10 @@ test("끌림 — 여가가 같은 세기의 공공보다, 무료 · 임박 · �
   assert.ok(pull(item({ kind: "leisure", dday: null, status: "미상" })) < pull(item({ kind: "leisure", dday: 20 })));
 });
 
-test("세 칸 — 피처 5 · 중간 9 까지, 같은 계정은 피처 1장 · 중간 2장", () => {
+test("세 칸 — 피처(갤러리) FEATURE_MAX · 중간 9 까지, 같은 계정은 피처 1장 · 중간 2장", () => {
   const rows = Array.from({ length: 30 }, (_, k) => item({ account: k < 10 ? "cu" : `a${k}`, kind: "leisure", s: 95, sl: "무료", dday: k < 10 ? 2 : 20 }));
   const t = tiers(rows, (r) => pull(r, { hasLogo: true }));
-  assert.equal(t.feature.length, 5);
+  assert.equal(t.feature.length, FEATURE_MAX);
   assert.equal(t.mid.length, 9);
   assert.equal(t.feature.length + t.mid.length + t.rest.length, 30);
   assert.equal(t.feature.filter((r) => r.account === "cu").length, 1);
@@ -85,6 +85,12 @@ test("카드 이미지 — kogl-3(변경금지)은 contain, 나머지는 cover, 
   assert.equal(imageMode(item({ image: "https://tong.visitkorea.or.kr/a.jpg", image_license: "kogl-3" })), "contain");
   assert.equal(imageMode(item({ image: "https://tong.visitkorea.or.kr/a.jpg", image_license: "kogl-1" })), "cover");
   assert.equal(imageMode(item({ image: "https://bk.s3.ap-northeast-2.amazonaws.com/hub/img/a.jpg" })), "cover");
+  // 12/12 TourAPI 원문 유형 Type3 · 유형 모르는 관광공사 사진은 자르지 않는다. 출처는 비어도 「한국관광공사」
+  assert.equal(imageMode(item({ image: "https://tong.visitkorea.or.kr/a.jpg", image_license: "Type3" })), "contain");
+  assert.equal(imageMode(item({ account: "tourapi", image: "https://tong.visitkorea.or.kr/a.jpg" })), "contain");
+  assert.equal(imageCredit(item({ account: "tourapi", image: "https://tong.visitkorea.or.kr/a.jpg" })), "이미지 한국관광공사");
+  assert.equal(imageCredit(item({ image: "https://bk.s3.ap-northeast-2.amazonaws.com/hub/img/a.jpg", image_credit: "인스타그램 @cu" })), "이미지 인스타그램 @cu");
+  assert.equal(imageCredit(item({})), "");
 });
 
 /* ── 날짜 범위(1211) ── */
@@ -184,4 +190,21 @@ test("팝업 한 줄 — 기간 · 장소 · 굿즈 · 예약 · 증정, 모르�
     "~12/31 · 트렌드팟 성수 · 예약 없이 입장");
   assert.equal(popupLine(item({ topic: "식음료" })), "");
   assert.doesNotMatch(popupLine(it), /\p{Extended_Pictographic}/u);
+});
+
+test("12/12 부류 화면 이름 — leisure 는 「문화·여가」", () => {
+  assert.equal(KIND_LABEL.leisure, "문화·여가");
+});
+
+test("12/12 대학생 먼저 — 같은 부류 안에서 대학생 대상이 일반 20대 · 청년 대상보다 위, 부류 순서는 그대로", () => {
+  assert.equal(isStudent(item({ student: true })), true);
+  assert.equal(isStudent(item({ student: false, layer: "campus" })), false);   // 백엔드 칸이 먼저
+  assert.equal(isStudent(item({ layer: "campus" })), true);
+  assert.equal(isStudent(item({ audience: "경북대 자율전공학부 학우 전체" })), true);
+  assert.equal(isStudent(item({ audience: "전체", verify_method: "학생증 제시" })), true);
+  assert.equal(isStudent(item({ audience: "누구나 (대학생 한정 아님)" })), false);
+  assert.equal(isStudent(item({ audience: "만 19~34세 청년" })), false);
+  const base = { kind: "leisure" as const, s: 80, sl: "30%" };
+  assert.ok(pull(item({ ...base, student: true })) > pull(item({ ...base, audience: "20대" })));
+  assert.ok(pull(item({ kind: "leisure", s: 80, sl: "30%", audience: "20대" })) > pull(item({ kind: "public", s: 80, sl: "30%", student: true })));
 });

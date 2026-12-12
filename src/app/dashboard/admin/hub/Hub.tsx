@@ -5,9 +5,9 @@ import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel, type HubUsed } from "./hubApi";
 import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
-import { audLabel, hasRange, hasUsed, inRange, isUrgent, kindOf, md, noPeriod, normRange, NO_RANGE, POPUP_TOPIC, pull, quickRange, rangeFromQuery, rangeToQuery, tiers, type DateRange, type Kind } from "./pull";
+import { audLabel, hasRange, hasUsed, inRange, isUrgent, KIND_LABEL, kindOf, md, noPeriod, normRange, NO_RANGE, POPUP_TOPIC, pull, quickRange, rangeFromQuery, rangeToQuery, tiers, type DateRange, type Kind } from "./pull";
 import { ScopeBar } from "./ScopeBar";
-import { baseColor, FeatureCard, MaterialPlain, Tile, useBrandColors } from "./Showcase";
+import { baseColor, FeatureCard, Gallery, GALLERY_CELL, MaterialPlain, Tile, useBrandColors } from "./Showcase";
 import { UsedBadge, UsedProvider } from "./Used";
 
 /**
@@ -16,8 +16,8 @@ import { UsedBadge, UsedProvider } from "./Used";
  *
  *   위 범위 막대(1211 개편): 전국 → 지역 → 학교 → 학과를 칩 한 줄로 좁힌다. 시도 커버리지 · 학교 검색(운영 도구)은 「다른 지역 · 학교」에 접어 둔다.
  *   거르기 한 줄: 분야 칩 + 층 · 기간 · 정렬 선택.
- *   기본 보기(끌림 순 · 소재용, 1211 민열님 「그냥 나열」 피드백): 여가 먼저, 공공은 따로 구획.
- *     여가는 끌림 점수(pull.ts)로 피처 카드(브랜드 색 · 로고 · 큰 숫자) → 중간 타일 → 촘촘한 목록. 공공은 목록.
+ *   기본 보기(끌림 순 · 소재용, 1211 민열님 「그냥 나열」 피드백): 문화·여가 먼저, 공공은 따로 구획.
+ *     문화·여가는 끌림 점수(pull.ts)로 피처 카드(가로 갤러리 · 자동 넘김, 12/12) → 중간 타일 → 촘촘한 목록. 공공은 목록.
  *     카드마다 「소재로 쓰기」 — 카피 한 줄 · 원문 · PNG. 마케팅팀이 여기서 소재를 가져간다.
  *   다른 정렬(앱과 같은 순서 등) · 검수 대기는 예전처럼 한 줄 카드 목록. 한 줄 카드는 「혜택 → 대상 → 기간 → 출처」 순서.
  *   같은 캠페인(group_key)은 가장 센 줄 하나로 묶고 펼치면 채널별. 검수 대기는 J/K · A · 1~4 단축키로 한 장씩.
@@ -197,7 +197,7 @@ export default function Hub() {
     };
     return L.sort(cmp[sort]);
   }, [scoped, inLv, st, tp, sort, score, range, usedOnly]);
-  /** 끌림 순 보기 — 여가(피처 · 중간 · 목록) / 공공(목록) */
+  /** 끌림 순 보기 — 문화·여가(피처 · 중간 · 목록) / 공공(목록) */
   const shelf = useMemo(() => {
     const leisure = list.filter((i) => kindOf(i) === "leisure");
     return { leisure, pub: list.filter((i) => kindOf(i) === "public"), t: tiers(leisure, score) };
@@ -382,28 +382,30 @@ export default function Hub() {
             )
           ) : curated ? (
             <>
-              {/* 여가 — 피처 → 중간 타일 → 목록 */}
+              {/* 문화·여가 — 피처(가로 갤러리) → 중간 타일 → 목록 */}
               {shelf.leisure.length > 0 && (
                 <section aria-labelledby="hub-leisure" className="mb-9">
                   <ShelfHead id="hub-leisure" kind="leisure" n={shelf.leisure.length} />
                   {shelf.t.feature.length > 0 && (
-                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4 lg:grid-flow-dense">
+                    <Gallery label="끌리는 문화·여가 혜택" count={shelf.t.feature.length} paused={shelf.t.feature.some((it) => it.id === open)}>
                       {shelf.t.feature.map((it, k) => (
-                        <FeatureCard key={it.id} it={it} index={k} big={k === 0} logo={logos[it.account]} color={baseColor(it, brand)}
-                          open={open === it.id} onOpen={() => toggle(it.id)} />
+                        <div key={it.id} className={GALLERY_CELL}>
+                          <FeatureCard it={it} index={k} logo={logos[it.account]} color={baseColor(it, brand)}
+                            open={open === it.id} onOpen={() => toggle(it.id)} />
+                        </div>
                       ))}
-                    </div>
+                    </Gallery>
                   )}
                   {openIn(shelf.t.feature)}
                   {shelf.t.mid.length > 0 && (
                     <>
                       <h3 className="mb-2 mt-6 text-[12px] font-extrabold tracking-[0.02em] text-gray-400">그다음 끌리는 것</h3>
-                      <div className="grid grid-flow-dense grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                      <div className="grid grid-flow-dense grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                         {shelf.t.mid.map((it, k) => (
                           <Fragment key={it.id}>
                             <Tile it={it} index={k} logo={logos[it.account]} color={baseColor(it, brand)} open={open === it.id} onOpen={() => toggle(it.id)} />
                             {/* 12/11 펼친 상세는 그 타일 바로 다음 줄에(맨 아래가 아니라) — 남는 칸은 dense 로 뒤 타일이 채움 */}
-                            {open === it.id && <div className="md:col-span-2 xl:col-span-3">{openIn([it])}</div>}
+                            {open === it.id && <div className="sm:col-span-2 xl:col-span-3 2xl:col-span-4">{openIn([it])}</div>}
                           </Fragment>
                         ))}
                       </div>
@@ -411,7 +413,7 @@ export default function Hub() {
                   )}
                   {shelf.t.rest.length > 0 && (
                     <>
-                      <h3 className="mb-2 mt-6 text-[12px] font-extrabold tracking-[0.02em] text-gray-400">나머지 여가 혜택 {shelf.t.rest.length}</h3>
+                      <h3 className="mb-2 mt-6 text-[12px] font-extrabold tracking-[0.02em] text-gray-400">나머지 문화·여가 혜택 {shelf.t.rest.length}</h3>
                       {rows(moreL ? shelf.t.rest : shelf.t.rest.slice(0, LIST_SHOWN))}
                       {shelf.t.rest.length > LIST_SHOWN && <More open={moreL} n={shelf.t.rest.length - LIST_SHOWN} onClick={() => setMoreL(!moreL)} />}
                     </>
@@ -439,8 +441,8 @@ export default function Hub() {
           )}
 
           <p className="mt-8 max-w-[760px] text-[11.5px] leading-relaxed text-gray-500">
-            끌림 순은 마케팅 소재용입니다 — 여가를 먼저, 그 안에서 무료 · 1+1 · 큰 할인율 · 마감 임박 · 브랜드 로고가 있는 것을 크게 보여 줍니다. 같은 계정은 큰 카드 한 장까지만.
-            앱 혜택 탭과 같은 순서는 정렬에서 「앱과 같은 순서」를 고르세요 — 우리 매장 → 여가 → 공공, 같은 부류 안에서 혜택 강한 순이고 마감 3일 이내는 같은 등급 안에서만 위로 올립니다.
+            끌림 순은 마케팅 소재용입니다 — 문화·여가를 먼저, 그 안에서 대학생 대상 · 무료 · 1+1 · 큰 할인율 · 마감 임박 · 브랜드 로고가 있는 것을 크게 보여 줍니다. 같은 계정은 맨 위 갤러리에 한 장까지만.
+            앱 혜택 탭과 같은 순서는 정렬에서 「앱과 같은 순서」를 고르세요 — 우리 매장 → 문화·여가 → 공공, 같은 부류 안에서 대학생 대상(학생회 제휴 · 학우 · 재학 · 학생증 인증)이 먼저, 그다음 혜택 강한 순이고 마감 3일 이내는 같은 등급 안에서만 위로 올립니다.
             「다른 지역 · 학교」의 시도 커버리지에서 점선 칸은 아직 출처가 없는 곳입니다 — 그곳 학생회 · 학교 · 지자체 계정을 넣는 것이 다음 할 일입니다.
           </p>
         </section>
@@ -504,8 +506,8 @@ function Select({ label, value, onChange, options }: { label: string; value: str
 }
 
 const SHELF: Record<Kind, { title: string; sub: string; bar: string }> = {
-  leisure: { title: "여가", sub: "대학생이 바로 쓰는 할인 · 무료 · 문화 — 끌리는 것일수록 크게", bar: "bg-[#E8590C]" },
-  public: { title: "공공 · 지원", sub: "장학 · 지원금 · 취창업 — 촘촘한 목록", bar: "bg-navy [:root[data-theme=dark]_&]:bg-[#9A9CF2]" },
+  leisure: { title: KIND_LABEL.leisure, sub: "대학생이 바로 쓰는 할인 · 무료 · 문화 — 끌리는 것일수록 크게", bar: "bg-[#E8590C]" },
+  public: { title: KIND_LABEL.public, sub: "장학 · 지원금 · 취창업 — 촘촘한 목록", bar: "bg-navy [:root[data-theme=dark]_&]:bg-[#9A9CF2]" },
 };
 function ShelfHead({ id, kind, n }: { id: string; kind: Kind; n: number }) {
   const h = SHELF[kind];
