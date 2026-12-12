@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HubItem, HubUsed } from "../src/app/dashboard/admin/hub/hubApi";
-import { cleanChannel, contrast, copyLine, hasUsed, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, heroCaption, imageMode, inkFor, kindOf, pctOf, pull, tiers } from "../src/app/dashboard/admin/hub/pull";
+import { cleanChannel, contrast, copyLine, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, heroCaption, imageMode, inkFor, kindOf, pctOf, pull, tiers } from "../src/app/dashboard/admin/hub/pull";
 
 /** 허브 끌림(1211) — 끌림 점수 · 세 칸 나누기 · 브랜드 색 대비. 데이터는 지어낸 것이다 */
 
@@ -161,4 +161,27 @@ test("사용 기록 — 최근 · 있음 · 한 줄 · 채널 정리 · 오늘 �
   assert.equal(cleanChannel("가".repeat(30)).length, 20);
   assert.deepEqual([...USED_CHANNELS], ["인스타", "릴스", "카드뉴스", "블로그", "기타"]);
   assert.equal(localDay(new Date(2026, 11, 1)), "2026-12-01");
+});
+
+test("팝업 · 굿즈(1212) — 끌림 대구 · 대구경북 +15 · 그 밖 +5, 칸 없는 옛 스냅샷은 분야로", () => {
+  const base = { kind: "leisure" as const, s: 40, sl: "팝업" };
+  const plain = pull(item({ ...base, region: "daegu" }));
+  assert.equal(pull(item({ ...base, region: "daegu", popup: true })), plain + 15);
+  assert.equal(pull(item({ ...base, region: "gyeongbuk", popup: true })), pull(item({ ...base, region: "gyeongbuk" })) + 15);
+  assert.equal(pull(item({ ...base, zone: "daegyeong", popup: true })), pull(item({ ...base, zone: "daegyeong" })) + 15);
+  assert.equal(pull(item({ ...base, region: "seoul", popup: true })), pull(item({ ...base, region: "seoul" })) + 5);
+  assert.equal(pull(item({ ...base, popup: true })), pull(item(base)) + 5);   // 전국
+  assert.ok(isPopup(item({ topic: "팝업·굿즈" })));
+  assert.ok(!isPopup(item({ topic: "팝업·굿즈", popup: false })));             // hub 가 준 값이 먼저
+  assert.ok(!isPopup(item({ topic: "식음료" })));
+});
+
+test("팝업 한 줄 — 기간 · 장소 · 굿즈 · 예약 · 증정, 모르는 칸은 뺀다 · 이모지 없음", () => {
+  const it = item({ popup: true, apply_from: "2026-12-01", apply_until: "2026-12-17", place: "9층",
+    popup_info: { venue: "더현대 대구", goods: true, reserve: true, gift: "포토카드" } });
+  assert.equal(popupLine(it), "12/01~12/17 · 더현대 대구 · 굿즈 판매 · 예약 필요 · 현장 증정 포토카드");
+  assert.equal(popupLine(item({ popup: true, apply_until: "2026-12-31", place: "트렌드팟 성수", popup_info: { reserve: false } })),
+    "~12/31 · 트렌드팟 성수 · 예약 없이 입장");
+  assert.equal(popupLine(item({ topic: "식음료" })), "");
+  assert.doesNotMatch(popupLine(it), /\p{Extended_Pictographic}/u);
 });
