@@ -66,7 +66,7 @@ export interface HubItem {
   /** 사용한 소재 기록(1211, 백엔드 #251) — 없으면 칸이 없다 */
   used?: HubUsed[];
   // 백엔드가 읽을 때마다 센다(1211) — 앱 공개 읽기(/api/hub/app/items/)와 같은 정렬 점수 · 같은 「대상」 글
-  /** 정렬 점수: 우리 매장 1000 + 혜택 세기 s, 마감 3일 이내면 s 에 +9(그 등급 구간 위끝까지만). 클수록 위 */
+  /** 정렬 점수: 우리 매장 1000 + 부류 + 대학생 + 혜택 세기 s, 마감 3일 이내면 s 에 +9(그 등급 구간 위끝까지만). 클수록 위 */
   rank?: number;
   /** 오늘(KST) 기준 마감까지 남은 날 — 스냅샷 dday 는 올린 때 기준이라 낡는다 */
   days_left?: number | null;
@@ -85,8 +85,10 @@ export interface HubItem {
   /** 학과 · 단과대 키(dept 층일 때만), 예: '<school_code>.eng' */
   unit_code?: string | null;
   // 부류(1211 wt/leisure, hub_api_regions.md §1) — 없으면 pull.ts kindOf 가 출처 · 분야로 짐작
-  /** leisure 여가(할인 · 무료 · 문화) · public 공공(장학 · 지원금 · 취창업) */
+  /** leisure 문화·여가(할인 · 무료 · 문화) · public 공공(장학 · 지원금 · 취창업) */
   kind?: "leisure" | "public" | null;
+  /** 대상이 대학생(학생회 제휴 · 학우 · 재학 · 학생증 인증 · 학과 층) — 같은 부류 안에서 일반 20대 · 청년 대상보다 위(백엔드 rank +101, 12/12) */
+  student?: boolean | null;
   /** 공공 안 특정 집단 대상 장학금 — 맨 뒤 */
   narrow?: boolean | null;
   /** 대표 이미지(축제 firstimage · 인스타 썸네일, hub_api_regions.md §1). 없으면 칸이 없다 — 오면 피처 카드가 쓴다 */

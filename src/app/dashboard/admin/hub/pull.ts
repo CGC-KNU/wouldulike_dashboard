@@ -2,7 +2,7 @@
  * 허브 「끌림」 — 마케팅팀이 소재로 가져다 쓸 혜택을 화면에서 고른다 (1211 민열님: 「그냥 나열」 → 끌리는 것일수록 크게).
  *
  * 백엔드 rank(앱 순서)와는 따로 센다. rank 는 학생 앱의 공정한 순서이고, 이 점수는 「광고 소재로 눈길을 끄나」다.
- *   부류(여가 > 공공) · 세기 s · 무료 · 1+1 · 큰 할인율 · 마감 임박 · 브랜드 로고 · 오늘 새로 · 여러 채널이 같이 민 캠페인.
+ *   부류(문화·여가 > 공공) · 대학생 대상 · 세기 s · 무료 · 1+1 · 큰 할인율 · 마감 임박 · 브랜드 로고 · 오늘 새로 · 여러 채널이 같이 민 캠페인.
  * 점수로 세 칸에 나눈다: 피처(큰 카드) → 중간 격자 → 촘촘한 목록. 같은 계정은 피처 1장 · 중간 2장까지만(편의점 한 곳이 다 차지하지 않게).
  *
  * 브랜드 색: 로고(data URL)에서 가장 많은 채도 높은 색을 뽑고, 없으면 분야 색. 글자색은 대비 4.5:1 이 나오게 고른다.
@@ -30,6 +30,21 @@ export function kindOf(i: HubItem): Kind {
   if (i.account === "gov24" || i.layer === "public") return "public";
   return PUBLIC_TOPIC.test(i.topic ?? "") ? "public" : "leisure";
 }
+
+/** 부류 화면 이름 — 내부 값 leisure 는 그대로(12/12 민열님 「여가」 → 「문화·여가」) */
+export const KIND_LABEL: Record<Kind, string> = { leisure: "문화·여가", public: "공공 · 지원" };
+
+/** 대상이 대학생인가(12/12) — 백엔드 student 칸(hub.is_student), 옛 백엔드면 학생회 제휴 · 학과 층 · 대상 글로 짐작 */
+const STUDENT = /학우|재학|휴학|대학\(?원\)?생|학생증|학생 인증|학생회|대학생/;
+const STUDENT_NOT = /한정 아님|아니어도|누구나/;
+export function isStudent(i: HubItem): boolean {
+  if (typeof i.student === "boolean") return i.student;
+  if (i.layer === "campus" || i.scope_level === "dept") return true;
+  const aud = i.audience ?? "";
+  return (STUDENT.test(aud) && !STUDENT_NOT.test(aud)) || /학생증|학생 인증|재학/.test(i.verify_method ?? "");
+}
+/** 끌림 가산 — 같은 부류 안에서 대학생 대상을 일반 20대 · 청년 대상보다 위로(부류 몫 30 보다 작게 — 부류 순서는 그대로) */
+export const STUDENT_PULL = 14;
 
 /** 세기 글에서 할인율 — 「63%」 「최대 50%」 */
 export function pctOf(sl: string | null | undefined): number | null {
@@ -85,6 +100,7 @@ export interface PullCtx { hasLogo?: boolean; isNew?: boolean; kids?: number }
 export function pull(i: HubItem, c: PullCtx = {}): number {
   let p = kindOf(i) === "leisure" ? 30 : 0;
   if (i.narrow) p -= 15;
+  if (isStudent(i)) p += STUDENT_PULL;
   p += Math.max(0, Math.min(100, i.s ?? 0)) * 0.4;
   if (isFreeish(i)) p += 18;
   const pct = pctOf(i.sl);
@@ -100,7 +116,7 @@ export function pull(i: HubItem, c: PullCtx = {}): number {
   return Math.round(p * 10) / 10;
 }
 
-export const FEATURE_MAX = 5;
+export const FEATURE_MAX = 10;   // 12/12 피처는 가로 갤러리 — 한 줄에 넘겨 보므로 더 담는다
 export const MID_MAX = 9;
 const FEATURE_MIN = 70;
 const MID_MIN = 52;
@@ -187,11 +203,19 @@ export function dominant(px: ArrayLike<number>): string | null {
 }
 
 /** 소재 카피 한 줄 — 제목 · 대상 · 기간 */
-/** 카드 사진 칸에 그리는 법 — kogl-3(공공누리 변경금지)은 자르기 없이 원본 비율 그대로(contain),
- *  나머지는 칸을 채운다(cover). 어느 쪽이든 덮개 · 글자를 얹지 않는다(12/11 v2). 출처 표기는 사진 칸 아래 늘 */
+/** 카드 사진 칸에 그리는 법 — kogl-3(공공누리 변경금지 · TourAPI Type3)은 자르기 없이 원본 비율 그대로(contain),
+ *  관광공사 사진인데 유형을 모르면 변경금지로 본다(12/12). 나머지는 칸을 채운다(cover). 덮개 · 글자는 얹지 않는다. 출처 표기는 사진 칸 아래 늘 */
 export function imageMode(i: HubItem): "none" | "cover" | "contain" {
   if (!i.image) return "none";
-  return i.image_license === "kogl-3" ? "contain" : "cover";
+  if (i.image_license === "kogl-3" || i.image_license === "Type3") return "contain";
+  return isTour(i) && !i.image_license ? "contain" : "cover";
+}
+const isTour = (i: HubItem) => i.account === "tourapi" || /^https:\/\/tong\.visitkorea\.or\.kr\//.test(i.image ?? "");
+/** 사진 출처 표기 — 관광공사 사진은 표기가 비어 있어도 「한국관광공사」 */
+export function imageCredit(i: HubItem): string {
+  if (imageMode(i) === "none") return "";
+  const c = (i.image_credit ?? "").trim() || (isTour(i) ? "한국관광공사" : "");
+  return c ? `이미지 ${c}` : "";
 }
 
 export function copyLine(i: HubItem): string {
