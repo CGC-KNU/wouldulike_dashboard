@@ -91,6 +91,8 @@ export interface HubItem {
   student?: boolean | null;
   /** 혜택 4단계(12/13, 백엔드 hub.tier) — 1 대학생 · 20대 · 브랜드 + 팝업 · 2 캠퍼스 · 지역 · 3 학생회 · 4 공공 · 지원사업. 없으면 pull.ts tierOf 가 짐작 */
   tier?: 1 | 2 | 3 | 4 | null;
+  /** 12/14 대학생과의 거리 — far 는 쓸모는 있지만 대학생이 당장 누릴 혜택과 거리가 있어 승인만 한 것(백엔드 rank 가 같은 단계 맨 뒤로) */
+  fit?: "near" | "far" | null;
   /** 공공 안 특정 집단 대상 장학금 — 맨 뒤 */
   narrow?: boolean | null;
   /** 대표 이미지(축제 firstimage · 인스타 썸네일, hub_api_regions.md §1). 없으면 칸이 없다 — 오면 피처 카드가 쓴다 */

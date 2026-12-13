@@ -2348,7 +2348,7 @@ const PRODUCTS: {
   },
   {
     key: "hubble",
-    name: "Hubble",
+    name: "Hubble V2",
     subtitle: "파트너 탐색",
     description: "전국 대학가 지도 · 정문 1km 매장 · 적합도 · 후보 추가",
     tabs: ["hubble-map", "hubble-watch"],
@@ -2356,8 +2356,8 @@ const PRODUCTS: {
   },
   {
     key: "aether",
-    name: "Aether",
-    subtitle: "관리 및 운영",
+    name: "Houston",
+    subtitle: "관제 · 운영",
     description: "푸시알림 · 식당알림 · 쿠폰 코드 발급 · 재무 · 관리자 설정",
     tabs: ["notifications", "restaurant-notifications", "coupon-codes", "finance-overview", "finance-glossary", "finance-income", "finance-expense", "settings"],
     ready: true,
