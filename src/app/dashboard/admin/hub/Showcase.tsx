@@ -160,6 +160,7 @@ function Badges({ it }: { it: ShowRow }) {
       {isPopup(it) && <span className="shrink-0 rounded-full bg-[#FFF4E0] px-2 py-[3px] text-[10.5px] font-extrabold text-[#8A4B00] [:root[data-theme=dark]_&]:bg-amber-400/15 [:root[data-theme=dark]_&]:text-amber-200">팝업</span>}
       {it.isNew && <span className="shrink-0 rounded-full bg-[#D92D20] px-2 py-[3px] text-[10.5px] font-extrabold text-white">새로</span>}
       {it.kids.length > 0 && <span className="shrink-0 rounded-full bg-navy/[0.07] px-2 py-[3px] text-[10.5px] font-extrabold text-navy">채널 {it.kids.length + 1}곳</span>}
+      {it.fit === "far" && <span data-noexport="" title="쓸모는 있지만 대학생이 당장 누릴 혜택과는 거리가 있어 같은 단계 맨 뒤로 보냅니다" className="shrink-0 rounded-full bg-gray-100 px-2 py-[3px] text-[10.5px] font-semibold text-gray-400">거리 있음</span>}
     </>
   );
 }

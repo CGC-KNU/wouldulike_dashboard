@@ -5,7 +5,7 @@ import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel, type HubUsed } from "./hubApi";
 import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
-import { audLabel, councilOnly, foldSub, powTier, hasRange, hasUsed, inRange, isUrgent, md, noPeriod, normRange, NO_RANGE, POPUP_TOPIC, pull, quickRange, rangeFromQuery, rangeToQuery, SUB_LABEL, subOf, SUBS, TIER_LABEL, TIERS, tierOf, type DateRange, type Sub, type Tier } from "./pull";
+import { audLabel, councilOnly, foldSub, powTier, hasRange, hasUsed, inRange, isStudent, isUrgent, md, noPeriod, normRange, NO_RANGE, POPUP_TOPIC, pull, quickRange, rangeFromQuery, rangeToQuery, SUB_LABEL, subOf, SUBS, TIER_LABEL, TIERS, tierOf, type DateRange, type Sub, type Tier } from "./pull";
 import { ScopeBar } from "./ScopeBar";
 import { baseColor, FeatureCard, MaterialPlain, useBrandColors } from "./Showcase";
 import { UsedBadge, UsedProvider } from "./Used";
@@ -128,7 +128,21 @@ export default function Hub() {
     const q = rangeToQuery(window.location.search.slice(1), n);
     window.history.replaceState(null, "", `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`);
   }, []);
-  useEffect(() => { setRangeState(rangeFromQuery(window.location.search.slice(1))); }, []);
+  /** 12/14 「전체 | 대학생 전용」 — 대학생이면 누구나 받는 것만(학생회 제휴 제외, pull.ts isStudent = 백엔드 student). URL ?only=student 로 새로고침해도 남는다 */
+  const [stuOnly, setStuOnlyState] = useState(false);
+  const setStuOnly = useCallback((v: boolean) => {
+    setStuOnlyState(v);
+    setOpen(null);
+    const p = new URLSearchParams(window.location.search.slice(1));
+    if (v) p.set("only", "student"); else p.delete("only");
+    const q = p.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`);
+  }, []);
+  useEffect(() => {
+    const q = window.location.search.slice(1);
+    setRangeState(rangeFromQuery(q));
+    setStuOnlyState(new URLSearchParams(q).get("only") === "student");
+  }, []);
 
   /** 사용함 저장 · 되돌리기 응답을 그 항목에 바로 반영 — 다시 불러오지 않는다 */
   const applyUsed = useCallback((id: number, used: HubUsed[]) => {
@@ -150,7 +164,9 @@ export default function Hub() {
   const live = useMemo(() => (items ?? []).filter((i) => i.status !== "마감"), [items]);
   const isPub = (i: HubItem) => (i.review_state === "auto" || i.review_state === "approved") && (i.useful ?? 0) >= 2;
   /** 지금 보기(게시 중 / 검수 대기)의 항목 — 묶기 전. 커버리지 · 단위 건수는 여기서 묶음 수로 센다 */
-  const base = useMemo(() => live.filter((i) => (pendingMode ? i.review_state === "pending" : isPub(i))), [live, pendingMode]);
+  const pool = useMemo(() => live.filter((i) => (pendingMode ? i.review_state === "pending" : isPub(i))), [live, pendingMode]);
+  const base = useMemo(() => (stuOnly ? pool.filter(isStudent) : pool), [pool, stuOnly]);
+  const inView = useCallback((i: HubItem) => !stuOnly || isStudent(i), [stuOnly]);
 
   const isRoot = !path.region && !path.school && !path.unit;
   const cov = useMemo(() => coverage(base, feed?.geo), [base, feed?.geo]);
@@ -162,8 +178,11 @@ export default function Hub() {
   const inScope = useCallback((i: HubItem) => (student && !isRoot ? inStudentView(i, path) : inPath(i, path)), [student, isRoot, path]);
   const scoped = useMemo(() => group(base.filter(inScope), today), [base, inScope, today]);
   /** 보기 전환 숫자도 고른 범위 기준 */
-  const pubCount = useMemo(() => group(live.filter((i) => isPub(i) && inScope(i)), today).length, [live, inScope, today]);
-  const pendingCount = useMemo(() => group(live.filter((i) => i.review_state === "pending" && inScope(i)), today).length, [live, inScope, today]);
+  const pubCount = useMemo(() => group(live.filter((i) => isPub(i) && inView(i) && inScope(i)), today).length, [live, inView, inScope, today]);
+  const pendingCount = useMemo(() => group(live.filter((i) => i.review_state === "pending" && inView(i) && inScope(i)), today).length, [live, inView, inScope, today]);
+  /** 「전체 | 대학생 전용」 숫자 — 지금 보기(게시 중 / 검수 대기) · 고른 범위 기준 */
+  const allCount = useMemo(() => group(pool.filter(inScope), today).length, [pool, inScope, today]);
+  const stuCount = useMemo(() => group(pool.filter((i) => isStudent(i) && inScope(i)), today).length, [pool, inScope, today]);
 
   // 처음엔 가장 센 줄 하나를 펼쳐서 보여 준다(목록 보기일 때만)
   useEffect(() => {
@@ -335,6 +354,14 @@ export default function Hub() {
 
       {feed && feed.synced_at && (
         <section aria-label="혜택" className="min-w-0">
+          <div role="group" aria-label="대상" className="mb-3 inline-flex rounded-[11px] bg-gray-100 p-[3px]">
+            {([[false, "전체", allCount], [true, "대학생 전용", stuCount]] as [boolean, string, number][]).map(([v, label, n]) => (
+              <button key={label} type="button" aria-pressed={stuOnly === v} onClick={() => { if (stuOnly !== v) setStuOnly(v); }}
+                className={`flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${focusRing} ${stuOnly === v ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-gray-500 hover:text-gray-800"}`}>
+                {label}<b className="tabular-nums font-extrabold">{n}</b>
+              </button>
+            ))}
+          </div>
           <ScopeBar cov={cov} path={path} total={rootCount} unitList={unitList} schoolName={schoolName}
             student={student} onStudent={(v) => { setStudent(v); setLvF("all"); }} onPath={goPath}
             nationalOn={isRoot && lvF === "nation"} onNational={() => { goPath(ROOT); setLvF("nation"); }} />
@@ -429,6 +456,7 @@ export default function Hub() {
             혜택은 4단계로 나눕니다 — 대학생 · 20대(브랜드 · 팝업 · 결제사 쿠폰) → 우리 캠퍼스 · 지역(상권 · 지역 행사 · 학교 공지) → 학생회 혜택(그 학생회 학생만) → 공공 · 지원사업(특정 집단 장학금은 맨 끝). 우리 매장은 늘 맨 앞입니다.
             대학생 · 20대 칸은 팝업 · 축제/행사 · 할인 프로모션(무료 · 1+1 · 할인율 · 금액 · 결제사 할인) · 기타 프로모션(증정 · 적립 · 응모 · 추첨 등) 셋으로 나눠 카드로 봅니다. 모든 칸이 앱 혜택 탭과 같은 순서입니다.
             앱 순서는 같은 단계 안에서 대학생이면 누구나 받는 혜택(학우 · 재학 · 학생증 인증)이 먼저, 그다음 혜택 강한 순이고, 대학생 · 20대 칸은 마감 7일 이내 · 선착순 · 곧 오픈하는 급한 혜택을 한 등급 남짓까지 올립니다.
+            「대학생 전용」은 대학생이면 누구나 받는 혜택만 같은 4단계로 보여 줍니다(학생회 제휴는 빠짐). 「거리 있음」은 쓸모는 있지만 대학생이 당장 누릴 혜택과 거리가 있어 같은 단계 맨 뒤로 보낸 것입니다.
             「다른 지역 · 학교」의 시도 커버리지에서 점선 칸은 아직 출처가 없는 곳입니다 — 그곳 학생회 · 학교 · 지자체 계정을 넣는 것이 다음 할 일입니다.
           </p>
         </section>
@@ -694,6 +722,7 @@ function Card({ it, open, logo, onToggle, onReviewed, onNotice }: { it: Row; ope
             <UsedBadge it={it} interactive={false} />
             {it.review_state === "approved" && <Chip tone="muted">승인됨</Chip>}
             {it.review_state === "pending" && <Chip tone="warn">검수 대기</Chip>}
+            {it.fit === "far" && <Chip tone="muted" className="!font-semibold !text-gray-400" title="쓸모는 있지만 대학생이 당장 누릴 혜택과는 거리가 있어 같은 단계 맨 뒤로 보냅니다">거리 있음</Chip>}
           </span>
           <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] text-gray-500" title={audLabel(it)}>
             <b className="shrink-0 font-semibold text-gray-400">대상</b>
