@@ -1,3 +1,4 @@
+import aliasDoc from "./hubbleAlias.json";
 /**
  * 허블(Hubble · 파트너 탐색) — 데이터 모양 (1010).
  *
@@ -65,6 +66,8 @@ export interface Store {
   dn: number;   // 반경 약 50m 매장 수(골목 집적도)
   g: Grade; sc: number;
   p: { indep: number; dense: number; dist: number; new: number; age?: number; kind?: number };   // v1 은 age, v2(1011) 는 kind
+  src?: "인허가" | "수기";   // 1214 b: 줄의 원천 — 인허가(식당 밖 업종, 개업일 있음) · 수기(교내 매장). 없으면 상가정보(또는 c: 식당)
+  geo?: "addr" | "osm";  // 1214 원천에 좌표가 없어 주소로 찾은 곳 — addr 같은 건물에 좌표 있는 다른 줄 · osm Nominatim(건물 번호까지 맞은 답)
   ig?: Ig;      // 인스타그램(1020) — 매장이 네이버 플레이스·카카오맵(1028 보조)에 스스로 건 링크만. 없으면 못 찾은 것(없다는 뜻은 아님)
 }
 
@@ -119,7 +122,8 @@ export interface StoresDoc { campus: string; built_at: string; fit_version: numb
  * 모든 업종(1214) — 상가정보 문서 b:<key>. 줄은 짧게(문서 크기): 업종은 소분류 코드(c)만, 이름은 cats 에서.
  * p = [골목 집적도(같은 대분류끼리), 문까지 거리, 독립점] 점수. 일반음식점 · 90일 신규 가점은 없다(개업일 없음).
  */
-export interface BizRow { id: string; c: string; n: string; a: string; y: number; x: number; d: number; dn: number; g: Grade; sc: number; p: [number, number, number]; ch?: string; gn?: string }
+export interface BizRow { id: string; c: string; n: string; a: string; y: number; x: number; d: number; dn: number; g: Grade; sc: number; p: [number, number, number]; ch?: string; gn?: string;
+  o?: string; src?: "인허가" | "수기"; geo?: "addr" | "osm" }   // 1214 식당 밖 인허가 업종 줄은 o(인허가일) · src, 교내 수기 줄은 src="수기"
 export interface BizDoc { campus: string; built_at: string; fit_version: number; source: string; verified: false; cats: Record<string, [string, string, string, string]>; part: number; parts: number; stores: BizRow[] }
 
 /** 업종 대분류(상가정보 표준 10개) — 칩 순서 · 지도 색. 모르는 코드는 회색 */
@@ -147,8 +151,8 @@ export function bizStores(docs: (BizDoc | null)[]): Store[] {
     if (!d?.stores) continue;
     for (const r of d.stores) {
       const [L, , m, c] = d.cats?.[r.c] ?? ["ZZ", "", "", r.c];   // 모르는 코드 — 「기타」(회색)
-      out.push({ id: r.id, k: "상", L: L || "ZZ", m, c, n: r.n, a: r.a, t: "", o: "", y: r.y, x: r.x, d: r.d, gn: r.gn, ch: r.ch ?? null, dn: r.dn, g: r.g, sc: r.sc,
-        p: { dense: r.p[0], dist: r.p[1], indep: r.p[2], kind: 0, new: 0 }, u: 1 });
+      out.push({ id: r.id, k: "상", L: L || "ZZ", m, c, n: r.n, a: r.a, t: "", o: r.o ?? "", y: r.y, x: r.x, d: r.d, gn: r.gn, ch: r.ch ?? null, dn: r.dn, g: r.g, sc: r.sc,
+        p: { dense: r.p[0], dist: r.p[1], indep: r.p[2], kind: 0, new: 0 }, u: 1, ...(r.src ? { src: r.src } : {}), ...(r.geo ? { geo: r.geo } : {}) });
     }
   }
   return out;
@@ -177,7 +181,10 @@ export const years = (o: string) => (o && /^\d{4}/.test(o) ? new Date().getFullY
 /** 90일 안 인허가 — 수집 배치(hubble_build.NEW_SINCE)와 같은 기준 */
 const NEW_SINCE = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10).replaceAll("-", "");
 export const isNew = (o: string) => Boolean(o) && o.replaceAll("-", "") >= NEW_SINCE;
-export const normName = (s: string) => s.replace(/\s+|\(.*?\)|주식회사|㈜/g, "").toLowerCase();
+/** 상호 별칭(1214) — 정본은 백엔드 scripts/hubble/name_alias.json, 이 파일은 그 복사본(hubbleAlias.json). 고치면 둘 다. 긴 말부터 바꾼다 */
+const ALIAS = Object.entries(aliasDoc.alias as Record<string, string>).sort((a, b) => b[0].length - a[0].length);
+export const aliasName = (n: string) => ALIAS.reduce((t, [a, b]) => (t.includes(a) ? t.replaceAll(a, b) : t), n);
+export const normName = (s: string) => aliasName(s.replace(/\s+|\(.*?\)|주식회사|㈜/g, "").toLowerCase());
 /** ASTRO 후보의 캠퍼스 칸(10자) — 「경북대학교」→「경북대」, 분교는 뒤에 캠퍼스 표시 */
 export const shortCampus = (c: Pick<CampusItem, "name" | "branch">) => (c.name.replace(/대학교$/, "대").replace(/교육대$/, "교대") + (c.branch !== "본교" ? `(${c.branch.replace("캠퍼", "캠")})` : "")).slice(0, 10);
 export const kakaoSearch = (s: Pick<Store, "n" | "a">) => `https://map.kakao.com/?q=${encodeURIComponent(`${s.n} ${s.a.split(" ").slice(0, 3).join(" ")}`)}`;
@@ -220,7 +227,7 @@ export function matchTies(stores: Store[], partners: PartnerRow[], leads: LeadRo
   const here = (name: string, c?: string | null) => { const h = c || hint(name); return !h || campus.startsWith(h); };
   for (const l of leads) {
     if (l.stage === "거절") continue;
-    const byId = l.memo?.match(/(?:인허가|상가정보) (\S+)/)?.[1];
+    const byId = l.memo?.match(/(?:인허가|상가정보|수기) (\S+)/)?.[1];
     const found = byId ? stores.filter((s) => s.id === byId) : here(l.name, l.campus) ? hits(stores, l.name) : [];
     for (const s of found) out[s.id] = { kind: "lead", id: String(l.id), name: l.name, stage: l.stage, owner: l.owner };
   }
