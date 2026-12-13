@@ -5,7 +5,7 @@ import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel, type HubUsed } from "./hubApi";
 import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
-import { audLabel, councilOnly, hasRange, hasUsed, inRange, isUrgent, md, noPeriod, normRange, NO_RANGE, POPUP_TOPIC, pull, quickRange, rangeFromQuery, rangeToQuery, SUB_LABEL, subOf, SUBS, TIER_LABEL, TIERS, tierOf, type DateRange, type Sub, type Tier } from "./pull";
+import { audLabel, councilOnly, foldSub, powTier, hasRange, hasUsed, inRange, isUrgent, md, noPeriod, normRange, NO_RANGE, POPUP_TOPIC, pull, quickRange, rangeFromQuery, rangeToQuery, SUB_LABEL, subOf, SUBS, TIER_LABEL, TIERS, tierOf, type DateRange, type Sub, type Tier } from "./pull";
 import { ScopeBar } from "./ScopeBar";
 import { baseColor, FeatureCard, MaterialPlain, useBrandColors } from "./Showcase";
 import { UsedBadge, UsedProvider } from "./Used";
@@ -63,7 +63,6 @@ const todayIso = () => {
 const okv = (v: string | null) => Boolean(v && !/^(없음|unknown|미상)$/i.test(v));
 const short = (t: string | null) => { const s = String(t || "").split(/[(.,·]/)[0].trim(); return s.length > 18 ? "" : s; };
 /** 세기 등급(hub_view 구간): 무료 · 1+1 90~ · 할인율 70~89 · 그 아래 */
-const tier = (s: number) => (s >= 90 ? 3 : s >= 70 ? 2 : 1);
 /** 「12/9 17:05」 — 오늘이 아니면 날짜를 꼭 붙여 멈춘 게 보이게 */
 const syncedLabel = (iso: string | null) => {
   if (!iso) return "—";
@@ -519,25 +518,32 @@ function More({ open, n, onClick }: { open: boolean; n: number; onClick: () => v
   );
 }
 
-/** 작은 갈래 격자 처음 보이는 줄 수 — 나머지는 「더 보기」 */
-const SUB_ROWS = 2;
-/**
- * 대학생 · 20대 안 작은 갈래 하나(12/13) — 이름 · 건수 · 촘촘한 카드 격자(칸 폭 148px 이상, 화면 폭만큼 열).
- * 처음엔 SUB_ROWS 줄만(열 수는 격자에서 잰다), 「N건 더 보기」로 펼친다. 비었으면 「아직 없음」 한 줄
- */
-function SubGrid({ id, label, rs, more, onMore, card }: { id: string; label: string; rs: Row[]; more: boolean; onMore: () => void; card: (it: Row, index: number) => React.ReactNode }) {
-  const grid = useRef<HTMLDivElement>(null);
-  const [cols, setCols] = useState(6);
+/** 격자 열 수 — 칸 폭이 화면 따라 바뀌므로 그려진 격자에서 잰다(「더 보기」 전 보일 줄 수 계산용) */
+function useCols(fallback: number, dep: number): [React.RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState(fallback);
   useEffect(() => {
-    const el = grid.current;
+    const el = ref.current;
     if (!el) return;
     const f = () => setCols(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length));
     f();
     const ro = new ResizeObserver(f);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [rs.length]);
-  const shown = cols * SUB_ROWS;
+  }, [dep]);
+  return [ref, cols];
+}
+
+/**
+ * 대학생 · 20대 안 작은 갈래 하나(12/13) — 이름 · 건수 · 카드 두 묶음.
+ * 12/13 21:37 민열님 「사진 없는 카드가 큰 글자 · 단색 칸만 차지한다」 → 사진 카드(4:5) 격자를 먼저, 그 아래 사진 없는 카드는
+ * 압축형(가로 타일) 목록으로 2~4열 촘촘히. 둘 다 rank 순서 그대로(foldSub). 처음엔 사진 2줄 + 압축형 2줄, 나머지는 「N건 더 보기」
+ */
+function SubGrid({ id, label, rs, more, onMore, card }: { id: string; label: string; rs: Row[]; more: boolean; onMore: () => void; card: (it: Row, index: number) => React.ReactNode }) {
+  const [photoGrid, photoCols] = useCols(6, rs.length);
+  const [plainGrid, plainCols] = useCols(3, rs.length);
+  const short = foldSub(rs, photoCols, plainCols), all = foldSub(rs, photoCols, plainCols, true);
+  const { photo, plain } = more ? all : short;
   return (
     <div role="group" aria-labelledby={id} className="mt-5 [&:nth-child(2)]:mt-0">
       <h3 id={id} className="mb-2 flex items-baseline gap-2 text-[14px] font-extrabold tracking-[-0.01em] text-gray-800">
@@ -547,10 +553,17 @@ function SubGrid({ id, label, rs, more, onMore, card }: { id: string; label: str
         <p className="rounded-[10px] border border-dashed border-gray-200 px-3 py-2 text-[12.5px] text-gray-500">아직 없음</p>
       ) : (
         <>
-          <div ref={grid} className="grid grid-flow-dense grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2.5">
-            {(more ? rs : rs.slice(0, shown)).map((it, k) => card(it, Math.min(k, 11)))}
-          </div>
-          {rs.length > shown && <More open={more} n={rs.length - shown} onClick={onMore} />}
+          {all.photo.length > 0 && (
+            <div ref={photoGrid} className="grid grid-flow-dense grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2.5">
+              {photo.map((it, k) => card(it, Math.min(k, 11)))}
+            </div>
+          )}
+          {all.plain.length > 0 && (
+            <div ref={plainGrid} className={`grid grid-flow-dense grid-cols-[repeat(auto-fill,minmax(min(100%,max(272px,calc((100%_-_24px)/4))),1fr))] gap-2 ${all.photo.length ? "mt-2.5" : ""}`}>
+              {plain.map((it, k) => card(it, Math.min(photo.length + k, 11)))}
+            </div>
+          )}
+          {short.hidden > 0 && <More open={more} n={short.hidden} onClick={onMore} />}
         </>
       )}
     </div>
@@ -613,7 +626,7 @@ function Logo({ it, src }: { it: HubItem; src?: string }) {
 }
 
 function Pow({ s, sl, small }: { s: number; sl: string; small?: boolean }) {
-  const t = tier(s);
+  const t = powTier(s);
   const cls = t === 3 ? ON : t === 2 ? "bg-navy/[0.08] text-navy" : "bg-gray-100 text-gray-600";
   return <span className={`block w-[64px] rounded-[8px] text-center font-extrabold tracking-[-0.03em] tabular-nums ${small ? "py-0.5 text-[12.5px]" : "py-1 text-[15px]"} ${cls}`}>{sl}</span>;
 }
