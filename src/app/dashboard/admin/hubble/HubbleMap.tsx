@@ -124,10 +124,11 @@ export default function HubbleMap({ actor, onOpenLead }: { actor: string; onOpen
       const f = finalGrade(s, obs?.data?.obs?.[s.id]);
       const on = s.id === storeId;
       const t = ties[s.id];
-      const biz = s.k === "상";   // 상가정보 — 네모, 속 = 대분류 색
-      m.dot("store", s.y, s.x, { r: on ? 8 : t ? 6 : f.g === "S" ? 5 : 4, stroke: on ? "#FF6A3D" : GRADE_COLOR[f.g], weight: on ? 3 : 2, shape: biz ? "square" : "circle",
-        fill: t?.kind === "partner" ? PARTNER_FILL : t ? LEAD_FILL : biz ? catColor(catOf(s)) : "#fff",
-        title: `${s.n} · ${biz ? `${storeKind(s)} · ${f.g}(미검증)` : f.g}${t ? ` · ${t.kind === "partner" ? "파트너" : `후보(${t.stage})`}` : ""}`, onClick: () => setStoreId(s.id) });
+      const biz = s.k === "상";
+      // 1214 민열님: 속 색 = 업종(식당 포함) · 모양 = 프랜차이즈면 마름모, 독립점은 동그라미 · 테두리 = 적합도
+      m.dot("store", s.y, s.x, { r: on ? 8 : t ? 6 : f.g === "S" ? 5 : 4, stroke: on ? "#FF6A3D" : GRADE_COLOR[f.g], weight: on ? 3 : 2, shape: s.ch ? "diamond" : "circle",
+        fill: t?.kind === "partner" ? PARTNER_FILL : t ? LEAD_FILL : catColor(catOf(s)),
+        title: `${s.n}${s.ch ? ` · 프랜차이즈(${s.ch})` : ""} · ${biz ? `${storeKind(s)} · ${f.g}(미검증)` : f.g}${t ? ` · ${t.kind === "partner" ? "파트너" : `후보(${t.stage})`}` : ""}`, onClick: () => setStoreId(s.id) });
     }
     for (const g of gates) m.dot("store", g.y, g.x, { r: 6, stroke: "#fff", weight: 2, fill: "#060073", title: g.n, label: gates.length > 1 ? g.n : undefined });
   }, [sel, stores, obs, storeId, ready, ties, cat]);
@@ -226,7 +227,8 @@ export default function HubbleMap({ actor, onOpenLead }: { actor: string; onOpen
         {sel ? <>테두리 = 적합도 {(["S", "A", "B", "C"] as Grade[]).map((g) => <span key={g} className="inline-flex items-center gap-0.5 ml-1.5"><i className="inline-block w-2.5 h-2.5 rounded-full border-2 bg-white" style={{ borderColor: GRADE_COLOR[g] }} />{g}</span>)}
           <span className="inline-flex items-center gap-0.5 ml-2.5"><i className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: PARTNER_FILL }} />파트너</span>
           <span className="inline-flex items-center gap-0.5 ml-1.5"><i className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: LEAD_FILL }} />후보</span>
-          {stores?.stores.some((s) => s.k === "상") && <span className="block mt-0.5">● 식당(인허가) · <i className="inline-block w-2.5 h-2.5 rounded-sm align-[-1px]" style={{ background: catColor(cat === "all" ? "G2" : cat) }} /> 식당 밖 업종 — 색 = 업종 칩 · 적합도 미검증</span>}</> : <>점 크기 = 정문 1km 식당 수 (200 · 500 · 1000+)</>}
+          <span className="block mt-0.5">속 색 = 업종 {CATS.filter((k) => (cat === "all" || k.code === cat) && stores?.stores.some((s) => catOf(s) === k.code)).map((k) => <span key={k.code} className="inline-flex items-center gap-0.5 ml-1.5"><i className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: k.color }} />{k.label}</span>)}</span>
+          <span className="block mt-0.5"><i className="inline-block w-2.5 h-2.5 rounded-full border-2 border-gray-400 align-[-1px]" /> 독립점 · <i className="inline-block w-2.5 h-2.5 rounded-sm border-2 border-gray-400 rotate-45 scale-90 align-[-1px]" /> 프랜차이즈 · <b>*</b> 식당 밖 업종은 적합도 미검증</span></> : <>점 크기 = 정문 1km 식당 수 (200 · 500 · 1000+)</>}
         {mapNote && <span className="block text-[10.5px] text-amber-700 mt-0.5">{mapNote}</span>}
       </div>
 
@@ -368,7 +370,7 @@ function CampusPanel({ c, doc, ties, obs, cat, onCat, onClose, onPick }: { c: Ca
               {rows.slice(0, limit).map(({ s, f }) => (
                 <li key={s.id}>
                   <button type="button" onClick={() => onPick(s.id)} className="w-full text-left flex justify-between items-center gap-2 py-2 border-b border-black/[0.05] hover:bg-navy/[0.03]">
-                    <span className="min-w-0"><b className="text-gray-900">{s.n}</b>
+                    <span className="min-w-0"><i aria-hidden="true" className={`inline-block w-2 h-2 mr-1.5 align-[1px] ${s.ch ? "rounded-[1px] rotate-45" : "rounded-full"}`} style={{ background: catColor(catOf(s)) }} /><b className="text-gray-900">{s.n}</b>{s.ch && <span className="ml-1.5 inline-block px-1.5 rounded border border-amber-300 text-[10px] font-bold text-amber-700 align-[1px]" title={`프랜차이즈 — ${s.ch}`}>프랜차이즈</span>}
                       <span className="block text-[11px] text-gray-400 truncate">{storeKind(s)} · {s.gn ? `${s.gn} ` : ""}{s.d}m{s.k === "상" ? "" : ` · ${isNew(s.o) ? "NEW" : years(s.o) !== null ? `${years(s.o)}년` : "—"}`}{s.ch ? ` · ${s.ch}` : ""}{s.ig ? ` · 인스타${igRecent(s) ? "(30일 게시)" : ""}` : ""}{igSponsor(s) ? ` · 광고 흔적 ${s.ig!.sig!.sponsor}` : ""}{obs[s.id]?.grade ? " · 팀 관찰" : ""}{s.u ? " · 적합도 미검증" : ""}</span></span>
                     <span className="flex items-center gap-1"><TieChip t={ties[s.id]} /><GradeChip g={f.g} u={s.u} /></span>
                   </button>
