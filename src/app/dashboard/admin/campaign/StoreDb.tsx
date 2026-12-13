@@ -124,7 +124,11 @@ function StoreForm({ s, area, cat, save, onClose }: { s: BoardStore | null; area
     if (Object.values(val).some((x) => !x)) return setErr("매장 정보를 모두 입력해 주세요.");
     setErr("");
     const ok = await save((w) => {
-      if (s) applyChanges(w.stores.find((x) => x.id === s.id && !x.deleted), { ...base, category: s.category }, val);
+      if (s) {
+        const t = w.stores.find((x) => x.id === s.id && !x.deleted);
+        if (t) for (const k of Object.keys(val) as (keyof typeof val)[]) t[k] ??= "";
+        applyChanges(t, { ...base, category: s.category ?? "" }, val);
+      }
       else w.stores.push({ id: newId(), ...val });
     }, "매장을 저장했습니다.");
     if (ok) onClose();

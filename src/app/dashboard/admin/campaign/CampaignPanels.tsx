@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { Button, Chip, DefList, Field, FilterPills, Input, PanelSection, Select, SlideOver, Textarea, focusRing } from "../_shared/ui";
 import {
-  CAMPUSES, CATEGORIES, STAGES, applyChanges, autoStage, campusOf, categoryOf, contractEnded, newId, planLabel, stageOf, todayKst, tombstone,
+  BoardError, CAMPUSES, CATEGORIES, STAGES, applyChanges, areaFromCampus, autoStage, campusOf, categoryOf, contractEnded, newId, planLabel, stageOf, todayKst, tombstone,
   type BoardCampaign, type BoardLink, type BoardStore, type SatStore, type Stage, type Workspace,
 } from "./campaignApi";
 
@@ -70,6 +70,8 @@ export function CampaignForm({ year, month, edit, onClose, save, onSaved }: {
   const [v, setV] = useState(base);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // 새 캠페인 id 는 폼을 열 때 한 번 — 응답을 못 받고 다시 눌러도 두 개가 생기지 않는다(원본과 같음)
+  const idRef = useRef(edit?.id ?? newId());
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((cur) => {
     const next = { ...cur, [k]: e.target.value };
     if (k === "start" && next.end < next.start) next.end = next.start;
@@ -82,14 +84,15 @@ export function CampaignForm({ year, month, edit, onClose, save, onSaved }: {
     if (!val.start || !val.end || val.start > val.end) return setErr("진행 기간을 확인해 주세요.");
     setErr("");
     setBusy(true);
-    const id = edit?.id ?? newId();
+    const id = idRef.current;
     const ok = await save((w) => {
       const cur = w.campaigns.find((c) => c.id === id);
-      if (!edit) {
+      if (!edit && !cur) {
         w.campaigns.push({ id, ...val, status: STAGES[0], links: [] });
       } else {
-        applyChanges(cur, base, val);
-        if (cur && cur.start > cur.end) throw new Error("팀원이 수정한 진행 기간을 확인해 주세요.");
+        if (cur) for (const k of Object.keys(val) as (keyof typeof val)[]) cur[k] ??= "";
+        applyChanges(cur, edit ? base : { ...cur }, val);
+        if (cur && cur.start > cur.end) throw new BoardError("팀원이 수정한 진행 기간을 확인해 주세요.");
       }
     }, edit ? "캠페인을 수정했습니다." : "캠페인을 추가했습니다.");
     setBusy(false);
@@ -119,7 +122,7 @@ export function CampaignDetail({ c, ws, sat, satOf, liveStores, onClose, onEdit,
   const today = todayKst();
   const stage = stageOf(c, today);
   const storeOf = (id: string) => ws.stores.find((s) => s.id === id);
-  const [edits, setEdits] = useState<Record<string, { coupon: string; conditions: string }>>({});
+  const [edits, setEdits] = useState<Record<string, { coupon: string; conditions: string; base: { coupon: string; conditions: string } }>>({});
   const [confirm, setConfirm] = useState<null | { title: string; body: string; action: string; run: () => Promise<void> }>(null);
   const [picker, setPicker] = useState(false);
   const [group, setGroup] = useState<"campus" | "category">("campus");
@@ -132,22 +135,29 @@ export function CampaignDetail({ c, ws, sat, satOf, liveStores, onClose, onEdit,
 
   async function saveBenefits() {
     const rows = dirty.map(([sid, e]) => {
-      const l = c.links.find((x) => x.storeId === sid) as BoardLink;
-      return { base: { coupon: l.coupon ?? "", conditions: l.conditions ?? "" }, sid, values: { coupon: e.coupon.trim(), conditions: e.conditions.trim() } };
+      return { base: e.base, sid, values: { coupon: e.coupon.trim(), conditions: e.conditions.trim() } };
     });
     const ok = await save((w) => {
       const cur = w.campaigns.find((x) => x.id === c.id);
-      if (!cur) throw new Error("이미 삭제된 캠페인입니다.");
+      if (!cur) throw new BoardError("이미 삭제된 캠페인입니다.");
       for (const r of rows) {
         const link = cur.links.find((x) => x.storeId === r.sid);
         if (link) { link.coupon ??= ""; link.conditions ??= ""; }
         applyChanges(link as Record<string, unknown> | undefined, r.base, r.values);
       }
     }, "매장별 혜택을 저장했습니다.");
-    if (ok) setEdits({});
+    // 저장한 값 그대로인 줄만 지운다 — 저장하는 동안 더 친 글자는 남긴다
+    if (ok) setEdits((cur) => Object.fromEntries(Object.entries(cur).filter(([sid, e]) => {
+      const r = rows.find((x) => x.sid === sid);
+      return !r || e.coupon.trim() !== r.values.coupon || e.conditions.trim() !== r.values.conditions;
+    })));
+    return ok;
   }
+  /** 원본처럼 다른 동작 전에 입력 중인 혜택부터 저장한다 */
+  const flush = async () => (dirty.length ? saveBenefits() : true);
 
   async function setStage(v: string) {
+    if (!(await flush())) return;
     await save((w) => applyChanges(w.campaigns.find((x) => x.id === c.id), { stageOverride: c.stageOverride }, { stageOverride: v || null }),
       v ? "진행 단계를 수동으로 지정했습니다." : "자동 진행 단계로 바꿨습니다.");
   }
@@ -165,7 +175,7 @@ export function CampaignDetail({ c, ws, sat, satOf, liveStores, onClose, onEdit,
 
   return (
     <>
-      <SlideOver open onClose={onClose} width="lg" title={c.name || "이름 없는 캠페인"} subtitle={`${c.start} ~ ${c.end}`} badge={<StagePill stage={stage} />}
+      <SlideOver open onClose={async () => { if (await flush()) onClose(); }} width="lg" title={c.name || "이름 없는 캠페인"} subtitle={`${c.start} ~ ${c.end}`} badge={<StagePill stage={stage} />}
         footer={<>
           <Button variant="danger" size="sm" icon={<IconTrash />} onClick={() => setConfirm({
             title: "캠페인을 삭제할까요?", body: `‘${c.name}’의 기획 브리프와 매장별 혜택이 함께 삭제됩니다. 원본 보드에서도 사라집니다.`, action: "캠페인 삭제",
@@ -175,7 +185,7 @@ export function CampaignDetail({ c, ws, sat, satOf, liveStores, onClose, onEdit,
             },
           })}>캠페인 삭제</Button>
           <span className="ml-auto" />
-          <Button size="sm" onClick={onClose}>닫기</Button>
+          <Button size="sm" onClick={async () => { if (await flush()) onClose(); }}>닫기</Button>
         </>}>
         <PanelSection title="진행 단계">
           <div className="flex items-center gap-2">
@@ -187,7 +197,7 @@ export function CampaignDetail({ c, ws, sat, satOf, liveStores, onClose, onEdit,
           </div>
         </PanelSection>
 
-        <PanelSection title="기획 브리프" actions={<Button size="sm" variant="ghost" icon={<IconPencil />} onClick={onEdit}>수정</Button>}>
+        <PanelSection title="기획 브리프" actions={<Button size="sm" variant="ghost" icon={<IconPencil />} onClick={async () => { if (await flush()) onEdit(); }}>수정</Button>}>
           <DefList items={[{ label: "기간", value: `${c.start} ~ ${c.end}` }, { label: "참여 매장", value: `${c.links.length}곳` }]} />
           <Brief label="콘셉트" text={c.concept} />
           <Brief label="원하는 매장 조건 · 분위기" text={c.guide} />
@@ -196,7 +206,7 @@ export function CampaignDetail({ c, ws, sat, satOf, liveStores, onClose, onEdit,
         <PanelSection title={`참여 매장 ${c.links.length}곳`} actions={
           <div className="flex items-center gap-1.5">
             {c.links.length > 0 && <FilterPills<"campus" | "category"> soft value={group} onChange={setGroup} options={[{ key: "campus", label: "상권별" }, { key: "category", label: "업종별" }]} />}
-            <Button size="sm" variant="secondary" icon={<IconPlus />} onClick={() => setPicker(true)}>매장 연결</Button>
+            <Button size="sm" variant="secondary" icon={<IconPlus />} onClick={async () => { if (await flush()) setPicker(true); }}>매장 연결</Button>
           </div>
         }>
           {c.links.length === 0 ? (
@@ -209,7 +219,7 @@ export function CampaignDetail({ c, ws, sat, satOf, liveStores, onClose, onEdit,
                   <ul className="space-y-2">
                     {links.map((l) => {
                       const s = storeOf(l.storeId);
-                      const e = edits[l.storeId] ?? { coupon: l.coupon ?? "", conditions: l.conditions ?? "" };
+                      const e = edits[l.storeId] ?? { coupon: l.coupon ?? "", conditions: l.conditions ?? "", base: { coupon: l.coupon ?? "", conditions: l.conditions ?? "" } };
                       const put = (k: "coupon" | "conditions") => (ev: { target: { value: string } }) => setEdits((cur) => ({ ...cur, [l.storeId]: { ...e, [k]: ev.target.value } }));
                       return (
                         <li key={l.storeId} className="rounded-[12px] border border-black/[0.06] bg-white p-3">
@@ -222,6 +232,7 @@ export function CampaignDetail({ c, ws, sat, satOf, liveStores, onClose, onEdit,
                             <Button size="sm" variant="ghost" aria-label={`${s?.name ?? "매장"} 빼기`} onClick={() => setConfirm({
                               title: "이 캠페인에서 매장을 뺄까요?", body: `‘${s?.name ?? "매장"}’의 연결과 입력한 혜택이 삭제됩니다.`, action: "매장 빼기",
                               run: async () => {
+                                if (!(await flush())) return;
                                 const ok = await save((w) => { const cur = w.campaigns.find((x) => x.id === c.id); if (cur) cur.links = cur.links.filter((x) => x.storeId !== l.storeId); }, "이 캠페인에서 매장을 뺐습니다.");
                                 if (ok) setConfirm(null);
                               },
@@ -264,9 +275,6 @@ function Brief({ label, text }: { label: string; text: string }) {
 
 type Src = "board" | "sat";
 
-/** 세틀라이트 캠퍼스 글 → 보드 상권 */
-const areaFromCampus = (campus: string | null) => CAMPUSES.find((k) => (campus ?? "").replace(/\s/g, "").includes(k)) ?? (campus ?? "");
-
 function StorePicker({ c, liveStores, sat, satOf, save, onClose }: {
   c: BoardCampaign; liveStores: BoardStore[]; sat: { stores: SatStore[]; available: boolean } | null; satOf: Map<string, SatStore | null>; save: Save; onClose: () => void;
 }) {
@@ -296,7 +304,7 @@ function StorePicker({ c, liveStores, sat, satOf, save, onClose }: {
     const satPicked = (sat?.stores ?? []).filter((s) => pickS.has(s.restaurant_id));
     const ok = await save((w) => {
       const cur = w.campaigns.find((x) => x.id === c.id);
-      if (!cur) throw new Error("이미 삭제된 캠페인입니다.");
+      if (!cur) throw new BoardError("이미 삭제된 캠페인입니다.");
       const ids = [...pickB];
       for (const s of satPicked) {
         const have = boardBySat.get(s.restaurant_id) ?? w.stores.find((b) => !b.deleted && b.name.trim() === s.name.trim())?.id;
@@ -307,7 +315,7 @@ function StorePicker({ c, liveStores, sat, satOf, save, onClose }: {
         ids.push(id);
       }
       for (const id of ids) {
-        if (!w.stores.some((s) => s.id === id && !s.deleted)) throw new Error("선택한 매장이 DB에서 삭제됐습니다. 새로고침해 주세요.");
+        if (!w.stores.some((s) => s.id === id && !s.deleted)) throw new BoardError("선택한 매장이 DB에서 삭제됐습니다. 새로고침해 주세요.");
         if (!cur.links.some((l) => l.storeId === id)) cur.links.push({ storeId: id, coupon: "", conditions: "", status: "후보", memo: "" });
       }
     }, "매장을 연결했습니다.");

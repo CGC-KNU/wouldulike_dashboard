@@ -78,7 +78,7 @@ export default function CampaignBoard() {
       if (done) say(done);
       return true;
     } catch (e) {
-      say(e instanceof BoardError ? e.message : "저장하지 못했습니다.");
+      say(e instanceof BoardError || (e instanceof Error && e.message) ? (e as Error).message : "저장하지 못했습니다.");
       return false;
     } finally {
       busy.current = false;
@@ -88,7 +88,7 @@ export default function CampaignBoard() {
   /** 보드 매장 id → 세틀라이트 매장 */
   const satOf = useMemo(() => {
     const m = new Map<string, SatStore | null>();
-    if (ws && sat?.available) for (const s of ws.stores) m.set(s.id, matchSat(s.name, sat.stores));
+    if (ws && sat?.available) for (const s of ws.stores) m.set(s.id, matchSat(s, sat.stores));
     return m;
   }, [ws, sat]);
 

@@ -167,15 +167,23 @@ export function coreName(s: string): string {
   return normName(s).replace(/(경북대|경대|계명대|계대|영남대|영대|경산|대구|북문|정문|서문|동문|쪽문|신매|직영)*(본점|점)$/, "");
 }
 
-/** 보드 매장 하나 → 세틀라이트 매장(없으면 null). 정확히 같은 이름 → 지점 꼬리 뗀 이름이 하나만 맞을 때. */
-export function matchSat(name: string, sat: SatStore[]): SatStore | null {
+/** 세틀라이트 캠퍼스 글 → 보드 상권 */
+export const areaFromCampus = (campus: string | null) => CAMPUSES.find((k) => (campus ?? "").replace(/\s/g, "").includes(k)) ?? (campus ?? "");
+
+/**
+ * 보드 매장 하나 → 세틀라이트 매장(없으면 null). 정확히 같은 이름 → 지점 꼬리 뗀 이름이 하나만 맞을 때.
+ * 꼬리를 뗀 비교는 캠퍼스가 같아야 짝으로 본다 — 「OO 계대점」과 「OO 경대점」을 같은 매장으로 보지 않게.
+ */
+export function matchSat(store: Pick<BoardStore, "name" | "area">, sat: SatStore[]): SatStore | null {
+  const name = store.name;
   const n = normName(name);
   if (!n) return null;
   const exact = sat.filter((s) => normName(s.name) === n);
   if (exact.length) return exact.find((s) => s.is_affiliate) ?? exact[0];
   const c = coreName(name);
   if (c.length < 2) return null;
-  const core = sat.filter((s) => coreName(s.name) === c);
+  const area = campusOf(store);
+  const core = sat.filter((s) => coreName(s.name) === c && (!s.campus || !CAMPUSES.includes(area) || areaFromCampus(s.campus) === area));
   if (core.length === 1) return core[0];
   if (core.length > 1) return core.find((s) => s.is_affiliate) ?? null;
   return null;
