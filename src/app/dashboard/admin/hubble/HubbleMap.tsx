@@ -4,9 +4,9 @@ import "leaflet/dist/leaflet.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconSearch, IconX, IconArrowLeft, IconBrandInstagram, IconCopy, IconExternalLink, IconPhone, IconPlus } from "@tabler/icons-react";
 import {
-  GRADE_COLOR, KIND_LABEL, SIG_HELP, finalGrade, igEvent, igRecent, igSponsor, isNew, kakaoSearch, matchTies, naverSearch, normName, shortCampus, sigCompare, sigParts, years,
+  CATS, GRADE_COLOR, KIND_LABEL, SIG_HELP, UNVERIFIED, bizStores, catColor, catLabel, catOf, finalGrade, igEvent, igRecent, igSponsor, isNew, kakaoSearch, leadCategory, matchTies, naverSearch, normName, shortCampus, sigCompare, sigParts, storeKind, years,
   type LeadRow, type PartnerRow, type Tie,
-  type CampusItem, type CampusesDoc, type Grade, type Obs, type ObsDoc, type Store, type StoresDoc,
+  type BizDoc, type CampusItem, type CampusesDoc, type Grade, type Obs, type ObsDoc, type Store, type StoresDoc,
 } from "@/lib/hubble";
 import { Notice, Skeleton } from "../_shared/ui";
 import { openMap, type Engine } from "./mapEngine";
@@ -15,6 +15,8 @@ import { openMap, type Engine } from "./mapEngine";
  * 허블 · 지도 (1010, 명세 CGC/04_사내툴_개발/07_hubble/허블_UI명세.html A절).
  *
  * 첫 화면 = 대한민국 지도. 정문 1km 안 영업 중 식당 · 카페 · 주점이 100곳 이상인 4년제 대학가가 점으로 뜬다.
+ * 1214 모든 업종: 상권을 열면 식당(인허가, 동그라미)에 더해 소상공인 상가(상권)정보의 식당 밖 업종(네모, 색 = 대분류)도 깔린다.
+ * 업종 칩(기본 전체)이 지도 · 목록을 함께 거른다. 식당 밖 업종 적합도는 미검증 참고값.
  * 점을 누르면 그 상권으로 날아가 1km 원 · 매장 마커가 깔리고 오른쪽 서랍에 목록 · 특이사항 · 적합도가 열린다.
  * 바탕지도는 카카오맵(NEXT_PUBLIC_KAKAO_JS_KEY, 1011) — 키가 없거나 도메인이 등록 안 됐으면 OpenStreetMap 으로 연다(mapEngine.ts).
  * 매장 원장은 공공 인허가, 평점 · 리뷰 · 메뉴는 카카오맵 · 네이버지도 링크로만 연다(약관상 저장 금지).
@@ -48,6 +50,7 @@ export default function HubbleMap({ actor, onOpenLead }: { actor: string; onOpen
   const [stores, setStores] = useState<StoresDoc | null>(null);
   const [obs, setObs] = useState<Doc<ObsDoc> | null>(null);
   const [storeId, setStoreId] = useState<string | null>(null);
+  const [cat, setCat] = useState("all");   // 업종 대분류 코드(1214) — 지도 · 목록 함께
   const mapEl = useRef<HTMLDivElement>(null);
   const map = useRef<Engine | null>(null);
   const [ready, setReady] = useState(false);
@@ -90,16 +93,20 @@ export default function HubbleMap({ actor, onOpenLead }: { actor: string; onOpen
       const r = c.n >= 1000 ? 9 : c.n >= 500 ? 7 : c.n >= 200 ? 5.5 : 4.5;
       const on = sel?.key === c.key;
       m.dot("campus", c.y, c.x, { r, stroke: "#060073", weight: on ? 3 : 1.6, fill: on ? "#060073" : "#ffffff",
-        title: `${c.name}${c.branch !== "본교" ? ` ${c.branch}` : ""} · 식당 ${c.n.toLocaleString()} · 적합 S·A ${c.sa}`, onClick: () => pick(c) });
+        title: `${c.name}${c.branch !== "본교" ? ` ${c.branch}` : ""} · 식당 ${c.n.toLocaleString()}${c.nb ? ` · 모든 업종 ${c.nb.toLocaleString()}` : ""} · 적합 S·A ${c.sa}`, onClick: () => pick(c) });
     }
   }, [visible, sel?.key, meta, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = useCallback(async (c: CampusItem) => {
-    setSel(c); setStoreId(null); setStores(null); setObs(null);
+    setSel(c); setStoreId(null); setStores(null); setObs(null); setCat("all");
     map.current?.view(c.y, c.x, 15, true);
     try {
-      const [s, o] = await Promise.all([getDoc<StoresDoc>(`c:${c.key}`), getDoc<ObsDoc>(`o:${c.key}`)]);
-      setStores(s.data); setObs(o);
+      // 모든 업종(1214) — b:<key> 조각들. 못 읽어도 식당은 연다
+      const bkeys = c.bh ? Array.from({ length: c.bp ?? 1 }, (_, i) => `b:${c.key}${i ? `.${i + 1}` : ""}`) : [];
+      const biz = Promise.all(bkeys.map((k) => getDoc<BizDoc>(k).then((d) => d.data).catch(() => null)));
+      const [s, o, b] = await Promise.all([getDoc<StoresDoc>(`c:${c.key}`), getDoc<ObsDoc>(`o:${c.key}`), biz]);
+      if (b.some((d) => !d)) setErr("식당 밖 업종 일부를 불러오지 못했습니다 — 식당만 보입니다.");
+      setStores(s.data ? { ...s.data, stores: [...s.data.stores, ...bizStores(b)] } : null); setObs(o);
     } catch (e) { setErr(String((e as Error).message)); }
   }, []);
 
@@ -113,14 +120,17 @@ export default function HubbleMap({ actor, onOpenLead }: { actor: string; onOpen
     const gates = sel.gates?.length ? sel.gates : [{ n: "대표 좌표", y: sel.y, x: sel.x }];
     for (const g of gates) m.ring("store", g.y, g.x, 1000, gates.length > 1 ? 0.035 : 0.06);
     for (const s of stores?.stores ?? []) {
+      if (cat !== "all" && catOf(s) !== cat) continue;
       const f = finalGrade(s, obs?.data?.obs?.[s.id]);
       const on = s.id === storeId;
       const t = ties[s.id];
-      m.dot("store", s.y, s.x, { r: on ? 8 : t ? 6 : f.g === "S" ? 5 : 4, stroke: on ? "#FF6A3D" : GRADE_COLOR[f.g], weight: on ? 3 : 2,
-        fill: t?.kind === "partner" ? PARTNER_FILL : t ? LEAD_FILL : "#fff", title: `${s.n} · ${f.g}${t ? ` · ${t.kind === "partner" ? "파트너" : `후보(${t.stage})`}` : ""}`, onClick: () => setStoreId(s.id) });
+      const biz = s.k === "상";   // 상가정보 — 네모, 속 = 대분류 색
+      m.dot("store", s.y, s.x, { r: on ? 8 : t ? 6 : f.g === "S" ? 5 : 4, stroke: on ? "#FF6A3D" : GRADE_COLOR[f.g], weight: on ? 3 : 2, shape: biz ? "square" : "circle",
+        fill: t?.kind === "partner" ? PARTNER_FILL : t ? LEAD_FILL : biz ? catColor(catOf(s)) : "#fff",
+        title: `${s.n} · ${biz ? `${storeKind(s)} · ${f.g}(미검증)` : f.g}${t ? ` · ${t.kind === "partner" ? "파트너" : `후보(${t.stage})`}` : ""}`, onClick: () => setStoreId(s.id) });
     }
     for (const g of gates) m.dot("store", g.y, g.x, { r: 6, stroke: "#fff", weight: 2, fill: "#060073", title: g.n, label: gates.length > 1 ? g.n : undefined });
-  }, [sel, stores, obs, storeId, ready, ties]);
+  }, [sel, stores, obs, storeId, ready, ties, cat]);
 
   // 매장 고르면 그 자리로
   useEffect(() => {
@@ -152,6 +162,7 @@ export default function HubbleMap({ actor, onOpenLead }: { actor: string; onOpen
   }, [q, meta, stores]);
 
   const total = visible.reduce((a, c) => a + c.n, 0), totalSA = visible.reduce((a, c) => a + c.sa, 0);
+  const totalAll = visible.some((c) => c.nb) ? visible.reduce((a, c) => a + (c.nb ?? c.n), 0) : null;
   const store = stores?.stores.find((x) => x.id === storeId) ?? null;
 
   return (
@@ -184,8 +195,8 @@ export default function HubbleMap({ actor, onOpenLead }: { actor: string; onOpen
             {hits.stores.length > 0 && <p className="text-[10.5px] font-bold text-gray-400 mt-2">매장 · {sel?.name}</p>}
             {hits.stores.map((s) => (
               <button key={s.id} type="button" onClick={() => { setQ(""); setStoreId(s.id); }} className="w-full text-left flex justify-between gap-2 py-1.5 px-1 rounded hover:bg-navy/[0.05]">
-                <span><b className="text-gray-900">{s.n}</b> <span className="text-gray-400">{s.c || KIND_LABEL[s.k]} · {s.d}m</span></span>
-                <GradeChip g={finalGrade(s, obs?.data?.obs?.[s.id]).g} />
+                <span><b className="text-gray-900">{s.n}</b> <span className="text-gray-400">{storeKind(s)} · {s.d}m</span></span>
+                <GradeChip g={finalGrade(s, obs?.data?.obs?.[s.id]).g} u={s.u} />
               </button>
             ))}
           </div>
@@ -197,14 +208,14 @@ export default function HubbleMap({ actor, onOpenLead }: { actor: string; onOpen
           {SIZE.map((s) => <button key={s.key} type="button" onClick={() => setMinN(s.key)} className={chip(minN === s.key)}>식당 {s.label}</button>)}
         </div>
         <p className="mt-2 pt-2 border-t border-black/[0.06] text-gray-600">
-          {meta === undefined ? "불러오는 중…" : meta ? <><b>파트너 상권 {visible.length}곳</b> · 기준 미달 {(meta.items.filter((c) => c.below)).length}곳 제외<br /><span className="text-[11px] text-gray-400">매장 데이터 {meta.built_at} 기준 · 행안부 인허가</span></> : "데이터가 아직 없습니다"}
+          {meta === undefined ? "불러오는 중…" : meta ? <><b>파트너 상권 {visible.length}곳</b> · 기준 미달 {(meta.items.filter((c) => c.below)).length}곳 제외<br /><span className="text-[11px] text-gray-400">매장 데이터 {meta.built_at} 기준 · 행안부 인허가{meta.sbiz ? ` · 상가정보 ${meta.sbiz.replace(/^.*_(\d{4})(\d{2})\d{2}$/, "$1-$2")}` : ""}</span></> : "데이터가 아직 없습니다"}
         </p>
       </div>
 
       {/* 요약 띠 */}
       {meta && !sel && (
         <div className="absolute right-14 top-3 z-[500] hidden md:flex rounded-xl bg-white border border-black/[0.08] shadow-lg text-[11px]">
-          {[["대학가", visible.length], ["영업 중 식당", total], ["적합 S·A", totalSA]].map(([k, v]) => (
+          {[["대학가", visible.length], ["영업 중 식당", total], ...(totalAll !== null ? [["모든 업종", totalAll]] : []), ["적합 S·A", totalSA]].map(([k, v]) => (
             <div key={k as string} className="px-3 py-1.5 border-r last:border-0 border-black/[0.06]"><span className="block text-gray-400">{k}</span><b className="text-[15px] tabular-nums text-gray-900">{(v as number).toLocaleString()}</b></div>
           ))}
         </div>
@@ -214,7 +225,8 @@ export default function HubbleMap({ actor, onOpenLead }: { actor: string; onOpen
       <div className="absolute left-3 bottom-6 z-[500] rounded-lg bg-white border border-black/[0.08] px-2.5 py-1.5 text-[11px] text-gray-600 shadow">
         {sel ? <>테두리 = 적합도 {(["S", "A", "B", "C"] as Grade[]).map((g) => <span key={g} className="inline-flex items-center gap-0.5 ml-1.5"><i className="inline-block w-2.5 h-2.5 rounded-full border-2 bg-white" style={{ borderColor: GRADE_COLOR[g] }} />{g}</span>)}
           <span className="inline-flex items-center gap-0.5 ml-2.5"><i className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: PARTNER_FILL }} />파트너</span>
-          <span className="inline-flex items-center gap-0.5 ml-1.5"><i className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: LEAD_FILL }} />후보</span></> : <>점 크기 = 정문 1km 식당 수 (200 · 500 · 1000+)</>}
+          <span className="inline-flex items-center gap-0.5 ml-1.5"><i className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: LEAD_FILL }} />후보</span>
+          {stores?.stores.some((s) => s.k === "상") && <span className="block mt-0.5">● 식당(인허가) · <i className="inline-block w-2.5 h-2.5 rounded-sm align-[-1px]" style={{ background: catColor(cat === "all" ? "G2" : cat) }} /> 식당 밖 업종 — 색 = 업종 칩 · 적합도 미검증</span>}</> : <>점 크기 = 정문 1km 식당 수 (200 · 500 · 1000+)</>}
         {mapNote && <span className="block text-[10.5px] text-amber-700 mt-0.5">{mapNote}</span>}
       </div>
 
@@ -226,7 +238,7 @@ export default function HubbleMap({ actor, onOpenLead }: { actor: string; onOpen
           {store ? (
             <StorePanel s={store} campus={sel} tie={ties[store.id]} onAdded={loadAstro} obs={obs?.data?.obs?.[store.id]} actor={actor} onBack={() => setStoreId(null)} onSave={(o) => saveObs(store.id, o)} onOpenLead={onOpenLead} />
           ) : (
-            <CampusPanel c={sel} doc={stores} ties={ties} obs={obs?.data?.obs ?? {}} onClose={() => { setSel(null); setStores(null); map.current?.view(36.2, 127.9, 7, true); }} onPick={setStoreId} />
+            <CampusPanel c={sel} doc={stores} ties={ties} obs={obs?.data?.obs ?? {}} cat={cat} onCat={setCat} onClose={() => { setSel(null); setStores(null); map.current?.view(36.2, 127.9, 7, true); }} onPick={setStoreId} />
           )}
         </aside>
       )}
@@ -269,12 +281,13 @@ function SigLine({ sig }: { sig: NonNullable<Store["ig"]>["sig"] }) {
   );
 }
 
-function GradeChip({ g }: { g: Grade }) {
-  return <span className="inline-flex items-center justify-center min-w-[20px] h-[18px] px-1 rounded text-[10.5px] font-extrabold" style={{ background: GRADE_COLOR[g], color: g === "C" ? "#3A3D4A" : "#fff" }}>{g}</span>;
+/** u = 적합도 미검증(비식당, 1214) — 흐리게 · 별표 */
+function GradeChip({ g, u }: { g: Grade; u?: 1 }) {
+  return <span className="inline-flex items-center justify-center min-w-[20px] h-[18px] px-1 rounded text-[10.5px] font-extrabold" title={u ? UNVERIFIED : undefined} style={{ background: GRADE_COLOR[g], color: g === "C" ? "#3A3D4A" : "#fff", opacity: u ? 0.55 : 1 }}>{g}{u ? "*" : ""}</span>;
 }
 
 type Sort = "fit" | "dist" | "age" | "ad";
-function CampusPanel({ c, doc, ties, obs, onClose, onPick }: { c: CampusItem; doc: StoresDoc | null; ties: Record<string, Tie>; obs: Record<string, Obs>; onClose: () => void; onPick: (id: string) => void }) {
+function CampusPanel({ c, doc, ties, obs, cat, onCat, onClose, onPick }: { c: CampusItem; doc: StoresDoc | null; ties: Record<string, Tie>; obs: Record<string, Obs>; cat: string; onCat: (c: string) => void; onClose: () => void; onPick: (id: string) => void }) {
   const [tab, setTab] = useState<"list" | "notes" | "fit">("list");
   const [sort, setSort] = useState<Sort>("fit");
   const [kind, setKind] = useState<"all" | Store["k"]>("all");
@@ -283,17 +296,27 @@ function CampusPanel({ c, doc, ties, obs, onClose, onPick }: { c: CampusItem; do
   const [igView, setIgView] = useState<"all" | "has" | "recent" | "ad" | "event">("all");
   const [limit, setLimit] = useState(60);
   const rows = useMemo(() => {
-    const list = (doc?.stores ?? []).filter((s) => (kind === "all" || s.k === kind) && (!hideChain || !s.ch || ties[s.id]?.kind === "partner") && (tieView === "all" || (tieView === "hide" ? !ties[s.id] : !!ties[s.id])) && (igView === "all" || (igView === "has" ? !!s.ig : igView === "recent" ? igRecent(s) : igView === "ad" ? igSponsor(s) : igEvent(s)))).map((s) => ({ s, f: finalGrade(s, obs[s.id]) }));
+    const foodKind = cat === "all" || cat === "I2";   // 음식점 · 카페 · 제과 칩은 음식에서만
+    const list = (doc?.stores ?? []).filter((s) => (cat === "all" || catOf(s) === cat) && (kind === "all" || !foodKind || s.k === kind) && (!hideChain || !s.ch || ties[s.id]?.kind === "partner") && (tieView === "all" || (tieView === "hide" ? !ties[s.id] : !!ties[s.id])) && (igView === "all" || (igView === "has" ? !!s.ig : igView === "recent" ? igRecent(s) : igView === "ad" ? igSponsor(s) : igEvent(s)))).map((s) => ({ s, f: finalGrade(s, obs[s.id]) }));
     list.sort((a, b) => sort === "fit" ? b.f.sc - a.f.sc || a.s.d - b.s.d : sort === "dist" ? a.s.d - b.s.d : sort === "ad" ? sigCompare(a.s, b.s) || b.f.sc - a.f.sc : (years(a.s.o) ?? 99) - (years(b.s.o) ?? 99));
     return list;
-  }, [doc, obs, sort, kind, hideChain, ties, tieView, igView]);
+  }, [doc, obs, sort, kind, hideChain, ties, tieView, igView, cat]);
   const nPartner = Object.values(ties).filter((t) => t.kind === "partner").length, nLead = Object.values(ties).length - nPartner;
+  // 적합도 분포는 고른 업종으로, 위 「적합 S·A」는 검증된 식당만(1214)
   const dist = useMemo(() => {
     const m: Record<Grade, number> = { S: 0, A: 0, B: 0, C: 0 };
-    for (const s of doc?.stores ?? []) m[finalGrade(s, obs[s.id]).g]++;
+    for (const s of doc?.stores ?? []) if (cat === "all" || catOf(s) === cat) m[finalGrade(s, obs[s.id]).g]++;
     return m;
-  }, [doc, obs]);
-  const chains = (doc?.stores ?? []).filter((s) => s.ch).length;
+  }, [doc, obs, cat]);
+  const fnbSA = useMemo(() => (doc?.stores ?? []).filter((s) => !s.u && "SA".includes(finalGrade(s, obs[s.id]).g)).length, [doc, obs]);
+  const catCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const s of doc?.stores ?? []) m.set(catOf(s), (m.get(catOf(s)) ?? 0) + 1);
+    return m;
+  }, [doc]);
+  const hasBiz = (doc?.stores ?? []).some((s) => s.k === "상");
+  const unverifiedShown = (doc?.stores ?? []).some((s) => s.u && (cat === "all" || catOf(s) === cat));
+  const chains = (doc?.stores ?? []).filter((s) => s.ch && !s.u).length;   // 프랜차이즈 비율은 식당 기준(분모 c.n)
   const fresh = (doc?.stores ?? []).filter((s) => isNew(s.o)).length;
   const igs = (doc?.stores ?? []).filter((s) => s.ig), igLive = igs.filter((s) => igRecent(s)).length, igSig = igs.filter((s) => s.ig!.sig).length, igAd = igs.filter(igSponsor).length, igEv = igs.filter(igEvent).length;
   const lanes = useMemo(() => {
@@ -310,9 +333,19 @@ function CampusPanel({ c, doc, ties, obs, onClose, onPick }: { c: CampusItem; do
             <p className="text-[11.5px] text-gray-500">{c.addr} · {c.gate === "manual" && c.gates?.length ? `${c.gates.map((g) => g.n).join(" · ")}에서 각 1km` : "대표 좌표 기준 1km (정문 보정 전)"}</p></div>
           <button type="button" onClick={onClose} aria-label="상권 닫기" className="p-1 rounded hover:bg-black/5"><IconX size={18} /></button>
         </div>
-        <div className="grid grid-cols-4 gap-1.5 mt-3 text-[11px]">
-          {[["영업 중", c.n], ["적합 S·A", (dist.S + dist.A)], ["이미 파트너", nPartner], ["후보", nLead]].map(([k, v]) => <div key={k as string} className="rounded-lg bg-black/[0.03] px-2 py-1.5"><span className="block text-gray-400">{k}</span><b className="text-[15px] tabular-nums text-gray-900">{(v as number).toLocaleString()}</b></div>)}
+        <div className={`grid ${c.nb ? "grid-cols-5" : "grid-cols-4"} gap-1.5 mt-3 text-[11px]`}>
+          {[["식당", c.n], ...(c.nb ? [["모든 업종", c.nb]] : []), ["적합 S·A", fnbSA], ["이미 파트너", nPartner], ["후보", nLead]].map(([k, v]) => <div key={k as string} className="rounded-lg bg-black/[0.03] px-2 py-1.5" title={k === "적합 S·A" ? "검증된 식당(인허가)만 — 식당 밖 업종은 적합도 미검증" : undefined}><span className="block text-gray-400">{k}</span><b className="text-[15px] tabular-nums text-gray-900">{(v as number).toLocaleString()}</b></div>)}
         </div>
+        {hasBiz && (
+          <div className="flex flex-wrap gap-1 mt-2" role="group" aria-label="업종 대분류">
+            <button type="button" onClick={() => onCat("all")} className={chip(cat === "all")}>전체 {(doc?.stores.length ?? 0).toLocaleString()}</button>
+            {[...CATS.map((x) => x.code), ...[...catCount.keys()].filter((k) => !CATS.some((x) => x.code === k))].filter((k) => catCount.get(k)).map((k) => (
+              <button key={k} type="button" onClick={() => onCat(cat === k ? "all" : k)} className={`${chip(cat === k)} inline-flex items-center gap-1`}>
+                <i className="inline-block w-2 h-2 rounded-sm" style={{ background: catColor(k) }} aria-hidden="true" />{catLabel(k)} {catCount.get(k)!.toLocaleString()}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex gap-4 mt-3 text-[12.5px] border-b border-black/[0.06]" role="tablist">
           {([["list", "매장"], ["notes", "특이사항"], ["fit", "적합도"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`pb-1.5 ${tab === k ? "text-navy font-bold border-b-2 border-navy" : "text-gray-400"}`}>{l}</button>)}
         </div>
@@ -323,7 +356,7 @@ function CampusPanel({ c, doc, ties, obs, onClose, onPick }: { c: CampusItem; do
             <div className="flex flex-wrap gap-1 mb-2">
               {([["fit", "적합도순"], ["dist", "가까운 순"], ["age", "새 매장 순"], ["ad", "광고 흔적순"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setSort(k)} className={chip(sort === k)} title={k === "ad" ? `${SIG_HELP} 같으면 반응 중앙값 높은 순.` : undefined}>{l}</button>)}
               <span className="w-1" />
-              {([["all", "전체"], ["일", "음식점"], ["휴", "카페 · 분식"], ["제", "제과"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setKind(k)} className={chip(kind === k)}>{l}</button>)}
+              {(cat === "all" || cat === "I2") && ([["all", "전체"], ["일", "음식점"], ["휴", "카페 · 분식"], ["제", "제과"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => setKind(k)} className={chip(kind === k)}>{l}</button>)}
               <button type="button" onClick={() => setHideChain((v) => !v)} className={chip(hideChain)}>프랜차이즈 숨김</button>
               <button type="button" onClick={() => setTieView((v) => v === "all" ? "hide" : v === "hide" ? "only" : "all")} className={chip(tieView !== "all")}>{tieView === "hide" ? "파트너 · 후보 숨김" : tieView === "only" ? "파트너 · 후보만" : "파트너 · 후보 포함"}</button>
               <button type="button" onClick={() => setIgView((v) => v === "has" ? "all" : "has")} className={chip(igView === "has")}>인스타 있음</button>
@@ -336,8 +369,8 @@ function CampusPanel({ c, doc, ties, obs, onClose, onPick }: { c: CampusItem; do
                 <li key={s.id}>
                   <button type="button" onClick={() => onPick(s.id)} className="w-full text-left flex justify-between items-center gap-2 py-2 border-b border-black/[0.05] hover:bg-navy/[0.03]">
                     <span className="min-w-0"><b className="text-gray-900">{s.n}</b>
-                      <span className="block text-[11px] text-gray-400 truncate">{s.c || KIND_LABEL[s.k]} · {s.gn ? `${s.gn} ` : ""}{s.d}m · {isNew(s.o) ? "NEW" : years(s.o) !== null ? `${years(s.o)}년` : "—"}{s.ch ? ` · ${s.ch}` : ""}{s.ig ? ` · 인스타${igRecent(s) ? "(30일 게시)" : ""}` : ""}{igSponsor(s) ? ` · 광고 흔적 ${s.ig!.sig!.sponsor}` : ""}{obs[s.id]?.grade ? " · 팀 관찰" : ""}</span></span>
-                    <span className="flex items-center gap-1"><TieChip t={ties[s.id]} /><GradeChip g={f.g} /></span>
+                      <span className="block text-[11px] text-gray-400 truncate">{storeKind(s)} · {s.gn ? `${s.gn} ` : ""}{s.d}m{s.k === "상" ? "" : ` · ${isNew(s.o) ? "NEW" : years(s.o) !== null ? `${years(s.o)}년` : "—"}`}{s.ch ? ` · ${s.ch}` : ""}{s.ig ? ` · 인스타${igRecent(s) ? "(30일 게시)" : ""}` : ""}{igSponsor(s) ? ` · 광고 흔적 ${s.ig!.sig!.sponsor}` : ""}{obs[s.id]?.grade ? " · 팀 관찰" : ""}{s.u ? " · 적합도 미검증" : ""}</span></span>
+                    <span className="flex items-center gap-1"><TieChip t={ties[s.id]} /><GradeChip g={f.g} u={s.u} /></span>
                   </button>
                 </li>
               ))}
@@ -347,9 +380,10 @@ function CampusPanel({ c, doc, ties, obs, onClose, onPick }: { c: CampusItem; do
           </>
         ) : tab === "notes" ? (
           <ul className="space-y-2 text-gray-700">
-            <li>업종: {Object.entries(c.kinds).map(([k, v]) => `${k} ${v}`).join(" · ")}</li>
+            <li>식당(인허가): {Object.entries(c.kinds).map(([k, v]) => `${k} ${v}`).join(" · ")}</li>
+            {c.cats && <li>모든 업종 {c.nb?.toLocaleString()}곳: {Object.entries(c.cats).map(([k, v]) => `${k} ${v.toLocaleString()}`).join(" · ")} <span className="text-gray-400">(식당 밖 업종 · 인허가에 없는 음식점은 소상공인 상가(상권)정보, 분기 갱신 — 적합도 미검증)</span></li>}
             <li>이미 파트너 {nPartner}곳 · 후보 {nLead}곳 (ASTRO 매장 · 후보 이름 대조 — 지점 꼬리에 캠퍼스가 있으면 그 상권만)</li>
-            <li>90일 안 새로 연 곳: {fresh}곳 · 프랜차이즈(이름 대조): {chains}곳 ({Math.round((chains / Math.max(1, c.n)) * 100)}%)</li>
+            <li>90일 안 새로 연 곳(식당): {fresh}곳 · 식당 프랜차이즈(이름 대조): {chains}곳 ({Math.round((chains / Math.max(1, c.n)) * 100)}%)</li>
             <li>인스타 연결: {igs.length}곳 · 최근 30일 게시 {igLive}곳 <span className="text-gray-400">(네이버 플레이스·카카오맵에 매장이 건 링크만 — {igs.length ? `확인 ${igs.map((s) => s.ig!.checked).sort().pop()}` : "아직 안 모은 상권"})</span></li>
             {igSig > 0 && <li title={SIG_HELP}>광고 흔적: 협찬 · 체험단 {igAd}곳 · 이벤트 {igEv}곳 <span className="text-gray-400">(게시물을 읽은 {igSig}곳 중 — 최근 게시물 최대 12편 캡션 기준, 캡션은 저장하지 않음)</span></li>}
             <li>매장이 몰린 길: {lanes.map(([r, n]) => `${r} ${n}`).join(" · ") || "—"}</li>
@@ -359,8 +393,9 @@ function CampusPanel({ c, doc, ties, obs, onClose, onPick }: { c: CampusItem; do
           <div>
             {(["S", "A", "B", "C"] as Grade[]).map((g) => {
               const max = Math.max(1, ...Object.values(dist));
-              return <div key={g} className="flex items-center gap-2 py-1"><GradeChip g={g} /><span className="flex-1 h-3 rounded bg-black/[0.04] overflow-hidden"><i className="block h-full rounded" style={{ width: `${(dist[g] / max) * 100}%`, background: GRADE_COLOR[g] }} /></span><b className="w-12 text-right tabular-nums">{dist[g].toLocaleString()}</b></div>;
+              return <div key={g} className="flex items-center gap-2 py-1"><GradeChip g={g} u={unverifiedShown ? 1 : undefined} /><span className="flex-1 h-3 rounded bg-black/[0.04] overflow-hidden"><i className="block h-full rounded" style={{ width: `${(dist[g] / max) * 100}%`, background: GRADE_COLOR[g] }} /></span><b className="w-12 text-right tabular-nums">{dist[g].toLocaleString()}</b></div>;
             })}
+            {unverifiedShown && <p className="text-[11.5px] text-amber-700 mt-3 leading-relaxed">{cat === "all" ? "식당 밖 업종이 섞여 있습니다. " : ""}{UNVERIFIED} 일반음식점 · 90일 신규 가점은 없습니다(상가정보엔 개업일이 없음).</p>}
             <p className="text-[11.5px] text-gray-500 mt-3 leading-relaxed">{doc.fit_version >= 2 ? <>산식 v2 — 골목 집적도 35 · 문까지 거리 25 · 일반음식점 5 · 독립점 5 · 90일 신규 5. 경북대 · 계명대 · 영남대 현 파트너 54곳으로 재서 정함(맞히는 정도 AUC 0.59 → 0.80). 팀 관찰 등급을 매기면 최대 25점이 더해집니다. 평점 · 리뷰는 약관상 넣지 않습니다.</> : <>산식 v1(검증 전) — 독립점 20 · 골목 집적도 15 · 업력 10 · 정문 거리 15 · 90일 신규 8. 팀 관찰 등급을 매기면 최대 25점이 더해집니다.</>}</p>
           </div>
         )}
@@ -383,7 +418,12 @@ function StorePanel({ s, campus, tie, onAdded, obs, actor, onBack, onSave, onOpe
   const f = finalGrade(s, obs);
   const y = years(s.o);
   const fitRows: [string, string, string][] = [
-    ...(s.p.kind !== undefined ? [
+    ...(s.u ? [
+      // 1214 식당 밖 업종 — 같은 산식, 집적도는 같은 대분류끼리. 미검증
+      ["골목 집적도", `반경 약 50m 안 같은 업종(${catLabel(catOf(s))}) ${s.dn}곳`, `${s.p.dense}/35`],
+      ["문까지 거리", `${s.gn ? `${s.gn} ` : ""}${s.d}m`, `${s.p.dist}/25`],
+      ["독립점", s.ch ? `아님 — ${s.ch}` : "예", `${s.p.indep}/5`],
+    ] as [string, string, string][] : s.p.kind !== undefined ? [
       // v2(1011) — 현 파트너 54곳으로 검증: 집적도 · 거리가 가장 잘 맞음
       ["골목 집적도", `반경 약 50m 안 ${s.dn}곳`, `${s.p.dense}/35`],
       ["문까지 거리", `${s.gn ? `${s.gn} ` : ""}${s.d}m`, `${s.p.dist}/25`],
@@ -405,10 +445,10 @@ function StorePanel({ s, campus, tie, onAdded, obs, actor, onBack, onSave, onOpe
     setAdd("check");
     try {
       const r = await fetch("/api/astro/leads/from-hubble", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-        hubble_id: s.id, name: s.n, address: s.a, phone: s.t || "", insta: s.ig?.handle ? `@${s.ig.handle}` : "", campus: shortCampus(campus), district: `${campus.name} ${s.gn ?? "정문"} ${s.d}m`, category: s.c || KIND_LABEL[s.k],
+        hubble_id: s.id, name: s.n, address: s.a, phone: s.t || "", insta: s.ig?.handle ? `@${s.ig.handle}` : "", campus: shortCampus(campus), district: `${campus.name} ${s.gn ?? "정문"} ${s.d}m`, category: leadCategory(s),
         stage: "미컨택", owner: actor, grade: f.g === "S" || f.g === "A" ? "A" : f.g, score: f.sc,
-        angle: `허블 적합 ${f.g} — ${fitRows.filter((x) => !x[2].startsWith("0") && x[2] !== "—").map((x) => x[0]).join(" · ")}`,
-        memo: `허블에서 추가 · ${s.a} · 인허가 ${s.id}`, ...extra,
+        angle: `허블 적합 ${f.g}${s.u ? "(미검증 · 식당 밖 업종)" : ""} — ${fitRows.filter((x) => !x[2].startsWith("0") && x[2] !== "—").map((x) => x[0]).join(" · ")}`,
+        memo: `허블에서 추가 · ${s.a} · ${s.k === "상" ? "상가정보" : "인허가"} ${s.id}`, ...extra,
       }) });
       const d = await r.json().catch(() => ({}));
       if (r.ok) { onAdded(); return setAdd({ done: d.linked ? "linked" : "created" }); }
@@ -425,9 +465,9 @@ function StorePanel({ s, campus, tie, onAdded, obs, actor, onBack, onSave, onOpe
       <div className="p-4 border-b border-black/[0.06]">
         <button type="button" onClick={onBack} className="flex items-center gap-1 text-[12px] text-gray-500 hover:text-navy"><IconArrowLeft size={14} /> {campus.name}</button>
         <div className="flex justify-between items-start gap-2 mt-1">
-          <h2 className="text-[17px] font-extrabold text-gray-900">{s.n}</h2><span className="flex items-center gap-1"><TieChip t={tie} /><GradeChip g={f.g} /></span>
+          <h2 className="text-[17px] font-extrabold text-gray-900">{s.n}</h2><span className="flex items-center gap-1"><TieChip t={tie} /><GradeChip g={f.g} u={s.u} /></span>
         </div>
-        <p className="text-[11.5px] text-gray-500">{s.c || KIND_LABEL[s.k]} · {s.gn ?? "정문"} {s.d}m · {s.o ? `인허가 ${s.o.slice(0, 10)}` : ""} · 영업 중</p>
+        <p className="text-[11.5px] text-gray-500">{storeKind(s)} · {s.gn ?? "정문"} {s.d}m{s.o ? ` · 인허가 ${s.o.slice(0, 10)}` : ""} · 영업 중</p>
         <p className="text-[11.5px] text-gray-600 flex items-center gap-1 mt-0.5">{s.a}
           <button type="button" aria-label="주소 복사" onClick={async () => { await navigator.clipboard.writeText(s.a); setCopied(true); setTimeout(() => setCopied(false), 1500); }}><IconCopy size={13} /></button>{copied && <span className="text-[10.5px] text-green-700">복사함</span>}</p>
         <div className="flex flex-wrap gap-1.5 mt-2">
@@ -444,7 +484,15 @@ function StorePanel({ s, campus, tie, onAdded, obs, actor, onBack, onSave, onOpe
         </div>
       </div>
       <div className="flex-1 overflow-auto p-4 text-[12.5px] text-gray-700">
-        {tab === "info" && (
+        {tab === "info" && s.k === "상" ? (
+          <ul className="space-y-1.5">
+            <li>업종: {catLabel(catOf(s))} · {s.m || "—"} · {s.c || "—"}</li>
+            <li>프랜차이즈: {s.ch ? `${s.ch} (이름 · 지점명 대조)` : "아님(이름 대조 기준)"}</li>
+            <li>골목: 반경 약 50m 안 같은 업종 {s.dn}곳</li>
+            <li className="text-amber-700">{UNVERIFIED}</li>
+            <li className="text-[11px] text-gray-400 pt-1">소상공인 상가(상권)정보 · 상가업소번호 {s.id} — 분기 갱신이라 개업일 · 전화 · 주간 변동이 없습니다.</li>
+          </ul>
+        ) : tab === "info" && (
           <ul className="space-y-1.5">
             <li>인허가 업종: {s.k === "일" ? "일반음식점" : s.k === "휴" ? "휴게음식점" : "제과점영업"} · {s.c || "—"}</li>
             <li>업력: {y !== null ? `${y}년` : "—"}{isNew(s.o) ? " · 90일 안 새로 엶" : ""}</li>
@@ -456,7 +504,8 @@ function StorePanel({ s, campus, tie, onAdded, obs, actor, onBack, onSave, onOpe
         {tab === "fit" && (
           <table className="w-full text-[12px]"><tbody>
             {fitRows.map(([k, v, p]) => <tr key={k} className="border-b border-black/[0.05]"><td className="py-1.5 font-semibold w-20">{k}</td><td className="py-1.5">{v}</td><td className="py-1.5 text-right tabular-nums text-gray-500">{p}</td></tr>)}
-            <tr><td className="pt-2 font-bold">합계</td><td /><td className="pt-2 text-right font-bold tabular-nums">{f.sc} → {f.g}</td></tr>
+            <tr><td className="pt-2 font-bold">합계</td><td /><td className="pt-2 text-right font-bold tabular-nums">{f.sc} → {f.g}{s.u ? "*" : ""}</td></tr>
+            {s.u && <tr><td colSpan={3} className="pt-2 text-[11.5px] text-amber-700">* {UNVERIFIED} 일반음식점 · 90일 신규 가점 없음.</td></tr>}
           </tbody></table>
         )}
         {tab === "obs" && (
