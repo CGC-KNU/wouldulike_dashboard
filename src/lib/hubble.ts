@@ -4,6 +4,7 @@
  * 값은 전부 백엔드 문서 `hubble:<key>` 에 있다(이 저장소는 공개라 매장 데이터를 코드에 두지 않는다).
  *   campuses   대학가 목록 — 전국 4년제 캠퍼스, 정문 1km 영업 중 식당 · 카페 · 주점 수, 100곳 컷
  *   c:<key>    한 상권 매장 — 행안부 인허가(일반 · 휴게 · 제과) 원장에서 만든 것, 주 1회 다시 만든다
+ *   b:<key>    한 상권 식당 외 모든 업종(1214) — 소상공인 상가(상권)정보(분기). 크면 b:<key>.2 … 조각(목록의 bp). 적합도 미검증
  *   changes    주간 갱신이 쌓는 변동(최근 8주) — scripts/hubble/sync.py(백엔드 저장소)
  *   o:<key>    한 상권 팀 입력 — 관찰 등급 · 메모 · 사장님 성향(주간 갱신이 지우지 않게 따로 둔다)
  * 카카오 · 네이버 응답값(평점 · 리뷰 · 메뉴 · 영업시간)은 약관상 저장하지 않는다 — 화면에서 링크로만 연다.
@@ -22,8 +23,12 @@ export interface CampusItem {
   y: number; x: number;   // 위도 · 경도(정문 보정 전엔 캠퍼스 대표 좌표)
   gate: "manual" | "wikidata" | "osm" | null;
   gates?: { n: string; y: number; x: number }[];   // 문마다 1km(1011 정문 보정) — 없으면 y · x 하나
-  n: number;              // 정문 1km 안 영업 중 매장
+  n: number;              // 정문 1km 안 영업 중 식당(인허가) — 100곳 컷 · 재무 침투율 분모는 이 수
   kinds: Record<string, number>;
+  nb?: number;            // 1214 모든 업종 수(식당 + 상가정보) — 상가정보를 못 받은 주엔 없음
+  cats?: Record<string, number>;   // 대분류명 → 수(음식 = 인허가 식당 + 상가정보에만 있는 음식점)
+  bh?: string;            // 모든 업종 문서 b:<key> 내용 해시 — 있으면 문서가 있다(기준 통과 상권만)
+  bp?: number;            // b:<key> 조각 수
   sa: number;             // 적합 S · A 수
   below: boolean;         // 100곳 미만 — 파트너 상권 기준 미달
   cluster: string;        // 정문 2km 안 묶음의 대표 key
@@ -36,14 +41,18 @@ export interface CampusesDoc {
   radius_m: number;
   cut: number;
   sources: string[];
+  sbiz?: string;          // 상가(상권)정보 파일 이름(분기)
   items: CampusItem[];
   no_coord: { id: string; name: string; branch: string; sido: string; addr: string }[];
 }
 
 /** 매장 한 줄 — 짧은 키(문서 크기 때문) */
 export interface Store {
-  id: string;   // 인허가 관리번호
-  k: "일" | "휴" | "제";   // 일반음식점 · 휴게음식점 · 제과점
+  id: string;   // 인허가 관리번호 · 상가정보는 상가업소번호
+  k: "일" | "휴" | "제" | "상";   // 일반음식점 · 휴게음식점 · 제과점 · 상가정보(1214 식당 외 업종 + 인허가에 없는 음식점)
+  L?: string;   // 상가정보 대분류 코드(I2 음식 · G2 소매 …) — 인허가 식당은 없음(= I2)
+  m?: string;   // 상가정보 중분류
+  u?: 1;        // 적합도 미검증(비식당) — 식당 파트너로만 검증한 산식을 옮겨 쓴 참고값
   n: string;    // 상호
   c: string;    // 업태
   a: string;    // 주소
@@ -106,10 +115,54 @@ export const igRecent = (s: Pick<Store, "ig">, days = 30) =>
 
 export interface StoresDoc { campus: string; built_at: string; fit_version: number; stores: Store[] }
 
+/**
+ * 모든 업종(1214) — 상가정보 문서 b:<key>. 줄은 짧게(문서 크기): 업종은 소분류 코드(c)만, 이름은 cats 에서.
+ * p = [골목 집적도(같은 대분류끼리), 문까지 거리, 독립점] 점수. 일반음식점 · 90일 신규 가점은 없다(개업일 없음).
+ */
+export interface BizRow { id: string; c: string; n: string; a: string; y: number; x: number; d: number; dn: number; g: Grade; sc: number; p: [number, number, number]; ch?: string; gn?: string }
+export interface BizDoc { campus: string; built_at: string; fit_version: number; source: string; verified: false; cats: Record<string, [string, string, string, string]>; part: number; parts: number; stores: BizRow[] }
+
+/** 업종 대분류(상가정보 표준 10개) — 칩 순서 · 지도 색. 모르는 코드는 회색 */
+export const CATS: { code: string; label: string; color: string }[] = [
+  { code: "I2", label: "음식", color: "#7C83FD" },   // 네이비는 파트너 표시라 피한다
+  { code: "G2", label: "소매", color: "#0E9F6E" },
+  { code: "S2", label: "수리·개인", color: "#C2410C" },
+  { code: "P1", label: "교육", color: "#2563EB" },
+  { code: "Q1", label: "보건의료", color: "#DC2626" },
+  { code: "R1", label: "예술·스포츠", color: "#9333EA" },
+  { code: "I1", label: "숙박", color: "#DB2777" },
+  { code: "L1", label: "부동산", color: "#A16207" },
+  { code: "M1", label: "과학·기술", color: "#0891B2" },
+  { code: "N1", label: "시설관리·임대", color: "#64748B" },
+];
+export const catOf = (s: Pick<Store, "L">) => s.L ?? "I2";
+export const catLabel = (code: string) => CATS.find((c) => c.code === code)?.label ?? "기타";
+export const catColor = (code: string) => CATS.find((c) => c.code === code)?.color ?? "#9CA3AF";
+export const UNVERIFIED = "적합도 미검증(비식당) — 식당 파트너로 검증한 산식을 같은 대분류 집적도로 옮겨 쓴 참고값입니다.";
+
+/** b: 문서 조각들 → 화면 줄(Store). 인허가 식당과 같은 모양으로 맞춘다 */
+export function bizStores(docs: (BizDoc | null)[]): Store[] {
+  const out: Store[] = [];
+  for (const d of docs) {
+    if (!d?.stores) continue;
+    for (const r of d.stores) {
+      const [L, , m, c] = d.cats?.[r.c] ?? ["ZZ", "", "", r.c];   // 모르는 코드 — 「기타」(회색)
+      out.push({ id: r.id, k: "상", L: L || "ZZ", m, c, n: r.n, a: r.a, t: "", o: "", y: r.y, x: r.x, d: r.d, gn: r.gn, ch: r.ch ?? null, dn: r.dn, g: r.g, sc: r.sc,
+        p: { dense: r.p[0], dist: r.p[1], indep: r.p[2], kind: 0, new: 0 }, u: 1 });
+    }
+  }
+  return out;
+}
+
+/** 업종 한 줄 — 식당은 업태(없으면 인허가 종류), 상가정보는 「대분류 · 소분류」 */
+export const storeKind = (s: Pick<Store, "k" | "c" | "L">) => (s.k === "상" ? `${catLabel(catOf(s))} · ${s.c}` : s.c || KIND_LABEL[s.k]);
+/** ASTRO 후보 업종 칸(50자) */
+export const leadCategory = (s: Pick<Store, "k" | "c" | "L">) => storeKind(s).slice(0, 50);
+
 export interface Obs { grade?: Grade; why?: string; mood?: "마당발" | "보통" | "모름"; memo?: string; by?: string; at?: string }
 export interface ObsDoc { obs: Record<string, Obs>; notes?: { by: string; at: string; text: string }[] }
 
-export const KIND_LABEL: Record<Store["k"], string> = { 일: "음식점", 휴: "카페 · 분식", 제: "제과" };
+export const KIND_LABEL: Record<Store["k"], string> = { 일: "음식점", 휴: "카페 · 분식", 제: "제과", 상: "상가정보" };
 export const GRADE_COLOR: Record<Grade, string> = { S: "#060073", A: "#4B45C6", B: "#9FA5C4", C: "#C9CCD8" };
 
 /** 팀 관찰을 합친 등급 — 공공 원장 점수(최대 75) + 팀 관찰 S 25 · A 18 · B 10 · C 0. 컷은 v2 원장 컷(65 · 51 · 39)에 팀 관찰 B 만큼 더한 자리 */
@@ -167,7 +220,7 @@ export function matchTies(stores: Store[], partners: PartnerRow[], leads: LeadRo
   const here = (name: string, c?: string | null) => { const h = c || hint(name); return !h || campus.startsWith(h); };
   for (const l of leads) {
     if (l.stage === "거절") continue;
-    const byId = l.memo?.match(/인허가 (\S+)/)?.[1];
+    const byId = l.memo?.match(/(?:인허가|상가정보) (\S+)/)?.[1];
     const found = byId ? stores.filter((s) => s.id === byId) : here(l.name, l.campus) ? hits(stores, l.name) : [];
     for (const s of found) out[s.id] = { kind: "lead", id: String(l.id), name: l.name, stage: l.stage, owner: l.owner };
   }
