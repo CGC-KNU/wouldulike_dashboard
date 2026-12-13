@@ -370,8 +370,8 @@ function CampusPanel({ c, doc, ties, obs, cat, onCat, onClose, onPick }: { c: Ca
               {rows.slice(0, limit).map(({ s, f }) => (
                 <li key={s.id}>
                   <button type="button" onClick={() => onPick(s.id)} className="w-full text-left flex justify-between items-center gap-2 py-2 border-b border-black/[0.05] hover:bg-navy/[0.03]">
-                    <span className="min-w-0"><i aria-hidden="true" className={`inline-block w-2 h-2 mr-1.5 align-[1px] ${s.ch ? "rounded-[1px] rotate-45" : "rounded-full"}`} style={{ background: catColor(catOf(s)) }} /><b className="text-gray-900">{s.n}</b>{s.ch && <span className="ml-1.5 inline-block px-1.5 rounded border border-amber-300 text-[10px] font-bold text-amber-700 align-[1px]" title={`프랜차이즈 — ${s.ch}`}>프랜차이즈</span>}
-                      <span className="block text-[11px] text-gray-400 truncate">{storeKind(s)} · {s.gn ? `${s.gn} ` : ""}{s.d}m{s.k === "상" ? "" : ` · ${isNew(s.o) ? "NEW" : years(s.o) !== null ? `${years(s.o)}년` : "—"}`}{s.ch ? ` · ${s.ch}` : ""}{s.ig ? ` · 인스타${igRecent(s) ? "(30일 게시)" : ""}` : ""}{igSponsor(s) ? ` · 광고 흔적 ${s.ig!.sig!.sponsor}` : ""}{obs[s.id]?.grade ? " · 팀 관찰" : ""}{s.u ? " · 적합도 미검증" : ""}</span></span>
+                    <span className="min-w-0"><i aria-hidden="true" className={`inline-block w-2 h-2 mr-1.5 align-[1px] ${s.ch ? "rounded-[1px] rotate-45" : "rounded-full"}`} style={{ background: catColor(catOf(s)) }} /><b className="text-gray-900">{s.n}</b>{s.ch && <span className="ml-1.5 inline-block px-1.5 rounded border border-amber-300 text-[10px] font-bold text-amber-700 align-[1px]" title={`프랜차이즈 — ${s.ch}`}>프랜차이즈</span>}{s.src === "수기" && <span className="ml-1.5 inline-block px-1.5 rounded border border-navy/30 text-[10px] font-bold text-navy align-[1px]" title="교내 매장 — 원천 주소가 학교 대표 주소 하나라 사람이 넣은 곳(수기)">교내</span>}
+                      <span className="block text-[11px] text-gray-400 truncate">{storeKind(s)} · {s.gn ? `${s.gn} ` : ""}{s.d}m{s.k === "상" && !s.o ? "" : ` · ${isNew(s.o) ? "NEW" : years(s.o) !== null ? `${years(s.o)}년` : "—"}`}{s.ch ? ` · ${s.ch}` : ""}{s.ig ? ` · 인스타${igRecent(s) ? "(30일 게시)" : ""}` : ""}{igSponsor(s) ? ` · 광고 흔적 ${s.ig!.sig!.sponsor}` : ""}{obs[s.id]?.grade ? " · 팀 관찰" : ""}{s.u ? " · 적합도 미검증" : ""}</span></span>
                     <span className="flex items-center gap-1"><TieChip t={ties[s.id]} /><GradeChip g={f.g} u={s.u} /></span>
                   </button>
                 </li>
@@ -450,7 +450,7 @@ function StorePanel({ s, campus, tie, onAdded, obs, actor, onBack, onSave, onOpe
         hubble_id: s.id, name: s.n, address: s.a, phone: s.t || "", insta: s.ig?.handle ? `@${s.ig.handle}` : "", campus: shortCampus(campus), district: `${campus.name} ${s.gn ?? "정문"} ${s.d}m`, category: leadCategory(s),
         stage: "미컨택", owner: actor, grade: f.g === "S" || f.g === "A" ? "A" : f.g, score: f.sc,
         angle: `허블 적합 ${f.g}${s.u ? "(미검증 · 식당 밖 업종)" : ""} — ${fitRows.filter((x) => !x[2].startsWith("0") && x[2] !== "—").map((x) => x[0]).join(" · ")}`,
-        memo: `허블에서 추가 · ${s.a} · ${s.k === "상" ? "상가정보" : "인허가"} ${s.id}`, ...extra,
+        memo: `허블에서 추가 · ${s.a} · ${s.k !== "상" || s.src === "인허가" ? "인허가" : s.src === "수기" ? "수기" : "상가정보"} ${s.id}`, ...extra,
       }) });
       const d = await r.json().catch(() => ({}));
       if (r.ok) { onAdded(); return setAdd({ done: d.linked ? "linked" : "created" }); }
@@ -467,7 +467,7 @@ function StorePanel({ s, campus, tie, onAdded, obs, actor, onBack, onSave, onOpe
       <div className="p-4 border-b border-black/[0.06]">
         <button type="button" onClick={onBack} className="flex items-center gap-1 text-[12px] text-gray-500 hover:text-navy"><IconArrowLeft size={14} /> {campus.name}</button>
         <div className="flex justify-between items-start gap-2 mt-1">
-          <h2 className="text-[17px] font-extrabold text-gray-900">{s.n}</h2><span className="flex items-center gap-1"><TieChip t={tie} /><GradeChip g={f.g} u={s.u} /></span>
+          <h2 className="text-[17px] font-extrabold text-gray-900">{s.n}{s.src === "수기" && <span className="ml-1.5 inline-block px-1.5 rounded border border-navy/30 text-[10px] font-bold text-navy align-[3px]" title="교내 매장 — 사람이 넣은 곳(수기)">교내</span>}</h2><span className="flex items-center gap-1"><TieChip t={tie} /><GradeChip g={f.g} u={s.u} /></span>
         </div>
         <p className="text-[11.5px] text-gray-500">{storeKind(s)} · {s.gn ?? "정문"} {s.d}m{s.o ? ` · 인허가 ${s.o.slice(0, 10)}` : ""} · 영업 중</p>
         <p className="text-[11.5px] text-gray-600 flex items-center gap-1 mt-0.5">{s.a}
@@ -492,7 +492,10 @@ function StorePanel({ s, campus, tie, onAdded, obs, actor, onBack, onSave, onOpe
             <li>프랜차이즈: {s.ch ? `${s.ch} (이름 · 지점명 대조)` : "아님(이름 대조 기준)"}</li>
             <li>골목: 반경 약 50m 안 같은 업종 {s.dn}곳</li>
             <li className="text-amber-700">{UNVERIFIED}</li>
-            <li className="text-[11px] text-gray-400 pt-1">소상공인 상가(상권)정보 · 상가업소번호 {s.id} — 분기 갱신이라 개업일 · 전화 · 주간 변동이 없습니다.</li>
+            {s.o && <li>업력: {y !== null ? `${y}년` : "—"}{isNew(s.o) ? " · 90일 안 새로 엶" : ""}</li>}
+            <li className="text-[11px] text-gray-400 pt-1">{s.src === "인허가" ? `행정안전부 인허가 · 관리번호 ${s.id} — 개업일 · 영업상태가 있어 주간 변동을 셉니다.`
+              : s.src === "수기" ? "교내 매장(수기) — 원천 주소가 학교 대표 주소 하나라 지도 상호로 사람이 넣은 곳입니다."
+              : `소상공인 상가(상권)정보 · 상가업소번호 ${s.id} — 분기 갱신이라 개업일 · 전화 · 주간 변동이 없습니다.`}{s.geo ? " 원천에 좌표가 없어 주소로 찾은 위치입니다." : ""}</li>
           </ul>
         ) : tab === "info" && (
           <ul className="space-y-1.5">
