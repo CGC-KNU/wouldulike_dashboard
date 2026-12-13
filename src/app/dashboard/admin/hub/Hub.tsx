@@ -5,9 +5,9 @@ import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel, type HubUsed } from "./hubApi";
 import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
-import { audLabel, councilOnly, hasRange, hasUsed, inRange, isUrgent, md, noPeriod, normRange, NO_RANGE, POPUP_TOPIC, pull, quickRange, rangeFromQuery, rangeToQuery, TIER_LABEL, tierOf, tiers, type DateRange, type Tier } from "./pull";
+import { audLabel, councilOnly, hasRange, hasUsed, inRange, isUrgent, md, noPeriod, normRange, NO_RANGE, POPUP_TOPIC, pull, quickRange, rangeFromQuery, rangeToQuery, SUB_LABEL, subOf, SUBS, TIER_LABEL, TIERS, tierOf, type DateRange, type Sub, type Tier } from "./pull";
 import { ScopeBar } from "./ScopeBar";
-import { baseColor, FeatureCard, Gallery, GALLERY_CELL, MaterialPlain, Tile, useBrandColors } from "./Showcase";
+import { baseColor, FeatureCard, MaterialPlain, useBrandColors } from "./Showcase";
 import { UsedBadge, UsedProvider } from "./Used";
 
 /**
@@ -18,7 +18,8 @@ import { UsedBadge, UsedProvider } from "./Used";
  *   거르기 한 줄: 분야 칩 + 층 · 기간 · 정렬 선택.
  *   기본 보기(끌림 순 · 소재용, 1211 민열님 「그냥 나열」 피드백): 12/13 혜택 4단계로 구획 —
  *     대학생 · 20대(브랜드 · 팝업) → 우리 캠퍼스 · 지역 → 학생회 혜택 → 공공 · 지원사업(pull.ts tierOf, 백엔드 hub.tier).
- *     1단계는 끌림 점수(pull.ts)로 피처 카드(가로 갤러리 · 자동 넘김, 12/12) → 중간 타일 → 촘촘한 목록. 2~4단계는 앱과 같은 순서(rank) 목록.
+ *     1단계는 작은 갈래 셋(12/13 19:51, pull.ts subOf) — 팝업 · 축제/행사 / 할인 프로모션 / 기타 프로모션. 갈래마다 촘촘한 카드 격자, 처음 두 줄 + 「더 보기」.
+ *     모든 단계 안 순서는 앱과 같은 순서(rank). 2~4단계는 한 줄 카드 목록.
  *     학생회 혜택은 모든 대학생에게 같지 않아 따로 — 카드에 「학생회」와 「OO 학생만」을 붙인다(「대학생」 칩은 안 붙음).
  *     카드마다 「소재로 쓰기」 — 카피 한 줄 · 원문 · PNG. 마케팅팀이 여기서 소재를 가져간다.
  *   다른 정렬(앱과 같은 순서 등) · 검수 대기는 예전처럼 한 줄 카드 목록. 한 줄 카드는 「혜택 → 대상 → 기간 → 출처」 순서.
@@ -117,7 +118,7 @@ export default function Hub() {
   const [open, setOpen] = useState<number | null>(null);
   const [opened, setOpened] = useState(false);
   const [notice, setNotice] = useState("");   // 묶음 처리 부분 실패 등 — 카드가 사라져도 남는 안내
-  const [moreL, setMoreL] = useState(false);
+  const [moreS, setMoreS] = useState<Partial<Record<Sub, boolean>>>({});   // 1단계 작은 갈래 「더 보기」
   const [moreT, setMoreT] = useState<Partial<Record<Tier, boolean>>>({});   // 2~4단계 「더 보기」
   const [range, setRangeState] = useState<DateRange>(NO_RANGE);
   /** 날짜 범위 — URL 쿼리(from · to · basis)에 남겨 링크를 나누면 같은 결과가 나온다 */
@@ -199,18 +200,20 @@ export default function Hub() {
     };
     return L.sort(cmp[sort]);
   }, [scoped, inLv, st, tp, sort, score, range, usedOnly]);
-  /** 끌림 순 보기 — 4단계 구획(12/13). 1단계는 피처 · 중간 · 목록, 2~4단계는 앱과 같은 순서(rank → 마감 임박 → 마감 가까운 순) 목록 */
+  /** 끌림 순 보기 — 4단계 구획(12/13). 모든 단계 안은 앱과 같은 순서(rank → 마감 임박 → 마감 가까운 순), 1단계는 작은 갈래 셋으로 다시 나눈다 */
   const shelf = useMemo(() => {
     const by: Record<Tier, Row[]> = { 1: [], 2: [], 3: [], 4: [] };
     list.forEach((i) => by[tierOf(i)].push(i));
     const app = (a: Row, b: Row) => rk(b) - rk(a) || Number(isUrgent(b)) - Number(isUrgent(a)) || ddOrd(a) - ddOrd(b) || b.id - a.id;
-    ([2, 3, 4] as Tier[]).forEach((k) => by[k].sort(app));
-    return { by, t: tiers(by[1], score) };
-  }, [list, score]);
+    TIERS.forEach((k) => by[k].sort(app));
+    const sub: Record<Sub, Row[]> = { popup: [], sale: [], etc: [] };
+    by[1].forEach((i) => sub[subOf(i)].push(i));
+    return { by, sub };
+  }, [list]);
   /** 전국(경로 없음) 줄 수 — 범위 막대의 「전국」 칩 */
   const rootCount = useMemo(() => group(base, today).length, [base, today]);
 
-  const goPath = useCallback((p: Path) => { setMoreL(false); setMoreT({}); setPath(p); setLvF("all"); setTp("all"); setOpen(null); if (!p.region && !p.school) setStudent(false); }, []);
+  const goPath = useCallback((p: Path) => { setMoreS({}); setMoreT({}); setPath(p); setLvF("all"); setTp("all"); setOpen(null); if (!p.region && !p.school) setStudent(false); }, []);
   const resetFilters = () => { setUsedOnly(false); setLvF("all"); setSt("all"); setTp("all"); setRange(NO_RANGE); };
 
   /** 승인 · 반려 · 고치기 뒤 — 승인은 그 자리에서, 반려는 목록에서 뺀다. 검수 대기 모드에서는 다음 카드를 자동으로 펼친다 */
@@ -387,42 +390,20 @@ export default function Hub() {
             )
           ) : curated ? (
             <>
-              {/* 1단계 대학생 · 20대(브랜드 · 팝업) — 피처(가로 갤러리) → 중간 타일 → 목록 */}
+              {/* 1단계 대학생 · 20대 — 작은 갈래 셋(팝업 · 축제/행사 / 할인 / 기타), 갈래마다 촘촘한 카드 격자 */}
               {shelf.by[1].length > 0 && (
                 <section aria-labelledby="hub-tier-1" className="mb-9">
                   <ShelfHead id="hub-tier-1" tier={1} n={shelf.by[1].length} />
-                  {shelf.t.feature.length > 0 && (
-                    <Gallery label="끌리는 대학생 · 20대 혜택" count={shelf.t.feature.length} paused={shelf.t.feature.some((it) => it.id === open)}>
-                      {shelf.t.feature.map((it, k) => (
-                        <div key={it.id} className={GALLERY_CELL}>
-                          <FeatureCard it={it} index={k} logo={logos[it.account]} color={baseColor(it, brand)}
-                            open={open === it.id} onOpen={() => toggle(it.id)} />
-                        </div>
-                      ))}
-                    </Gallery>
-                  )}
-                  {openIn(shelf.t.feature)}
-                  {shelf.t.mid.length > 0 && (
-                    <>
-                      <h3 className="mb-2 mt-6 text-[12px] font-extrabold tracking-[0.02em] text-gray-400">그다음 끌리는 것</h3>
-                      <div className="grid grid-flow-dense grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                        {shelf.t.mid.map((it, k) => (
-                          <Fragment key={it.id}>
-                            <Tile it={it} index={k} logo={logos[it.account]} color={baseColor(it, brand)} open={open === it.id} onOpen={() => toggle(it.id)} />
-                            {/* 12/11 펼친 상세는 그 타일 바로 다음 줄에(맨 아래가 아니라) — 남는 칸은 dense 로 뒤 타일이 채움 */}
-                            {open === it.id && <div className="sm:col-span-2 xl:col-span-3 2xl:col-span-4">{openIn([it])}</div>}
-                          </Fragment>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  {shelf.t.rest.length > 0 && (
-                    <>
-                      <h3 className="mb-2 mt-6 text-[12px] font-extrabold tracking-[0.02em] text-gray-400">나머지 대학생 · 20대 혜택 {shelf.t.rest.length}</h3>
-                      {rows(moreL ? shelf.t.rest : shelf.t.rest.slice(0, LIST_SHOWN))}
-                      {shelf.t.rest.length > LIST_SHOWN && <More open={moreL} n={shelf.t.rest.length - LIST_SHOWN} onClick={() => setMoreL(!moreL)} />}
-                    </>
-                  )}
+                  {SUBS.map((k) => (
+                    <SubGrid key={k} id={`hub-sub-${k}`} label={SUB_LABEL[k]} rs={shelf.sub[k]} more={Boolean(moreS[k])} onMore={() => setMoreS((m) => ({ ...m, [k]: !m[k] }))}
+                      card={(it, n) => (
+                        <Fragment key={it.id}>
+                          <FeatureCard it={it} index={n} logo={logos[it.account]} color={baseColor(it, brand)} open={open === it.id} onOpen={() => toggle(it.id)} />
+                          {/* 펼친 상세는 그 카드 바로 다음 줄에 — 남는 칸은 dense 로 뒤 카드가 채움 */}
+                          {open === it.id && <div className="col-span-full">{openIn([it])}</div>}
+                        </Fragment>
+                      )} />
+                  ))}
                 </section>
               )}
               {/* 2~4단계 — 우리 캠퍼스 · 지역 / 학생회 혜택 / 공공 · 지원사업. 앱과 같은 순서 목록 */}
@@ -447,7 +428,7 @@ export default function Hub() {
 
           <p className="mt-8 max-w-[760px] text-[11.5px] leading-relaxed text-gray-500">
             혜택은 4단계로 나눕니다 — 대학생 · 20대(브랜드 · 팝업 · 결제사 쿠폰) → 우리 캠퍼스 · 지역(상권 · 지역 행사 · 학교 공지) → 학생회 혜택(그 학생회 학생만) → 공공 · 지원사업(특정 집단 장학금은 맨 끝). 우리 매장은 늘 맨 앞입니다.
-            대학생 · 20대 칸은 마케팅 소재용 끌림 순입니다 — 대학생 대상 · 무료 · 1+1 · 큰 할인율 · 급한 것 · 브랜드 로고가 있는 것을 크게, 같은 계정은 맨 위 갤러리에 한 장까지만. 나머지 칸은 앱 혜택 탭과 같은 순서입니다.
+            대학생 · 20대 칸은 팝업 · 축제/행사 · 할인 프로모션(무료 · 1+1 · 할인율 · 금액 · 결제사 할인) · 기타 프로모션(증정 · 적립 · 응모 · 추첨 등) 셋으로 나눠 카드로 봅니다. 모든 칸이 앱 혜택 탭과 같은 순서입니다.
             앱 순서는 같은 단계 안에서 대학생이면 누구나 받는 혜택(학우 · 재학 · 학생증 인증)이 먼저, 그다음 혜택 강한 순이고, 대학생 · 20대 칸은 마감 7일 이내 · 선착순 · 곧 오픈하는 급한 혜택을 한 등급 남짓까지 올립니다.
             「다른 지역 · 학교」의 시도 커버리지에서 점선 칸은 아직 출처가 없는 곳입니다 — 그곳 학생회 · 학교 · 지자체 계정을 넣는 것이 다음 할 일입니다.
           </p>
@@ -535,6 +516,44 @@ function More({ open, n, onClick }: { open: boolean; n: number; onClick: () => v
       className={`mt-1.5 w-full rounded-[10px] border border-dashed border-gray-300 py-2 text-[12.5px] font-bold text-gray-600 hover:border-navy/30 hover:text-navy ${focusRing}`}>
       {open ? "접기" : `${n}건 더 보기`}
     </button>
+  );
+}
+
+/** 작은 갈래 격자 처음 보이는 줄 수 — 나머지는 「더 보기」 */
+const SUB_ROWS = 2;
+/**
+ * 대학생 · 20대 안 작은 갈래 하나(12/13) — 이름 · 건수 · 촘촘한 카드 격자(칸 폭 148px 이상, 화면 폭만큼 열).
+ * 처음엔 SUB_ROWS 줄만(열 수는 격자에서 잰다), 「N건 더 보기」로 펼친다. 비었으면 「아직 없음」 한 줄
+ */
+function SubGrid({ id, label, rs, more, onMore, card }: { id: string; label: string; rs: Row[]; more: boolean; onMore: () => void; card: (it: Row, index: number) => React.ReactNode }) {
+  const grid = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState(6);
+  useEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const f = () => setCols(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length));
+    f();
+    const ro = new ResizeObserver(f);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rs.length]);
+  const shown = cols * SUB_ROWS;
+  return (
+    <div role="group" aria-labelledby={id} className="mt-5 [&:nth-child(2)]:mt-0">
+      <h3 id={id} className="mb-2 flex items-baseline gap-2 text-[14px] font-extrabold tracking-[-0.01em] text-gray-800">
+        {label}<span className="text-[12.5px] font-bold tabular-nums text-gray-400">{rs.length}</span>
+      </h3>
+      {rs.length === 0 ? (
+        <p className="rounded-[10px] border border-dashed border-gray-200 px-3 py-2 text-[12.5px] text-gray-500">아직 없음</p>
+      ) : (
+        <>
+          <div ref={grid} className="grid grid-flow-dense grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-2.5">
+            {(more ? rs : rs.slice(0, shown)).map((it, k) => card(it, Math.min(k, 11)))}
+          </div>
+          {rs.length > shown && <More open={more} n={rs.length - shown} onClick={onMore} />}
+        </>
+      )}
+    </div>
   );
 }
 

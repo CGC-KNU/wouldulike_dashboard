@@ -3,7 +3,6 @@
  *
  * 백엔드 rank(앱 순서)와는 따로 센다. rank 는 학생 앱의 공정한 순서이고, 이 점수는 「광고 소재로 눈길을 끄나」다.
  *   단계(12/13 4단계: 대학생 · 20대 > 캠퍼스 · 지역 > 학생회 > 공공) · 대학생 대상 · 세기 s · 무료 · 1+1 · 큰 할인율 · 마감 임박 · 브랜드 로고 · 오늘 새로 · 여러 채널이 같이 민 캠페인.
- * 점수로 세 칸에 나눈다: 피처(큰 카드) → 중간 격자 → 촘촘한 목록. 같은 계정은 피처 1장 · 중간 2장까지만(편의점 한 곳이 다 차지하지 않게).
  *
  * 브랜드 색: 로고(data URL)에서 가장 많은 채도 높은 색을 뽑고, 없으면 분야 색. 글자색은 대비 4.5:1 이 나오게 고른다.
  * 브라우저 · 서버 의존 없는 순수 함수만 둔다 — tests/hubPull.test.ts
@@ -132,7 +131,7 @@ export function popupLine(i: HubItem): string {
     p.gift ? `현장 증정 ${p.gift}` : ""].filter(Boolean).join(" · ");
 }
 
-/** 단계 몫 — 화면은 단계별 구획이라 구획 안 순서엔 영향이 없고, 「끌림 순」이 아닌 보기 · 갤러리 문턱(FEATURE_MIN)에만 쓰인다 */
+/** 단계 몫 — 화면은 단계별 구획이라 구획 안 순서엔 영향이 없고, 「끌림 순」 목록 정렬에만 쓰인다 */
 const TIER_PULL: Record<Tier, number> = { 1: 30, 2: 20, 3: 10, 4: 0 };
 
 export interface PullCtx { hasLogo?: boolean; isNew?: boolean; kids?: number }
@@ -157,23 +156,35 @@ export function pull(i: HubItem, c: PullCtx = {}): number {
   return Math.round(p * 10) / 10;
 }
 
-export const FEATURE_MAX = 10;   // 12/12 피처는 가로 갤러리 — 한 줄에 넘겨 보므로 더 담는다
-export const MID_MAX = 9;
-const FEATURE_MIN = 70;
-const MID_MIN = 52;
-
-/** 끌림 순으로 세 칸에 나눈다. 입력은 이미 거른(부류 · 범위 · 조건) 줄. 같은 계정은 피처 1 · 중간 2 까지 */
-export function tiers<T extends HubItem>(rows: T[], score: (r: T) => number): { feature: T[]; mid: T[]; rest: T[] } {
-  const sorted = [...rows].sort((a, b) => score(b) - score(a) || (b.rank ?? b.s) - (a.rank ?? a.s) || b.id - a.id);
-  const feature: T[] = [], mid: T[] = [], rest: T[] = [];
-  const fAcc = new Map<string, number>(), mAcc = new Map<string, number>();
-  for (const r of sorted) {
-    const sc = score(r);
-    if (feature.length < FEATURE_MAX && sc >= FEATURE_MIN && !fAcc.get(r.account)) { feature.push(r); fAcc.set(r.account, 1); continue; }
-    if (mid.length < MID_MAX && sc >= MID_MIN && (mAcc.get(r.account) ?? 0) < 2) { mid.push(r); mAcc.set(r.account, (mAcc.get(r.account) ?? 0) + 1); continue; }
-    rest.push(r);
-  }
-  return { feature, mid, rest };
+/**
+ * 대학생 · 20대 혜택(1단계) 안 작은 갈래 셋(12/13 19:51 민열님) — 카드 슬라이드 대신 갈래별 격자, 갈래 안 순서는 rank(앱과 같은 순서).
+ *   popup 팝업 · 축제/행사 — 팝업 · 굿즈(popup 칸 · 분야), 관광공사 축제(account tourapi), 할인이 아닌 공연 · 전시 · 축제 같은 행사 글
+ *   sale  할인 프로모션 — 무료 · 1+1 · 할인율 · 금액 할인 · 결제사 할인(토스페이 · 네이버페이 · CU Pay 등 결제 시 할인)
+ *   etc   기타 프로모션 — 증정 · 적립 · 이용권 · 응모 · 추첨 · 경품 등 나머지
+ * 근거는 benefit_type(무료 · 할인율 · 정액 = 할인, 세기 90 이상 무료 · 1+1 도 할인)이 먼저, 없으면 글(할인 · 1+1 · 0원)과 세기 s 등급 구간(백엔드 hub.py:
+ *   무료 · 1+1 90~100 · 할인율 70~89 · 금액 55~69 = 할인 / 증정 · 이용권 50 · 적립 45 · 기타 40 · 대출 30 · 응모 · 추첨 28 · 경품 26 = 기타).
+ */
+export type Sub = "popup" | "sale" | "etc";
+export const SUBS: Sub[] = ["popup", "sale", "etc"];
+export const SUB_LABEL: Record<Sub, string> = { popup: "팝업 · 축제/행사", sale: "할인 프로모션", etc: "기타 프로모션" };
+const SALE_TYPE = new Set(["무료", "할인율", "정액"]);
+/** 세기 등급 「금액 할인」 아래끝 — 이 위(55~100)는 무료 · 1+1 · 할인율 · 금액 할인 */
+const SALE_MIN_S = 55;
+/** 세기 등급 「무료 · 1+1」(90~100) — 타입이 증정 · 적립이어도 무료면 할인 쪽 */
+const FREE_MIN_S = 90;
+const SALE_WORD = /할인|1\+1|2\+1|무료|(^|[^\d,])0원/;
+const OTHER_WORD = /적립|캐시백|포인트|증정|응모|추첨|경품|이용권|사은품/;
+const PAY_WORD = /페이|pay|payco/i;
+const EVENT_WORD = /팝업|축제|페스티벌|공연|전시|콘서트|뮤지컬|박람회|버스킹/;
+export function subOf(i: HubItem): Sub {
+  if (isPopup(i) || i.account === "tourapi") return "popup";
+  const txt = `${i.sl ?? ""} ${i.one ?? ""} ${i.title ?? ""}`;
+  const bt = i.benefit_type;
+  const sale = bt
+    ? SALE_TYPE.has(bt) || (i.s ?? 0) >= FREE_MIN_S || /^(1\+1|2\+1)$/.test((i.sl ?? "").trim()) || (PAY_WORD.test(txt) && /할인/.test(txt))
+    : SALE_WORD.test(txt) || ((i.s ?? 0) >= SALE_MIN_S && !OTHER_WORD.test(txt));
+  if (sale) return "sale";
+  return EVENT_WORD.test(`${i.one ?? ""} ${i.title ?? ""}`) ? "popup" : "etc";
 }
 
 /* ── 색 ── */
