@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HubItem, HubUsed } from "../src/app/dashboard/admin/hub/hubApi";
-import { cleanChannel, contrast, copyLine, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, FEATURE_MAX, heroCaption, imageCredit, imageMode, inkFor, isStudent, KIND_LABEL, kindOf, pctOf, pull, tiers } from "../src/app/dashboard/admin/hub/pull";
+import { cleanChannel, contrast, copyLine, councilOnly, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, FEATURE_MAX, heroCaption, imageCredit, imageMode, inkFor, isStudent, KIND_LABEL, kindOf, pctOf, pull, TIER_LABEL, tierOf, tiers } from "../src/app/dashboard/admin/hub/pull";
 
 /** 허브 끌림(1211) — 끌림 점수 · 세 칸 나누기 · 브랜드 색 대비. 데이터는 지어낸 것이다 */
 
@@ -199,7 +199,8 @@ test("12/12 부류 화면 이름 — leisure 는 「문화·여가」", () => {
 test("12/12 대학생 먼저 — 같은 부류 안에서 대학생 대상이 일반 20대 · 청년 대상보다 위, 부류 순서는 그대로", () => {
   assert.equal(isStudent(item({ student: true })), true);
   assert.equal(isStudent(item({ student: false, layer: "campus" })), false);   // 백엔드 칸이 먼저
-  assert.equal(isStudent(item({ layer: "campus" })), true);
+  assert.equal(isStudent(item({ layer: "campus", school: "경북대", org: "공과대학", audience: "공대 학우" })), false);   // 12/13 학생회 제휴는 대학생 아님
+  assert.equal(isStudent(item({ layer: "campus", school: "경북대", org: "학생처", audience: "재학생" })), true);      // 학교 공지는 대학생
   assert.equal(isStudent(item({ audience: "경북대 자율전공학부 학우 전체" })), true);
   assert.equal(isStudent(item({ audience: "전체", verify_method: "학생증 제시" })), true);
   assert.equal(isStudent(item({ audience: "누구나 (대학생 한정 아님)" })), false);
@@ -207,4 +208,25 @@ test("12/12 대학생 먼저 — 같은 부류 안에서 대학생 대상이 일
   const base = { kind: "leisure" as const, s: 80, sl: "30%" };
   assert.ok(pull(item({ ...base, student: true })) > pull(item({ ...base, audience: "20대" })));
   assert.ok(pull(item({ kind: "leisure", s: 80, sl: "30%", audience: "20대" })) > pull(item({ kind: "public", s: 80, sl: "30%", student: true })));
+});
+
+test("12/13 혜택 4단계 — 백엔드 tier 칸이 먼저, 없으면 같은 규칙으로", () => {
+  assert.equal(tierOf(item({ tier: 3, layer: "brand" })), 3);
+  assert.equal(tierOf(item({ layer: "brand", account: "tosspay" })), 1);              // 결제사 한정 쿠폰도 브랜드
+  assert.equal(tierOf(item({ layer: "local", popup: true })), 1);                     // 팝업 · 굿즈
+  assert.equal(tierOf(item({ layer: "local" })), 2);                                  // 상권
+  assert.equal(tierOf(item({ layer: "public", account: "daegucity_official", kind: "leisure" })), 2);
+  assert.equal(tierOf(item({ layer: "campus", school: "경북대", org: "학생처" })), 2);   // 학교 공지
+  assert.equal(tierOf(item({ layer: "campus", school: "경북대", org: "IT대학" })), 3);   // 학생회 제휴
+  assert.equal(tierOf(item({ layer: "campus", school: "경북대", account: "gov24" })), 4);
+  assert.equal(tierOf(item({ layer: "public", account: "buk_daegu", kind: "public" })), 4);
+  assert.deepEqual([1, 2, 3, 4].map((k) => TIER_LABEL[k as 1 | 2 | 3 | 4]), ["대학생 · 20대 혜택", "우리 캠퍼스 · 지역", "학생회 혜택", "공공 · 지원사업"]);
+});
+
+test("12/13 학생회 카드 대상 강조 — 「OO 학생만」, 총학생회는 학교 전체", () => {
+  assert.equal(councilOnly(item({ layer: "campus", school: "경북대", org: "IT대학" })), "경북대 IT대학 학생만");
+  assert.equal(councilOnly(item({ layer: "campus", school: "경북대", org: "자율전공학부 제휴" })), "경북대 자율전공학부 학생만");
+  assert.equal(councilOnly(item({ layer: "campus", school: "경북대", org: "경북대학교 총학생회 제휴" })), "경북대 학생만");
+  assert.equal(councilOnly(item({ layer: "brand", org: "CU" })), "");
+  assert.equal(councilOnly(item({ tier: 1, layer: "campus", school: "경북대", org: "IT대학" })), "");   // 백엔드 단계가 먼저
 });
