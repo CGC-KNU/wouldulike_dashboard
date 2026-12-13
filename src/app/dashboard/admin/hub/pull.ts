@@ -270,6 +270,23 @@ export function imageCredit(i: HubItem): string {
   return c ? `이미지 ${c}` : "";
 }
 
+/** 혜택 세기 등급 — 90 이상 3(남색 칩) · 70 이상 2(옅은 남색) · 나머지 1(회색). 목록 줄 · 압축형 카드 칩이 같이 쓴다 */
+export const powTier = (s: number): 1 | 2 | 3 => (s >= 90 ? 3 : s >= 70 ? 2 : 1);
+/** 혜택 칩 글 — 「83% 할인」 「20만원 적립」 「무료」 「증정」 */
+export const heroText = (i: HubItem) => [(i.sl || "혜택").trim(), heroCaption(i)].filter(Boolean).join(" ");
+
+/**
+ * 작은 갈래 접기(12/13 21:37 민열님) — 사진 있는 카드와 없는 카드(압축형)를 나눠 각자 rank 순서 그대로.
+ * 처음엔 사진 카드 rows 줄 + 압축형 rows 줄(사진 카드가 없으면 압축형 rows+1 줄), 나머지는 「더 보기」로
+ */
+export function foldSub<T extends HubItem>(rs: T[], photoCols: number, plainCols: number, more = false, rows = 2): { photo: T[]; plain: T[]; hidden: number } {
+  const photo = rs.filter((r) => imageMode(r) !== "none"), plain = rs.filter((r) => imageMode(r) === "none");
+  if (more) return { photo, plain, hidden: 0 };
+  const p = photo.slice(0, Math.max(1, photoCols) * rows);
+  const q = plain.slice(0, Math.max(1, plainCols) * (photo.length ? rows : rows + 1));
+  return { photo: p, plain: q, hidden: rs.length - p.length - q.length };
+}
+
 export function copyLine(i: HubItem): string {
   const aud = audLabel(i);
   return [i.one, aud && aud !== "원문에 없음" ? `대상 ${aud}` : "", periodText(i)].filter(Boolean).join(" · ");

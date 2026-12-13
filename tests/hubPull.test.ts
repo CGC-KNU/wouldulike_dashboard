@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HubItem, HubUsed } from "../src/app/dashboard/admin/hub/hubApi";
-import { cleanChannel, contrast, copyLine, councilOnly, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, heroCaption, imageCredit, imageMode, inkFor, isStudent, KIND_LABEL, kindOf, pctOf, pull, SUB_LABEL, subOf, SUBS, TIER_LABEL, tierOf } from "../src/app/dashboard/admin/hub/pull";
+import { cleanChannel, contrast, copyLine, councilOnly, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, heroCaption, heroText, foldSub, powTier, imageCredit, imageMode, inkFor, isStudent, KIND_LABEL, kindOf, pctOf, pull, SUB_LABEL, subOf, SUBS, TIER_LABEL, tierOf } from "../src/app/dashboard/admin/hub/pull";
 
 /** 허브 끌림(1211) — 끌림 점수 · 세 칸 나누기 · 브랜드 색 대비. 데이터는 지어낸 것이다 */
 
@@ -249,4 +249,37 @@ test("12/13 학생회 카드 대상 강조 — 「OO 학생만」, 총학생회�
   assert.equal(councilOnly(item({ layer: "campus", school: "경북대", org: "경북대학교 총학생회 제휴" })), "경북대 학생만");
   assert.equal(councilOnly(item({ layer: "brand", org: "CU" })), "");
   assert.equal(councilOnly(item({ tier: 1, layer: "campus", school: "경북대", org: "IT대학" })), "");   // 백엔드 단계가 먼저
+});
+
+test("작은 갈래 접기(12/13) — 사진 카드 · 압축형을 나눠 각자 rank 순서, 처음엔 사진 2줄 + 압축형 2줄", () => {
+  const img = "https://bk.s3.ap-northeast-2.amazonaws.com/hub/img/a.jpg";
+  const rs = [item({ one: "a" }), item({ one: "b", image: img }), item({ one: "c" }), item({ one: "d", image: img }), item({ one: "e" }), item({ one: "f", image: img })];
+  const all = foldSub(rs, 2, 2, true);
+  assert.deepEqual(all.photo.map((r) => r.one), ["b", "d", "f"]);
+  assert.deepEqual(all.plain.map((r) => r.one), ["a", "c", "e"]);
+  assert.equal(all.hidden, 0);
+  // 사진 2열 × 2줄 = 4(3건 다), 압축형 1열 × 2줄 = 2 → 1건 접힘
+  const f = foldSub(rs, 2, 1);
+  assert.deepEqual(f.photo.map((r) => r.one), ["b", "d", "f"]);
+  assert.deepEqual(f.plain.map((r) => r.one), ["a", "c"]);
+  assert.equal(f.hidden, 1);
+  // 사진이 하나도 없으면 압축형을 한 줄 더(3줄)
+  const plain = [1, 2, 3, 4, 5, 6, 7].map((n) => item({ one: String(n) }));
+  const g = foldSub(plain, 6, 2);
+  assert.equal(g.plain.length, 6);
+  assert.equal(g.hidden, 1);
+  // kogl-3(contain)도 사진 카드
+  assert.equal(foldSub([item({ image: "https://tong.visitkorea.or.kr/a.jpg", image_license: "kogl-3" })], 1, 1).photo.length, 1);
+});
+
+test("압축형 혜택 칩 — 세기 등급 · 글", () => {
+  assert.equal(powTier(95), 3);
+  assert.equal(powTier(90), 3);
+  assert.equal(powTier(70), 2);
+  assert.equal(powTier(69), 1);
+  assert.equal(heroText(item({ sl: "83%", benefit_type: "할인율" })), "83% 할인");
+  assert.equal(heroText(item({ sl: "20만원", benefit_type: "캐시백" })), "20만원 적립");
+  assert.equal(heroText(item({ sl: "무료" })), "무료");
+  assert.equal(heroText(item({ sl: "증정" })), "증정");
+  assert.equal(heroText(item({ sl: "" })), "혜택");
 });

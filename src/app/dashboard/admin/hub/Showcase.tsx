@@ -5,13 +5,13 @@ import { IconCopy, IconCheck, IconExternalLink, IconPhotoDown } from "@tabler/ic
 import { focusRing } from "../_shared/ui";
 import type { HubItem } from "./hubApi";
 import { UsedBadge, UsedButton } from "./Used";
-import { audLabel, daysOf, dominant, heroCaption, imageCredit, imageMode, inkFor, isPopup, isStudent, isUrgent, copyLine, NAVY, noPeriod, periodText, popupLine, TOPIC_COLOR } from "./pull";
+import { audLabel, daysOf, dominant, heroCaption, imageCredit, imageMode, inkFor, isPopup, isStudent, isUrgent, copyLine, heroText, NAVY, powTier, noPeriod, periodText, popupLine, TOPIC_COLOR } from "./pull";
 
 /**
  * 허브 쇼케이스(1211 v2) — 피처 카드. 12/13 대학생 · 20대 칸의 작은 갈래(팝업 · 할인 · 기타) 격자가 이 카드를 촘촘히 쓴다(가로 갤러리 · 중간 타일은 없앰).
  * 12/11 15:50 민열님 「가독성도 안 좋고 예쁘지도 않다」 → 사진과 글자를 나눈다(Student Beans · App Store Today 카드 방식).
  *   사진은 덮개 · 글자 없이 제 칸(4:5)에, 글자는 그 밖 흰 패널에. 혜택 크기는 브랜드 색 칩으로 한 번만.
- *   사진 없는 카드는 같은 칸에 브랜드 색 + 큰 숫자 — 격자가 고르게.
+ *   사진 없는 카드는 압축형 가로 타일(12/13 21:37) — 큰 빈 사진 칸을 없앴다.
  * 「소재로 쓰기」는 카드에 올리거나 포커스가 들어올 때 나오는 아이콘 셋(카피 · 원문 · PNG), 터치 화면에선 늘 보인다.
  * PNG 에는 아이콘(data-noexport)을 빼고 사진 + 패널 전체를 담는다(html-to-image, 이미 있는 의존성).
  */
@@ -53,12 +53,12 @@ export function useBrandColors(logos: Record<string, string>): Record<string, st
 }
 export const baseColor = (it: HubItem, brand: Record<string, string>) => brand[it.account] ?? TOPIC_COLOR[it.topic ?? ""] ?? NAVY;
 
-/** 로고 · 없으면 글자 두 개(흰 칸) */
+/** 로고 · 없으면 글자 두 개(흰 칸, 다크에선 옅은 남색 — 대비) */
 function Mark({ it, src, size }: { it: HubItem; src?: string; size: number }) {
   const r = Math.round(size * 0.26);
   if (src) return <img src={src} alt="" width={size} height={size} style={{ width: size, height: size, borderRadius: r }} className="shrink-0 bg-white object-cover ring-1 ring-black/10" />;
   const t = it.account === "gov24" ? "정부" : (it.org || it.provider || "?").slice(0, 2);
-  return <span style={{ width: size, height: size, borderRadius: r, fontSize: size * 0.34 }} className="grid shrink-0 place-items-center bg-white font-extrabold tracking-[-0.04em] text-[#0B0B2B] ring-1 ring-black/10">{t}</span>;
+  return <span style={{ width: size, height: size, borderRadius: r, fontSize: size * 0.34 }} className="grid shrink-0 place-items-center bg-white font-extrabold tracking-[-0.04em] text-[#0B0B2B] ring-1 ring-black/10 [:root[data-theme=dark]_&]:bg-[#9A9CF2]/15 [:root[data-theme=dark]_&]:text-[#C9CAFF] [:root[data-theme=dark]_&]:ring-white/10">{t}</span>;
 }
 
 /* ── 소재로 쓰기 ── */
@@ -164,7 +164,7 @@ function Badges({ it }: { it: ShowRow }) {
   );
 }
 
-/** 혜택 크기 칩 — 사진이 있는 카드에서만(사진 없는 카드는 사진 칸의 큰 숫자가 그 역할) */
+/** 혜택 크기 칩(사진 카드) — 브랜드 색 */
 function HeroChip({ it, color, big }: { it: HubItem; color: string; big?: boolean }) {
   const { bg, ink } = inkFor(color);
   const hero = (it.sl || "혜택").trim();
@@ -179,9 +179,9 @@ function HeroChip({ it, color, big }: { it: HubItem; color: string; big?: boolea
 
 /**
  * 사진 칸 — 덮개 · 글자 없이 원본 그대로. 인스타 포스터는 대부분 4:5 라 4:5 칸에 cover 로 거의 다 보인다.
- * 공공누리 3유형(변경금지)은 contain(자르지 않음). 사진이 없으면 같은 칸에 브랜드 색 + 큰 숫자(격자가 고르게)
+ * 공공누리 3유형(변경금지)은 contain(자르지 않음). 사진 없는 카드는 이 칸 없이 압축형(CompactCard)으로 간다
  */
-function PhotoSlot({ it, logo, color, big, className }: { it: HubItem; logo?: string; color: string; big?: boolean; className: string }) {
+function PhotoSlot({ it, className }: { it: HubItem; className: string }) {
   const mode = imageMode(it);
   if (mode === "cover") return (
     <div className={`relative overflow-hidden bg-gray-100 ${className}`}>
@@ -195,36 +195,24 @@ function PhotoSlot({ it, logo, color, big, className }: { it: HubItem; logo?: st
       <img src={it.image ?? undefined} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-contain" />
     </div>
   );
-  const { bg, ink, soft } = inkFor(color);
-  const hero = (it.sl || "혜택").trim();
-  const cap = heroCaption(it);
-  const heroSize = big ? (hero.length > 5 ? "clamp(40px, 5.2vw, 76px)" : "clamp(72px, 9vw, 140px)") : hero.length > 5 ? "22px" : "40px";
-  return (
-    <div style={{ backgroundColor: bg, color: ink }} className={`relative flex flex-col justify-between overflow-hidden ${big ? "p-6" : "p-3"} ${className}`}>
-      <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(120% 90% at 100% 0%, rgba(255,255,255,0.20), transparent 55%), radial-gradient(80% 60% at 0% 100%, rgba(0,0,0,0.16), transparent 60%)" }} />
-      <span className="relative flex items-center gap-2">
-        <Mark it={it} src={logo} size={big ? 40 : 24} />
-        <span style={{ color: soft }} className="min-w-0 truncate text-[11px] font-bold">{it.topic || "혜택"}</span>
-      </span>
-      <span className="relative block">
-        <span style={{ fontSize: heroSize, lineHeight: 0.92 }} className="block font-display tracking-[-0.04em] tabular-nums">{hero}</span>
-        {cap && <span className={`mt-1 block font-extrabold ${big ? "text-[20px]" : "text-[12px]"}`}>{cap}</span>}
-      </span>
-    </div>
-  );
+  return null;
 }
 
 /** 출처 표기 — 사진이 있으면 늘 보이게(공공누리 · 인스타 출처 조건). 사진 칸 바로 아래, 관광공사 사진은 표기가 비어도 「한국관광공사」 */
 const credit = imageCredit;
 
 /**
- * 피처 카드 — 위: 사진 칸(4:5), 아래: 흰 패널(혜택 칩 · 제목 2줄 · 대상 · 브랜드 · 기간).
+ * 피처 카드 — 사진이 있으면 위: 사진 칸(4:5), 아래: 흰 패널(혜택 칩 · 제목 2줄 · 대상 · 브랜드 · 기간).
+ * 사진이 없으면 압축형(CompactCard) — 빈 4:5 칸에 큰 글자만 차지하던 것(12/13 21:37 민열님 지적)을 없앤 가로 타일.
  * big(첫 장) 이면 넓은 화면에서 두 칸 × 두 줄, 좁은 화면에선 사진 왼쪽 · 글자 오른쪽으로 한 줄을 다 쓴다
  */
-export function FeatureCard({ it, logo, color, big, open, index, onOpen }: { it: ShowRow; logo?: string; color: string; big?: boolean; open: boolean; index: number; onOpen: () => void }) {
+export function FeatureCard(p: { it: ShowRow; logo?: string; color: string; big?: boolean; open: boolean; index: number; onOpen: () => void }) {
+  return imageMode(p.it) === "none" ? <CompactCard {...p} /> : <PhotoCard {...p} />;
+}
+
+function PhotoCard({ it, logo, color, big, open, index, onOpen }: { it: ShowRow; logo?: string; color: string; big?: boolean; open: boolean; index: number; onOpen: () => void }) {
   const face = useRef<HTMLDivElement>(null);
   const aud = audLabel(it);
-  const photo = imageMode(it) !== "none";
   const cr = credit(it);
   const org = it.org || it.provider || it.account;
   return (
@@ -233,16 +221,14 @@ export function FeatureCard({ it, logo, color, big, open, index, onOpen }: { it:
       {/* 카드 면 — PNG 로 저장되는 부분(사진 + 패널 전체) */}
       <div ref={face} className={`flex flex-1 bg-white ${big ? "flex-row lg:flex-col" : "flex-col"}`}>
         <figure className={`m-0 flex flex-col ${big ? "w-1/2 shrink-0 lg:w-full lg:flex-1" : ""}`}>
-          <PhotoSlot it={it} logo={logo} color={color} big={big} className={big ? "aspect-[4/5] lg:aspect-auto lg:min-h-[420px] lg:flex-1" : "aspect-[4/5]"} />
+          <PhotoSlot it={it} className={big ? "aspect-[4/5] lg:aspect-auto lg:min-h-[420px] lg:flex-1" : "aspect-[4/5]"} />
           {cr && <figcaption className={`truncate border-b border-gray-100 font-medium text-gray-500 ${big ? "px-4 py-1.5 text-[11px]" : "px-2.5 py-[3px] text-[10px]"}`}>{cr}</figcaption>}
         </figure>
         <div className={`flex min-w-0 flex-1 flex-col ${big ? "justify-center gap-2.5 p-4 sm:p-6 lg:flex-none lg:justify-start lg:gap-2 lg:p-5" : "gap-1 p-2.5"}`}>
-          {(photo || it.isNew || it.kids.length > 0 || isPopup(it) || isStudent(it)) && (
-            <span className="flex flex-wrap items-center gap-1.5">
-              {photo && <HeroChip it={it} color={color} big={big} />}
-              <Badges it={it} />
-            </span>
-          )}
+          <span className="flex flex-wrap items-center gap-1.5">
+            <HeroChip it={it} color={color} big={big} />
+            <Badges it={it} />
+          </span>
           <button type="button" onClick={onOpen} aria-expanded={open}
             className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[18px] focus-visible:after:ring-[3px] focus-visible:after:ring-inset focus-visible:after:ring-periwinkle">
             <span className={`block overflow-hidden font-bold leading-[1.35] tracking-[-0.02em] text-gray-900 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] ${big ? "text-[17px] sm:text-[22px]" : "text-[13px]"}`}>{it.one}</span>
@@ -259,6 +245,47 @@ export function FeatureCard({ it, logo, color, big, open, index, onOpen }: { it:
       </div>
       {/* 큰 카드는 좁은 화면에서 사진이 왼쪽이라 아이콘도 사진 쪽 위에 — 오른쪽 패널의 칩을 가리지 않게 */}
       <MaterialIcons it={it} target={face} size={big ? "lg" : "md"} place={big ? "left-2 top-2 lg:left-auto lg:right-2" : "right-2 top-2"} />
+    </article>
+  );
+}
+
+/** 혜택 칩 색 — 세기 등급(목록 줄의 세기 칩과 같은 색) */
+const POW_CHIP: Record<1 | 2 | 3, string> = {
+  3: "bg-navy text-white [:root[data-theme=dark]_&]:bg-[#3B3DB0]",
+  2: "bg-navy/[0.08] text-navy [:root[data-theme=dark]_&]:bg-[#9A9CF2]/15 [:root[data-theme=dark]_&]:text-[#C9CAFF]",
+  1: "bg-gray-100 text-gray-700",
+};
+
+/**
+ * 압축형 카드(12/13) — 사진 없는 카드. 가로로 긴 타일: 왼쪽 로고/이니셜(38px), 오른쪽 혜택 칩(세기 등급 색) · 새로 · 팝업 칩,
+ * 제목 2줄, 장소 · 브랜드와 기간(D-day) 한 줄. 높이는 사진 카드의 1/3 안팎. 누르면 상세 펼침(사진 카드와 같다)
+ */
+function CompactCard({ it, logo, open, index, onOpen }: { it: ShowRow; logo?: string; open: boolean; index: number; onOpen: () => void }) {
+  const face = useRef<HTMLDivElement>(null);
+  const where = isPopup(it) ? (it.popup_info?.venue || it.place || "") : "";
+  const org = it.org || it.provider || it.account;
+  return (
+    <article style={{ animationDelay: `${index * 50}ms` }}
+      className={`hub-rise group relative overflow-hidden rounded-[12px] border bg-white transition-[box-shadow,border-color] duration-200 hover:shadow-[0_10px_28px_-20px_rgba(5,0,114,0.5)] ${open ? "border-periwinkle ring-[3px] ring-periwinkle/70 ring-offset-2 ring-offset-[rgb(var(--bg))]" : "border-gray-200 hover:border-gray-300"}`}>
+      <div ref={face} className="flex h-full items-start gap-2.5 bg-white p-2.5">
+        <Mark it={it} src={logo} size={38} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex flex-wrap items-center gap-1 pr-0 [@media(hover:none)]:pr-[120px]">
+            <span className={`inline-flex shrink-0 items-baseline rounded-[7px] px-1.5 py-[3px] text-[12px] font-extrabold leading-none tracking-[-0.02em] tabular-nums ${POW_CHIP[powTier(it.s)]}`}>{heroText(it)}</span>
+            <Badges it={it} />
+          </span>
+          <button type="button" onClick={onOpen} aria-expanded={open}
+            className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[12px] focus-visible:after:ring-[3px] focus-visible:after:ring-inset focus-visible:after:ring-periwinkle">
+            <span className="block overflow-hidden text-[13px] font-bold leading-[1.35] tracking-[-0.02em] text-gray-900 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]">{it.one}</span>
+          </button>
+          <UsedBadge it={it} className="relative z-10 self-start" />
+          <span className="mt-auto flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-gray-600">{where ? `${where} · ${org}` : org}</span>
+            <PeriodBadge it={it} />
+          </span>
+        </div>
+      </div>
+      <MaterialIcons it={it} target={face} size="sm" place="right-1.5 top-1.5" />
     </article>
   );
 }
