@@ -50,7 +50,7 @@ export default function AppRail({ items, active, onHome, onSelect, badge, user }
         </RailButton>
         {/* 허브 — 홈 바로 아래, 구분선 앞. 앱 아이콘과 반대로 흰 바탕 남색 선 (1209 시안 후보 C) */}
         {hub && (
-          <RailButton label="허브" on={active === "hub"} onClick={() => onSelect("hub")}>
+          <RailButton label="Hub" on={active === "hub"} onClick={() => onSelect("hub")}>
             <img src="/satellite/hub_app.svg" alt="" width={32} height={32} className="w-8 h-8 rounded-[9px]" aria-hidden="true" />
           </RailButton>
         )}
