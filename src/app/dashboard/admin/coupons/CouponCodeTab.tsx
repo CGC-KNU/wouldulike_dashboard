@@ -129,7 +129,7 @@ function PasswordDialog({
         <h2 className="text-[16px] font-bold text-gray-900">{title}</h2>
         <div className="mt-2 text-[13px] text-gray-600 leading-relaxed">{summary}</div>
         <form className="mt-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-          <Field label="Aether 2차 비밀번호" error={err || undefined}>
+          <Field label="Houston 2차 비밀번호" error={err || undefined}>
             <Input type="password" autoFocus autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} />
           </Field>
           <div className="mt-4 flex justify-end gap-2">
@@ -487,7 +487,7 @@ export default function CouponCodeTab() {
 
       {loadErr && <div className="mb-4"><Notice tone="red" title="목록을 불러오지 못했어요">{loadErr}</Notice></div>}
 
-      <Card title="새 쿠폰 코드" description="발급할 때 Aether 2차 비밀번호(푸시알림 보내기와 같은 것)를 한 번 더 물어요.">
+      <Card title="새 쿠폰 코드" description="발급할 때 Houston 2차 비밀번호(푸시알림 보내기와 같은 것)를 한 번 더 물어요.">
         {!data ? (
           <Skeleton rows={4} cols={2} />
         ) : (

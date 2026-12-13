@@ -99,8 +99,8 @@ export const TOOLS: Record<ToolKey, ToolMeta> = {
   },
   aether: {
     key: "aether",
-    name: "Aether",
-    subtitle: "관리·운영",
+    name: "Houston",
+    subtitle: "관제·운영",
     description: "푸시알림 · 식당알림 · 재무 · 관리자 설정",
     users: "재민",
     slack: { channel: "code-119" },
