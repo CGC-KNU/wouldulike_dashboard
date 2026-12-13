@@ -2356,8 +2356,8 @@ const PRODUCTS: {
   },
   {
     key: "aether",
-    name: "Aether",
-    subtitle: "관리 및 운영",
+    name: "Houston",
+    subtitle: "관제 · 운영",
     description: "푸시알림 · 식당알림 · 쿠폰 코드 발급 · 재무 · 관리자 설정",
     tabs: ["notifications", "restaurant-notifications", "coupon-codes", "finance-overview", "finance-glossary", "finance-income", "finance-expense", "settings"],
     ready: true,
