@@ -33,6 +33,7 @@ export default function AppRail({ items, active, onHome, onSelect, badge, user }
   const { theme, toggle } = useThemeToggle();
   const list = [...items].filter((i) => ORDER.includes(i.key)).sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
   const hub = items.find((i) => i.key === "hub");
+  const campaign = items.find((i) => i.key === "campaign");
 
   // 위쪽 줄이 오른쪽 묶음을 숨기는 신호
   useEffect(() => {
@@ -52,6 +53,12 @@ export default function AppRail({ items, active, onHome, onSelect, badge, user }
         {hub && (
           <RailButton label="Hub" on={active === "hub"} onClick={() => onSelect("hub")}>
             <img src="/satellite/hub_app.svg" alt="" width={32} height={32} className="w-8 h-8 rounded-[9px]" aria-hidden="true" />
+          </RailButton>
+        )}
+        {/* 캠페인(1213) — 허브 바로 아래, 같은 흰 바탕 남색 선 아이콘 */}
+        {campaign && (
+          <RailButton label="Campaign" on={active === "campaign"} onClick={() => onSelect("campaign")}>
+            <img src="/satellite/campaign_app.svg" alt="" width={32} height={32} className="w-8 h-8 rounded-[9px]" aria-hidden="true" />
           </RailButton>
         )}
         {list.length > 0 && <span aria-hidden="true" className="w-8 h-px bg-white/15 my-1.5 shrink-0" />}

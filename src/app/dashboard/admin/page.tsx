@@ -24,6 +24,7 @@ import CastorHome from "./castor/CastorHome";
 import Atlas from "./atlas/Atlas";
 import Playroom from "./playroom/Playroom";
 import Hub from "./hub/Hub";
+import CampaignBoard from "./campaign/CampaignBoard";
 import DriveScreen from "./DriveScreen";
 import ImageUploader from "@/components/ImageUploader";
 import { BenefitCatalogSection, BenefitGlance, StampRuleSection } from "@/components/CouponCatalog";
@@ -142,7 +143,8 @@ type Tab =
   | "atlas-tools"
   | "atlas-history"
   | "playroom"
-  | "hub";
+  | "hub"
+  | "campaign";
 
 type Department = "SUPERADMIN" | "ADMIN" | "MARKETING" | "SALES";
 type SatelliteRole = "LEAD" | "MEMBER";
@@ -2264,6 +2266,8 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   { key: "playroom", label: "세티랑 놀기", icon: "◍", allow: () => true },
   // 허브(1209) — 혜택 모음. 데이터는 아직 민열님 맥의 hub 서버에만 있어 다른 사람에겐 「연결되지 않음」으로 보인다
   { key: "hub", label: "Hub", icon: "◎", allow: () => true },
+  // 캠페인(1213) — 아윤의 연간 캠페인 보드. 캠페인 일정 · 매장 · 혜택의 정본
+  { key: "campaign", label: "Campaign", icon: "◇", allow: () => true },
 ];
 
 /**
@@ -2276,7 +2280,7 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
  * 다운로드 받을 수 있게"). 목록 맨 끝에 추가해 선택 화면에서 맨 우측(그리드가 꽉 차면
  * 다음 줄 첫 칸)에 나온다.
  */
-type Product = "papillon" | "astro" | "hubble" | "aether" | "probe" | "castor" | "atlas" | "orbit" | "polaris" | "drive" | "playroom" | "hub";
+type Product = "papillon" | "astro" | "hubble" | "aether" | "probe" | "castor" | "atlas" | "orbit" | "polaris" | "drive" | "playroom" | "hub" | "campaign";
 
 /**
  * Astro 사이드바 묶음 (민열님 0928). 순서는 요청 그대로:
@@ -2404,6 +2408,14 @@ const PRODUCTS: {
     subtitle: "혜택 모음",
     description: "대학생 · 20대 혜택 — 학생회 제휴 · 브랜드 이벤트 · 대구 상권 · 청년 정책",
     tabs: ["hub"],
+    ready: true,
+  },
+  {
+    key: "campaign",
+    name: "Campaign",
+    subtitle: "연간 캠페인 보드",
+    description: "캠페인 일정 · 콘셉트 · 참여 매장 · 혜택 — 담당 아윤",
+    tabs: ["campaign"],
     ready: true,
   },
   {
@@ -2649,8 +2661,8 @@ export default function AdminHomePage() {
         {palette}
         {headerTools}
         <Launcher
-          available={availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub").map((p) => p.key as ToolKey)}
-          extras={availableProducts.filter((p) => p.ready && (p.key === "hub" || p.key === "drive")).map((p) => ({ key: p.key, name: p.name, subtitle: p.subtitle, description: p.description }))}
+          available={availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub" && p.key !== "campaign").map((p) => p.key as ToolKey)}
+          extras={availableProducts.filter((p) => p.ready && (p.key === "hub" || p.key === "campaign" || p.key === "drive")).map((p) => ({ key: p.key, name: p.name, subtitle: p.subtitle, description: p.description }))}
           userName={me.display_name || me.username}
           username={me.username}
           userTitle={me.title}
@@ -2726,6 +2738,12 @@ export default function AdminHomePage() {
           <Hub />
         </div>
       )}
+      {/* 캠페인(1213) — 허브처럼 레일 · 위쪽 줄 사이 전체 화면 */}
+      {selectedProduct === "campaign" && activeTab === "campaign" && (
+        <div className="fixed inset-x-0 lg:left-[64px] top-11 bottom-0 z-20 bg-white">
+          <CampaignBoard />
+        </div>
+      )}
       {selectedProduct === "polaris" && activeTab === "polaris-map" && (
         <div className="fixed inset-x-0 lg:left-[64px] top-11 bottom-0 z-20 bg-[#f7f5ee]">
           <PolarisMap full />
@@ -2741,7 +2759,7 @@ export default function AdminHomePage() {
           떠 있는 도크만 따로 얹는다 — ToolShell 을 쓰는 Astro·Probe·Castor 는 셸 안에서 이미 그린다. */}
       {showProductPicker && (selectedProduct === "papillon" || selectedProduct === "aether") && (
         <Dock
-          tools={availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub").map((p) => ({ key: p.key, name: p.name }))}
+          tools={availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub" && p.key !== "campaign").map((p) => ({ key: p.key, name: p.name }))}
           active={selectedProduct}
           onSwitch={(key) => selectProduct(key as Product)}
           onHome={backToProducts}
@@ -2788,7 +2806,7 @@ export default function AdminHomePage() {
           dock={showProductPicker ? {
             /* 0913 민열님: 도크에 Papillon·Aether 도 뜨게. 도크는 '툴 갈아타기'용이라 세틀라이트 다섯이 다 있어야 한다.
                (Drive 는 세틀라이트 툴이 아니라 런처에서만 연다.) 눌러서 넘어간 화면은 각자의 셸을 그대로 쓴다. */
-            tools: availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub").map((p) => ({ key: p.key, name: p.name })),
+            tools: availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub" && p.key !== "campaign").map((p) => ({ key: p.key, name: p.name })),
             active: selectedProduct,
             onSwitch: (key) => selectProduct(key as Product),
             onHome: backToProducts,
