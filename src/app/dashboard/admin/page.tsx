@@ -2263,7 +2263,7 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   // 놀이방은 업무 탭이 아니다 — 사이드바에도 명령 팔레트에도 두지 않고 런처에서만 들어간다
   { key: "playroom", label: "세티랑 놀기", icon: "◍", allow: () => true },
   // 허브(1209) — 혜택 모음. 데이터는 아직 민열님 맥의 hub 서버에만 있어 다른 사람에겐 「연결되지 않음」으로 보인다
-  { key: "hub", label: "허브", icon: "◎", allow: () => true },
+  { key: "hub", label: "Hub", icon: "◎", allow: () => true },
 ];
 
 /**
@@ -2400,7 +2400,7 @@ const PRODUCTS: {
   },
   {
     key: "hub",
-    name: "허브",
+    name: "Hub",
     subtitle: "혜택 모음",
     description: "대학생 · 20대 혜택 — 학생회 제휴 · 브랜드 이벤트 · 대구 상권 · 청년 정책",
     tabs: ["hub"],
