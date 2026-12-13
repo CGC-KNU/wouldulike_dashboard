@@ -2738,9 +2738,9 @@ export default function AdminHomePage() {
           <Hub />
         </div>
       )}
-      {/* 캠페인(1213) — 허브처럼 레일 · 위쪽 줄 사이 전체 화면 */}
+      {/* 캠페인(1213) — 허브처럼 레일 · 위쪽 줄 사이 전체 화면. 아윤 보드를 세틀라이트 화면으로 다시 그린다(같은 데이터) */}
       {selectedProduct === "campaign" && activeTab === "campaign" && (
-        <div className="fixed inset-x-0 lg:left-[64px] top-11 bottom-0 z-20 bg-white">
+        <div className="fixed inset-x-0 lg:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
           <CampaignBoard />
         </div>
       )}
