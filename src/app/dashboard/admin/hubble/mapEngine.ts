@@ -8,7 +8,7 @@
 
 export type Group = "campus" | "store";
 /** shape — 1214 모든 업종: 식당은 동그라미, 식당 밖 업종(상가정보)은 네모 */
-export interface DotStyle { r: number; stroke: string; weight: number; fill: string; shape?: "circle" | "square"; title?: string; label?: string; onClick?: () => void }
+export interface DotStyle { r: number; stroke: string; weight: number; fill: string; shape?: "circle" | "square" | "diamond"; title?: string; label?: string; onClick?: () => void }
 export interface Engine {
   kind: "kakao" | "osm";
   view(lat: number, lng: number, zoom: number, animate?: boolean): void;
@@ -67,7 +67,7 @@ async function kakaoEngine(el: HTMLElement, key: string): Promise<Engine> {
         box.appendChild(t);
       }
       const d = document.createElement("i");
-      d.style.cssText = `display:block;width:${s.r * 2}px;height:${s.r * 2}px;border-radius:${s.shape === "square" ? "2px" : "50%"};background:${s.fill};border:${s.weight}px solid ${s.stroke};box-sizing:content-box;cursor:${s.onClick ? "pointer" : "default"}`;
+      d.style.cssText = `display:block;width:${s.r * 2}px;height:${s.r * 2}px;border-radius:${s.shape === "square" || s.shape === "diamond" ? "2px" : "50%"};${s.shape === "diamond" ? "transform:rotate(45deg) scale(.9);" : ""}background:${s.fill};border:${s.weight}px solid ${s.stroke};box-sizing:content-box;cursor:${s.onClick ? "pointer" : "default"}`;
       if (s.title) d.title = s.title;
       if (s.onClick) d.addEventListener("click", (e) => { e.stopPropagation(); s.onClick!(); });
       box.appendChild(d);
@@ -98,8 +98,8 @@ async function osmEngine(el: HTMLElement): Promise<Engine> {
     clear(g) { layers[g].clearLayers(); },
     dot(g, lat, lng, s) {
       const size = s.r * 2 + s.weight * 2;
-      const mk = s.shape === "square"
-        ? L.marker([lat, lng], { icon: L.divIcon({ className: "", iconSize: [size, size], html: `<i style="display:block;width:${s.r * 2}px;height:${s.r * 2}px;border-radius:2px;background:${s.fill};border:${s.weight}px solid ${s.stroke}"></i>` }) })
+      const mk = s.shape === "square" || s.shape === "diamond"
+        ? L.marker([lat, lng], { icon: L.divIcon({ className: "", iconSize: [size, size], html: `<i style="display:block;width:${s.r * 2}px;height:${s.r * 2}px;border-radius:2px;${s.shape === "diamond" ? "transform:rotate(45deg) scale(.9);" : ""}background:${s.fill};border:${s.weight}px solid ${s.stroke}"></i>` }) })
         : L.circleMarker([lat, lng], { radius: s.r, color: s.stroke, weight: s.weight, fillColor: s.fill, fillOpacity: 1 });
       if (s.label) mk.bindTooltip(s.label, { permanent: true, direction: "top" });
       else if (s.title) mk.bindTooltip(s.title, { direction: "top" });
