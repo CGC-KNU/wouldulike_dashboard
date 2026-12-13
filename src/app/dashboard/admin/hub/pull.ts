@@ -2,7 +2,7 @@
  * 허브 「끌림」 — 마케팅팀이 소재로 가져다 쓸 혜택을 화면에서 고른다 (1211 민열님: 「그냥 나열」 → 끌리는 것일수록 크게).
  *
  * 백엔드 rank(앱 순서)와는 따로 센다. rank 는 학생 앱의 공정한 순서이고, 이 점수는 「광고 소재로 눈길을 끄나」다.
- *   부류(문화·여가 > 공공) · 대학생 대상 · 세기 s · 무료 · 1+1 · 큰 할인율 · 마감 임박 · 브랜드 로고 · 오늘 새로 · 여러 채널이 같이 민 캠페인.
+ *   단계(12/13 4단계: 대학생 · 20대 > 캠퍼스 · 지역 > 학생회 > 공공) · 대학생 대상 · 세기 s · 무료 · 1+1 · 큰 할인율 · 마감 임박 · 브랜드 로고 · 오늘 새로 · 여러 채널이 같이 민 캠페인.
  * 점수로 세 칸에 나눈다: 피처(큰 카드) → 중간 격자 → 촘촘한 목록. 같은 계정은 피처 1장 · 중간 2장까지만(편의점 한 곳이 다 차지하지 않게).
  *
  * 브랜드 색: 로고(data URL)에서 가장 많은 채도 높은 색을 뽑고, 없으면 분야 색. 글자색은 대비 4.5:1 이 나오게 고른다.
@@ -34,12 +34,50 @@ export function kindOf(i: HubItem): Kind {
 /** 부류 화면 이름 — 내부 값 leisure 는 그대로(12/12 민열님 「여가」 → 「문화·여가」) */
 export const KIND_LABEL: Record<Kind, string> = { leisure: "문화·여가", public: "공공 · 지원" };
 
-/** 대상이 대학생인가(12/12) — 백엔드 student 칸(hub.is_student), 옛 백엔드면 학생회 제휴 · 학과 층 · 대상 글로 짐작 */
+/**
+ * 혜택 4단계(12/13 19:35 민열님) — 백엔드 tier 칸(hub.tier), 옛 백엔드면 같은 규칙으로 짐작. 「문화·여가 / 공공」 2부류를 대신해 화면 구획을 나눈다.
+ *   1 대학생 · 20대 · 브랜드 혜택 + 팝업 · 굿즈 → 2 우리 캠퍼스 · 지역(상권 · 지자체 지역 행사 · 학교 공지) → 3 학생회 혜택(특정 학생회 제휴) → 4 공공 · 지원사업
+ */
+export type Tier = 1 | 2 | 3 | 4;
+export const TIERS: Tier[] = [1, 2, 3, 4];
+export const TIER_LABEL: Record<Tier, string> = { 1: "대학생 · 20대 혜택", 2: "우리 캠퍼스 · 지역", 3: "학생회 혜택", 4: "공공 · 지원사업" };
+const PUBLIC_ACC = new Set(["gov24", "youthcenter", "kosaf"]);
+const SCHOOL_OFFICE = /학생처|학생지원|대학본부|본부|교무|학사|장학|취업|진로|국제처|도서관|생활관|기숙사|센터/;
+const COUNCIL_WORD = /학생회|총학|비대위|비상대책|제휴|동아리|대의원|운영위/;
+/** 학교 기관 공지(학생처 · 센터 · 학교 이름) — campus 층이어도 학생회가 아니라 그 학교 학생 전체 대상(2단계) */
+function schoolNotice(i: HubItem): boolean {
+  const org = (i.org ?? "").replace(/\s+/g, ""), school = (i.school ?? "").replace(/\s+/g, "");
+  if (!org || COUNCIL_WORD.test(org)) return false;
+  return SCHOOL_OFFICE.test(org) || (Boolean(school) && [school, `${school}학교`, school.replace(/학교$/, "")].includes(org));
+}
+export function tierOf(i: HubItem): Tier {
+  if (i.tier === 1 || i.tier === 2 || i.tier === 3 || i.tier === 4) return i.tier;
+  if (i.popup === true) return 1;
+  if (PUBLIC_ACC.has(i.account)) return 4;
+  if (i.layer === "campus") return schoolNotice(i) ? 2 : 3;
+  if (i.layer === "local") return 2;
+  if (i.layer === "public") return kindOf(i) === "public" ? 4 : 2;
+  if (i.layer === "brand") return 1;
+  return kindOf(i) === "public" ? 4 : 1;
+}
+/** 학생회 카드 「대상」 강조 — 「경북대 IT대학 학생만」 · 총학생회면 「경북대 학생만」. 학생회(3단계)가 아니면 "" */
+export function councilOnly(i: HubItem): string {
+  if (tierOf(i) !== 3) return "";
+  const school = (i.school ?? "").trim();
+  let org = (i.org ?? "").replace(/\s*제휴$/, "").trim();
+  if (school && org.startsWith(school)) org = org.slice(school.length).replace(/^학교/, "").trim();
+  const whole = !org || /총학|중앙|비상대책|총동아리|총동연/.test(org);
+  return `${school}${whole ? "" : ` ${org}`} 학생만`.trim();
+}
+
+/** 대상이 대학생인가(12/12) — 대학생이면 누구나 받는 것. 백엔드 student 칸(hub.is_student), 옛 백엔드면 학과 층 · 대상 글로 짐작.
+ *  12/13 학생회 제휴(3단계)는 「대학생」이 아니다 — 그 학생회 학생만 받으니. 학생회 카드엔 「학생회」 표시 */
 const STUDENT = /학우|재학|휴학|대학\(?원\)?생|학생증|학생 인증|학생회|대학생/;
 const STUDENT_NOT = /한정 아님|아니어도|누구나/;
 export function isStudent(i: HubItem): boolean {
   if (typeof i.student === "boolean") return i.student;
-  if (i.layer === "campus" || i.scope_level === "dept") return true;
+  if (tierOf(i) === 3) return false;
+  if (i.scope_level === "dept") return true;
   const aud = i.audience ?? "";
   return (STUDENT.test(aud) && !STUDENT_NOT.test(aud)) || /학생증|학생 인증|재학/.test(i.verify_method ?? "");
 }
@@ -94,11 +132,14 @@ export function popupLine(i: HubItem): string {
     p.gift ? `현장 증정 ${p.gift}` : ""].filter(Boolean).join(" · ");
 }
 
+/** 단계 몫 — 화면은 단계별 구획이라 구획 안 순서엔 영향이 없고, 「끌림 순」이 아닌 보기 · 갤러리 문턱(FEATURE_MIN)에만 쓰인다 */
+const TIER_PULL: Record<Tier, number> = { 1: 30, 2: 20, 3: 10, 4: 0 };
+
 export interface PullCtx { hasLogo?: boolean; isNew?: boolean; kids?: number }
 
 /** 끌림 점수(대략 0~120). 클수록 크게 보인다 */
 export function pull(i: HubItem, c: PullCtx = {}): number {
-  let p = kindOf(i) === "leisure" ? 30 : 0;
+  let p = TIER_PULL[tierOf(i)];
   if (i.narrow) p -= 15;
   if (isStudent(i)) p += STUDENT_PULL;
   p += Math.max(0, Math.min(100, i.s ?? 0)) * 0.4;
