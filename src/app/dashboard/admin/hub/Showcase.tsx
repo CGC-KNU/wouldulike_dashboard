@@ -1,16 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { IconCopy, IconCheck, IconChevronLeft, IconChevronRight, IconExternalLink, IconPhotoDown } from "@tabler/icons-react";
+import { useEffect, useRef, useState } from "react";
+import { IconCopy, IconCheck, IconExternalLink, IconPhotoDown } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import type { HubItem } from "./hubApi";
 import { UsedBadge, UsedButton } from "./Used";
 import { audLabel, daysOf, dominant, heroCaption, imageCredit, imageMode, inkFor, isPopup, isStudent, isUrgent, copyLine, NAVY, noPeriod, periodText, popupLine, TOPIC_COLOR } from "./pull";
 
 /**
- * 허브 쇼케이스(1211 v2) — 끌리는 혜택을 크게. 피처 카드와 중간 타일.
+ * 허브 쇼케이스(1211 v2) — 피처 카드. 12/13 대학생 · 20대 칸의 작은 갈래(팝업 · 할인 · 기타) 격자가 이 카드를 촘촘히 쓴다(가로 갤러리 · 중간 타일은 없앰).
  * 12/11 15:50 민열님 「가독성도 안 좋고 예쁘지도 않다」 → 사진과 글자를 나눈다(Student Beans · App Store Today 카드 방식).
- *   사진은 덮개 · 글자 없이 제 칸(4:5 · 타일은 정사각 썸네일)에, 글자는 그 밖 흰 패널에. 혜택 크기는 브랜드 색 칩으로 한 번만.
+ *   사진은 덮개 · 글자 없이 제 칸(4:5)에, 글자는 그 밖 흰 패널에. 혜택 크기는 브랜드 색 칩으로 한 번만.
  *   사진 없는 카드는 같은 칸에 브랜드 색 + 큰 숫자 — 격자가 고르게.
  * 「소재로 쓰기」는 카드에 올리거나 포커스가 들어올 때 나오는 아이콘 셋(카피 · 원문 · PNG), 터치 화면에선 늘 보인다.
  * PNG 에는 아이콘(data-noexport)을 빼고 사진 + 패널 전체를 담는다(html-to-image, 이미 있는 의존성).
@@ -67,7 +67,7 @@ function fileName(it: HubItem) {
 }
 type Done = "" | "copy" | "png" | "fail";
 const DONE_TEXT: Record<Done, string> = { "": "", copy: "카피를 복사했습니다", png: "PNG 를 저장했습니다", fail: "실패했습니다 · 다시 눌러 주세요" };
-/** 카피 복사 · 카드 면 PNG 저장 — 글 버튼(목록 · 상세)과 아이콘 버튼(카드 · 타일)이 같이 쓴다 */
+/** 카피 복사 · 카드 면 PNG 저장 — 글 버튼(목록 · 상세)과 아이콘 버튼(카드)이 같이 쓴다 */
 function useMaterial(it: HubItem, target?: React.RefObject<HTMLElement | null>) {
   const [done, setDone] = useState<Done>("");
   const [busy, setBusy] = useState(false);
@@ -111,7 +111,7 @@ function MaterialText({ it }: { it: HubItem }) {
 }
 
 /**
- * 카드 · 타일의 소재 버튼 — 아이콘 셋(카피 · 원문 · PNG). 마우스면 카드에 올리거나 키보드로 들어올 때만 보이고,
+ * 카드의 소재 버튼 — 아이콘 셋(카피 · 원문 · PNG). 마우스면 카드에 올리거나 키보드로 들어올 때만 보이고,
  * 터치 화면(hover 없음)에선 늘 보인다. 버튼 자체는 늘 탭 순서에 있다(보이지 않을 땐 포커스가 들어오면서 드러난다)
  */
 const ICON_SIZE = {
@@ -263,137 +263,7 @@ export function FeatureCard({ it, logo, color, big, open, index, onOpen }: { it:
   );
 }
 
-/** 중간 타일 — 왼쪽 정사각 썸네일(사진 · 없으면 브랜드 색 숫자), 오른쪽 글자 */
-export function Tile({ it, logo, color, open, index, onOpen }: { it: ShowRow; logo?: string; color: string; open: boolean; index: number; onOpen: () => void }) {
-  const face = useRef<HTMLDivElement>(null);
-  const mode = imageMode(it);
-  const photo = mode !== "none";
-  const aud = audLabel(it);
-  const cr = credit(it);
-  const { bg, ink } = inkFor(color);
-  const hero = (it.sl || "혜택").trim();
-  const cap = heroCaption(it);
-  return (
-    <article style={{ animationDelay: `${120 + index * 30}ms` }}
-      className={`hub-rise group relative flex overflow-hidden rounded-[14px] border bg-white transition-[border-color,box-shadow] ${open ? "border-periwinkle ring-2 ring-periwinkle/60" : "border-gray-200 hover:border-gray-300 hover:shadow-[0_10px_28px_-20px_rgba(5,0,114,0.45)]"}`}>
-      <div ref={face} className="flex min-w-0 flex-1 items-start gap-2.5 bg-white p-2">
-        {photo ? (
-          <span className={`relative block h-[68px] w-[68px] shrink-0 overflow-hidden rounded-[9px] ring-1 ring-inset ring-black/5 ${mode === "contain" ? "bg-[#EEF0F3] [:root[data-theme=dark]_&]:bg-[#1C1D24]" : "bg-gray-100"}`}>
-            <img src={it.image ?? undefined} alt="" loading="lazy" decoding="async" className={`absolute inset-0 h-full w-full ${mode === "contain" ? "object-contain" : "object-cover"}`} />
-          </span>
-        ) : (
-          <span style={{ backgroundColor: bg, color: ink }} className="flex h-[68px] w-[68px] shrink-0 flex-col items-center justify-center rounded-[9px] px-1 text-center">
-            <span className={`font-display leading-none tracking-[-0.04em] tabular-nums ${hero.length > 5 ? "text-[13px]" : "text-[21px]"}`}>{hero}</span>
-            {cap && <span className="mt-0.5 text-[10px] font-extrabold">{cap}</span>}
-          </span>
-        )}
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex min-w-0 flex-wrap items-center gap-1 [@media(hover:none)]:pr-[92px]">
-            {photo && <HeroChip it={it} color={color} />}
-            <PeriodBadge it={it} />
-            <Badges it={it} />
-          </span>
-          <button type="button" onClick={onOpen} aria-expanded={open}
-            className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[14px] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-periwinkle">
-            <span className="block overflow-hidden text-[13px] font-bold leading-snug tracking-[-0.015em] text-gray-900 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]">{it.one}</span>
-          </button>
-          {popupLine(it) && <span className="truncate text-[11px] font-semibold text-gray-600">{popupLine(it)}</span>}
-          <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-gray-500">
-            <Mark it={it} src={logo} size={14} />
-            <b className="max-w-[55%] shrink-0 truncate font-bold text-gray-700">{it.org || it.provider || it.account}</b>
-            {aud !== "원문에 없음" && <span className="min-w-0 truncate">· 대상 {aud}</span>}
-          </span>
-          <UsedBadge it={it} className="relative z-10 self-start" />
-          {cr && <span className="truncate text-[10px] font-medium text-gray-500">{cr}</span>}
-        </span>
-      </div>
-      <MaterialIcons it={it} target={face} size="sm" />
-    </article>
-  );
-}
-
 /** 목록 줄 · 상세 안에서 쓰는 소재 버튼(그림 없이 카피 · 원문만) */
 export function MaterialPlain({ it }: { it: HubItem }) {
   return <MaterialText it={it} />;
 }
-
-/** 자동 넘김 간격 — 12/12 민열님 「약 4~5초」 */
-export const GALLERY_MS = 4500;
-
-/**
- * 메인 카드 가로 갤러리(12/12) — 옆으로 넘겨 둘러보고, 손대지 않으면 GALLERY_MS 마다 한 장씩 넘어간다(끝이면 처음으로).
- * 마우스 올림 · 터치 · 포커스 · 상세 펼침(paused) 중엔 멈추고, 떼면 다시. prefers-reduced-motion 이면 자동 넘김을 끈다.
- * 좌우 버튼 · 점(카드마다 하나, 누르면 그 카드로). 넘김은 브라우저 스크롤(scroll-snap) — 손가락 · 트랙패드로도 넘긴다
- */
-export function Gallery({ label, count, paused, children }: { label: string; count: number; paused?: boolean; children: React.ReactNode }) {
-  const track = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState(0);
-  const [hold, setHold] = useState(false);
-  const [reduce, setReduce] = useState(false);
-  const [overflow, setOverflow] = useState(false);
-  useEffect(() => {
-    const m = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const f = () => setReduce(m.matches);
-    f(); m.addEventListener("change", f);
-    return () => m.removeEventListener("change", f);
-  }, []);
-  const cards = () => Array.from(track.current?.children ?? []) as HTMLElement[];
-  const atEnd = () => { const el = track.current; return !el || el.scrollLeft + el.clientWidth >= el.scrollWidth - 4; };
-  const go = useCallback((k: number) => {
-    const el = track.current; const c = cards();
-    if (!el || !c.length) return;
-    const n = ((k % c.length) + c.length) % c.length;
-    el.scrollTo({ left: c[n].offsetLeft - c[0].offsetLeft, behavior: reduce ? "auto" : "smooth" });
-  }, [reduce]);
-  /** 지금 보이는 첫 카드 — 끝까지 밀었으면 마지막 점 */
-  const onScroll = useCallback(() => {
-    const el = track.current; const c = cards();
-    if (!el || !c.length) return;
-    if (atEnd() && el.scrollLeft > 0) { setAt(c.length - 1); return; }
-    const x = el.scrollLeft + c[0].offsetLeft;
-    let best = 0;
-    c.forEach((e, k) => { if (Math.abs(e.offsetLeft - x) < Math.abs(c[best].offsetLeft - x)) best = k; });
-    setAt(best);
-  }, []);
-  useEffect(() => {
-    const el = track.current;
-    if (!el) return;
-    const f = () => setOverflow(el.scrollWidth > el.clientWidth + 4);
-    f();
-    const ro = new ResizeObserver(f);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [count]);
-  useEffect(() => {
-    if (hold || paused || reduce || !overflow || count < 2) return;
-    const t = window.setTimeout(() => go(atEnd() ? 0 : at + 1), GALLERY_MS);
-    return () => window.clearTimeout(t);
-  }, [at, hold, paused, reduce, overflow, count, go]);
-  const nav = `grid h-8 w-8 place-items-center rounded-full border border-gray-200 bg-white text-gray-700 transition-colors hover:border-gray-300 hover:text-gray-900 disabled:opacity-40 ${focusRing}`;
-  return (
-    <div role="region" aria-roledescription="carousel" aria-label={label}
-      onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}
-      onFocus={() => setHold(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHold(false); }}
-      onTouchStart={() => setHold(true)} onTouchEnd={() => setHold(false)} onTouchCancel={() => setHold(false)}>
-      <div ref={track} onScroll={onScroll}
-        className="-mx-1 flex snap-x snap-mandatory gap-2.5 overflow-x-auto overscroll-x-contain px-1 pb-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {children}
-      </div>
-      {count > 1 && overflow && (
-        <div className="mt-2 flex items-center gap-2">
-          <button type="button" aria-label="이전 카드" onClick={() => go(at - 1)} className={nav}><IconChevronLeft size={16} stroke={2.2} aria-hidden /></button>
-          <span className="flex flex-1 flex-wrap items-center justify-center gap-1.5">
-            {Array.from({ length: count }, (_, k) => (
-              <button key={k} type="button" aria-label={`${k + 1}번째 카드`} aria-current={k === at ? "true" : undefined} onClick={() => go(k)}
-                className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ${k === at ? "w-5 bg-navy [:root[data-theme=dark]_&]:bg-[#9A9CF2]" : "w-1.5 bg-gray-300 hover:bg-gray-400"} ${focusRing}`} />
-            ))}
-          </span>
-          <button type="button" aria-label="다음 카드" onClick={() => go(atEnd() ? 0 : at + 1)} className={nav}><IconChevronRight size={16} stroke={2.2} aria-hidden /></button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** 갤러리 한 칸 — 카드 폭 고정(작게 · 한 화면에 여럿), 스냅 시작점 */
-export const GALLERY_CELL = "w-[156px] shrink-0 snap-start sm:w-[172px]";

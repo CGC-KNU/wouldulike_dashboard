@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HubItem, HubUsed } from "../src/app/dashboard/admin/hub/hubApi";
-import { cleanChannel, contrast, copyLine, councilOnly, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, FEATURE_MAX, heroCaption, imageCredit, imageMode, inkFor, isStudent, KIND_LABEL, kindOf, pctOf, pull, TIER_LABEL, tierOf, tiers } from "../src/app/dashboard/admin/hub/pull";
+import { cleanChannel, contrast, copyLine, councilOnly, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, heroCaption, imageCredit, imageMode, inkFor, isStudent, KIND_LABEL, kindOf, pctOf, pull, SUB_LABEL, subOf, SUBS, TIER_LABEL, tierOf } from "../src/app/dashboard/admin/hub/pull";
 
 /** 허브 끌림(1211) — 끌림 점수 · 세 칸 나누기 · 브랜드 색 대비. 데이터는 지어낸 것이다 */
 
@@ -41,20 +41,40 @@ test("끌림 — 여가가 같은 세기의 공공보다, 무료 · 임박 · �
   assert.ok(pull(item({ kind: "leisure", dday: null, status: "미상" })) < pull(item({ kind: "leisure", dday: 20 })));
 });
 
-test("세 칸 — 피처(갤러리) FEATURE_MAX · 중간 9 까지, 같은 계정은 피처 1장 · 중간 2장", () => {
-  const rows = Array.from({ length: 30 }, (_, k) => item({ account: k < 10 ? "cu" : `a${k}`, kind: "leisure", s: 95, sl: "무료", dday: k < 10 ? 2 : 20 }));
-  const t = tiers(rows, (r) => pull(r, { hasLogo: true }));
-  assert.equal(t.feature.length, FEATURE_MAX);
-  assert.equal(t.mid.length, 9);
-  assert.equal(t.feature.length + t.mid.length + t.rest.length, 30);
-  assert.equal(t.feature.filter((r) => r.account === "cu").length, 1);
-  assert.ok(t.mid.filter((r) => r.account === "cu").length <= 2);
+test("작은 갈래 — 팝업 · 축제/행사: popup 칸 · 팝업 분야 · 관광공사 축제 · 할인이 아닌 행사 글", () => {
+  assert.deepEqual(SUBS, ["popup", "sale", "etc"]);
+  assert.equal(SUB_LABEL.popup, "팝업 · 축제/행사");
+  assert.equal(subOf(item({ popup: true, benefit_type: "할인율", s: 80, sl: "30%" })), "popup");   // 팝업이면 할인이 있어도 팝업
+  assert.equal(subOf(item({ topic: "팝업·굿즈" })), "popup");
+  assert.equal(subOf(item({ account: "tourapi", s: 50, one: "대구 치맥 페스티벌" })), "popup");
+  assert.equal(subOf(item({ benefit_type: null, s: 40, sl: "혜택", one: "2.28공원 재즈 공연" })), "popup");
+  assert.equal(subOf(item({ benefit_type: "캐시백", s: 64, sl: "적립", one: "더현대 대구 팝업 10만원 이상 H.Point 적립" })), "popup");
 });
 
-test("세 칸 — 약한 것은 피처로 올리지 않는다", () => {
-  const t = tiers([item({ kind: "public", s: 10, sl: "응모" })], (r) => pull(r));
-  assert.equal(t.feature.length, 0);
-  assert.equal(t.rest.length, 1);
+test("작은 갈래 — 할인: 무료 · 1+1 · 할인율 · 금액 · 결제사 할인", () => {
+  assert.equal(subOf(item({ benefit_type: "무료", s: 94, sl: "1+1", one: "아메리카노 1+1" })), "sale");
+  assert.equal(subOf(item({ benefit_type: "할인율", s: 76, sl: "30%" })), "sale");
+  assert.equal(subOf(item({ benefit_type: "정액", s: 56, sl: "2,000원" })), "sale");
+  assert.equal(subOf(item({ benefit_type: "할인율", s: 62, one: "포켓CU 도서 전시 10% 할인" })), "sale");   // 할인이 먼저 — 행사 글이 섞여도
+  assert.equal(subOf(item({ benefit_type: "사은품", s: 95, sl: "무료", one: "행사카드로 샌드위치 사면 커피 무료" })), "sale");   // 세기 90~ 무료 · 1+1
+  // 결제사 — 타입이 적립이어도 결제 시 할인이면 할인
+  assert.equal(subOf(item({ benefit_type: "캐시백", s: 72, sl: "10%", one: "토스페이로 결제하면 10% 즉시 할인" })), "sale");
+  // 타입이 없으면 글 · 세기 구간(55~100 = 무료 · 1+1 · 할인율 · 금액)
+  assert.equal(subOf(item({ benefit_type: null, s: 94, sl: "1+1", one: "CU페이 20종 최대 30% 추가 할인" })), "sale");
+  assert.equal(subOf(item({ benefit_type: null, s: 61, sl: "1.5만원", one: "무진장 팩 15,200원에서 13,000원" })), "sale");
+  assert.equal(subOf(item({ benefit_type: null, s: 40, sl: "혜택", one: "제휴카드 구매 시 커피 0원" })), "sale");
+});
+
+test("작은 갈래 — 기타: 증정 · 적립 · 이용권 · 응모 · 추첨 · 경품", () => {
+  assert.equal(subOf(item({ benefit_type: "사은품", s: 50, sl: "증정", one: "커피세트 사면 캔뱃지 4개" })), "etc");
+  assert.equal(subOf(item({ benefit_type: "캐시백", s: 45, sl: "적립", one: "첫구매 선착순 2천P" })), "etc");
+  assert.equal(subOf(item({ benefit_type: "캐시백", s: 71, sl: "5%", one: "동네맛집 주문 최대 5% 적립" })), "etc");
+  assert.equal(subOf(item({ benefit_type: "기회", s: 28, sl: "추첨", one: "댓글 이벤트 5천원권 10명 추첨" })), "etc");
+  assert.equal(subOf(item({ benefit_type: "기회", s: 26, sl: "추첨", one: "브랜드 경품 응모" })), "etc");
+  // 타입이 없으면 세기 구간 — 55 아래(증정 50 · 적립 45 · 기타 40 · 응모 28)는 기타, 55 위라도 적립 글이면 기타
+  assert.equal(subOf(item({ benefit_type: null, s: 50, sl: "증정", one: "17잔 모으면 증정품" })), "etc");
+  assert.equal(subOf(item({ benefit_type: null, s: 40, sl: "혜택", one: "앱 신상 좋아요 누르면 랜덤쿠폰" })), "etc");
+  assert.equal(subOf(item({ benefit_type: null, s: 71, sl: "3%", one: "CU페이로 결제하면 최대 3% 적립" })), "etc");
 });
 
 test("바탕 · 글자 대비는 4.5:1 이상", () => {
