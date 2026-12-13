@@ -57,7 +57,7 @@ export default function AppRail({ items, active, onHome, onSelect, badge, user }
         )}
         {/* 캠페인(1213) — 허브 바로 아래, 같은 흰 바탕 남색 선 아이콘 */}
         {campaign && (
-          <RailButton label="캠페인" on={active === "campaign"} onClick={() => onSelect("campaign")}>
+          <RailButton label="Campaign" on={active === "campaign"} onClick={() => onSelect("campaign")}>
             <img src="/satellite/campaign_app.svg" alt="" width={32} height={32} className="w-8 h-8 rounded-[9px]" aria-hidden="true" />
           </RailButton>
         )}

@@ -2267,7 +2267,7 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   // 허브(1209) — 혜택 모음. 데이터는 아직 민열님 맥의 hub 서버에만 있어 다른 사람에겐 「연결되지 않음」으로 보인다
   { key: "hub", label: "Hub", icon: "◎", allow: () => true },
   // 캠페인(1213) — 아윤의 연간 캠페인 보드. 캠페인 일정 · 매장 · 혜택의 정본
-  { key: "campaign", label: "캠페인", icon: "◇", allow: () => true },
+  { key: "campaign", label: "Campaign", icon: "◇", allow: () => true },
 ];
 
 /**
@@ -2412,7 +2412,7 @@ const PRODUCTS: {
   },
   {
     key: "campaign",
-    name: "캠페인",
+    name: "Campaign",
     subtitle: "연간 캠페인 보드",
     description: "캠페인 일정 · 콘셉트 · 참여 매장 · 혜택 — 담당 아윤",
     tabs: ["campaign"],
