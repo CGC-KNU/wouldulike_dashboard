@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { authenticateOwner, OwnerError, ownerModeEnabled, positiveId } from "@/lib/owner/appAuth";
 import { ownerRouteMethods } from "@/lib/owner/routes";
 import { ownerOperation, validateOwnerInput } from "@/lib/owner/operations";
+import { communicationProxy } from "@/lib/communication/server";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -11,6 +12,8 @@ async function handle(req: Request) {
     const allowed = ownerRouteMethods(url.pathname);
     if (!allowed) throw new OwnerError(404, "not_found", "지원하지 않는 요청입니다.");
     if (!allowed.includes(req.method)) return NextResponse.json({ code: "method_not_allowed" }, { status: 405, headers: { ...headers, Allow: allowed.join(", ") } });
+    const operation = url.pathname.slice("/api/app/owner/".length);
+    if (operation.startsWith("communication/")) return communicationProxy(req, "owner", operation.slice("communication/".length), true);
     if ([...url.searchParams.keys()].some((k) => k !== "restaurant_id") || url.searchParams.getAll("restaurant_id").length > 1)
       throw new OwnerError(400, "invalid_input", "지원하지 않는 요청 항목입니다.");
     const route = url.pathname.slice("/api/app/owner/".length);

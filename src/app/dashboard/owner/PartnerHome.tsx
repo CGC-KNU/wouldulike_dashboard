@@ -4,6 +4,7 @@ import { invoiceVisible } from "@/lib/owner/presentation";
 import type { HomeMetrics } from "@/lib/owner/homeMetrics";
 import HomeMetricCards, { InstagramSummary } from "./HomeMetricCards";
 import Link from "next/link";
+import PartnerCommunicationCard from "@/components/communication/PartnerCommunicationCard";
 import { IconBrandInstagram, IconChevronRight, IconDownload, IconMessage2, IconQrcode } from "@tabler/icons-react";
 
 /**
@@ -69,6 +70,8 @@ export default function PartnerHome({ data, ridParam, promo }: { data: PartnerHo
           </p>
         </div>
       </div>
+
+      <PartnerCommunicationCard ridParam={ridParam} />
 
       {/* 매장 PIN — 직원이 손님 폰에 찍는 번호. 잊으면 장사가 멈추므로 첫 화면에 둔다 (0928). */}
       {(store.pin || store.pin_unreadable) && (

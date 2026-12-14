@@ -110,6 +110,7 @@ export interface ToolDock {
 
 const NAV_ICON: Record<string, typeof IconBuildingStore> = {
   "astro-home": IconHome,
+  "astro-notices": IconBell,
   "probe-home": IconHome,
   "castor-home": IconHome,
   "atlas-team": IconSitemap,
