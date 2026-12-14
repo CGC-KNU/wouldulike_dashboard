@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from "react";
-import { IconChevronRight, IconExternalLink } from "@tabler/icons-react";
+import { IconChevronRight } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import { loadHub, reviewItem, type HubFeed, type HubItem, type HubLevel, type HubUsed } from "./hubApi";
 import { coverage, inPath, inStudentView, levelOf, LEVEL_LABEL, regionOf, ZONE_LABEL, ROOT, sidoName, units, type Path } from "./geo";
-import { audLabel, councilOnly, foldSub, powTier, hasRange, hasUsed, inRange, isStudent, isUrgent, md, noPeriod, normRange, NO_RANGE, POPUP_TOPIC, pull, quickRange, rangeFromQuery, rangeToQuery, SUB_LABEL, subOf, SUBS, TIER_LABEL, TIERS, tierOf, type DateRange, type Sub, type Tier } from "./pull";
+import { audLabel, councilOnly, foldSub, linksOf, powTier, hasRange, hasUsed, inRange, isStudent, isUrgent, md, noPeriod, normRange, NO_RANGE, POPUP_TOPIC, pull, quickRange, rangeFromQuery, rangeToQuery, SUB_LABEL, subOf, SUBS, TIER_LABEL, TIERS, tierOf, type DateRange, type Sub, type Tier } from "./pull";
 import { ScopeBar } from "./ScopeBar";
-import { baseColor, FeatureCard, MaterialPlain, useBrandColors } from "./Showcase";
+import { baseColor, FeatureCard, HubLinks, MaterialPlain, useBrandColors } from "./Showcase";
 import { UsedBadge, UsedProvider } from "./Used";
 
 /**
@@ -768,6 +768,13 @@ function Steps({ how }: { how: string }) {
 const H4 = ({ children }: { children: React.ReactNode }) => <h4 className="mb-1 text-[11px] font-extrabold tracking-[0.03em] text-gray-400">{children}</h4>;
 const BTN = `rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[12.5px] font-bold text-gray-900 hover:border-navy/30 disabled:opacity-50 ${focusRing}`;
 
+/** 묶음 줄 끝의 링크 — 대표 링크 하나, 글은 갈래 이름 */
+function KidLink({ it }: { it: HubItem }) {
+  const { main } = linksOf(it);
+  if (!main) return <span />;
+  return <a href={main.href} target="_blank" rel="noopener noreferrer" title={main.href} className={`truncate text-right hover:underline ${main.kind === "source" ? "font-semibold text-gray-500 hover:text-navy" : "font-bold text-navy [:root[data-theme=dark]_&]:text-[#C9CAFF]"}`}>{main.label}<span className="sr-only"> (새 창)</span></a>;
+}
+
 function Detail({ it, onReviewed, onNotice }: { it: Row; onReviewed: OnReviewed; onNotice: (m: string) => void }) {
   const [mode, setMode] = useState<"" | "reject" | "edit">("");
   const [busy, setBusy] = useState(false);
@@ -832,8 +839,9 @@ function Detail({ it, onReviewed, onNotice }: { it: Row; onReviewed: OnReviewed;
           <button type="button" disabled={busy || it.review_state === "approved"} onClick={() => review("approve")} className={`rounded-lg px-3 py-1.5 text-[12.5px] font-bold disabled:opacity-50 ${ON} ${focusRing}`}>{it.review_state === "approved" ? "승인됨" : "승인"}</button>
           <button type="button" disabled={busy} onClick={() => { setNote(it.fix_note ?? ""); setMode(mode === "edit" ? "" : "edit"); }} aria-expanded={mode === "edit"} className={BTN}>고치기</button>
           <button type="button" disabled={busy} onClick={() => setMode(mode === "reject" ? "" : "reject")} aria-expanded={mode === "reject"} className={`${BTN} !text-red-600`}>반려</button>
-          {it.source_url && <a href={it.source_url} target="_blank" rel="noreferrer" className={`${BTN} inline-flex items-center gap-1`}>원본 글<IconExternalLink size={13} aria-hidden="true" /></a>}
         </div>
+        {/* 12/14 링크 — 대표 링크(쿠폰 · 신청 → 상세 → 원문) 하나 + 다를 때만 보조 */}
+        <div className="mt-3.5"><H4>링크</H4><HubLinks it={it} /></div>
         <div className="mt-3 rounded-[10px] bg-white px-2.5 py-2 ring-1 ring-inset ring-gray-200"><MaterialPlain it={it} /><UsedBadge it={it} className="mt-1.5" /></div>
         {it.kids.length > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -901,7 +909,7 @@ function Detail({ it, onReviewed, onNotice }: { it: Row; onReviewed: OnReviewed;
               <Pow s={k.s} sl={k.sl} small />
               <span className="min-w-0 truncate text-gray-800">{k.one}<span className="ml-1.5 text-gray-400">{k.org}</span></span>
               <span className="hidden sm:block text-gray-500">{k.apply_until ? `${md(k.apply_until)}까지` : ""}</span>
-              {k.source_url ? <a href={k.source_url} target="_blank" rel="noreferrer" className="text-right font-bold text-navy hover:underline">원본 글</a> : <span />}
+              <KidLink it={k} />
             </div>
           ))}
         </div>

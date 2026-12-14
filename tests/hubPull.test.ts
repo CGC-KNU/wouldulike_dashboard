@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HubItem, HubUsed } from "../src/app/dashboard/admin/hub/hubApi";
-import { cleanChannel, contrast, copyLine, councilOnly, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, heroCaption, heroText, foldSub, powTier, imageCredit, imageMode, inkFor, isStudent, KIND_LABEL, kindOf, pctOf, pull, SUB_LABEL, subOf, SUBS, TIER_LABEL, tierOf } from "../src/app/dashboard/admin/hub/pull";
+import { linksOf, cleanChannel, contrast, copyLine, councilOnly, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, heroCaption, heroText, foldSub, powTier, imageCredit, imageMode, inkFor, isStudent, KIND_LABEL, kindOf, pctOf, pull, SUB_LABEL, subOf, SUBS, TIER_LABEL, tierOf } from "../src/app/dashboard/admin/hub/pull";
 
 /** 허브 끌림(1211) — 끌림 점수 · 세 칸 나누기 · 브랜드 색 대비. 데이터는 지어낸 것이다 */
 
@@ -282,4 +282,29 @@ test("압축형 혜택 칩 — 세기 등급 · 글", () => {
   assert.equal(heroText(item({ sl: "무료" })), "무료");
   assert.equal(heroText(item({ sl: "증정" })), "증정");
   assert.equal(heroText(item({ sl: "" })), "혜택");
+});
+
+test("링크 — 대표는 link_best, 갈래는 쿠폰 · 상세 · 원문, 원래 글은 다를 때만 보조", () => {
+  const ig = "https://www.instagram.com/p/abc/";
+  // 쿠폰이 대표: 상세 · 인스타 원문이 보조
+  const a = linksOf({ source_url: ig, coupon_url: "https://brand.example/coupon?id=1", detail_url: "https://brand.example/event", link_best: "https://brand.example/coupon?id=1" });
+  assert.deepEqual([a.main?.kind, a.main?.label], ["coupon", "쿠폰 · 신청"]);
+  assert.deepEqual(a.subs.map((s) => [s.kind, s.label]), [["detail", "상세 보기"], ["source", "인스타 원문"]]);
+  // 상세가 대표
+  const b = linksOf({ source_url: ig, coupon_url: null, detail_url: "https://brand.example/event", link_best: "https://brand.example/event" });
+  assert.deepEqual([b.main?.kind, b.main?.label, b.subs.length, b.subs[0]?.host], ["detail", "상세 보기", 1, "instagram.com"]);
+  // 원문만 — 인스타면 「인스타 원문」, 아니면 「원문」. 보조 없음
+  const c = linksOf({ source_url: ig, coupon_url: null, detail_url: null, link_best: ig });
+  assert.deepEqual([c.main?.kind, c.main?.label, c.subs.length], ["source", "인스타 원문", 0]);
+  const d = linksOf({ source_url: "https://www.gov.kr/portal/service/1", link_best: "https://www.gov.kr/portal/service/1" });
+  assert.deepEqual([d.main?.label, d.main?.host, d.main?.insta], ["원문", "gov.kr", false]);
+  // 옛 스냅샷(칸 없음) — source_url 로, link_best 가 없어도 coupon → detail → source 순
+  assert.equal(linksOf({ source_url: ig }).main?.label, "인스타 원문");
+  assert.equal(linksOf({ source_url: ig, coupon_url: "https://brand.example/c" }).main?.kind, "coupon");
+  // 끝 빗금 · www 만 다른 주소는 같은 글 — 보조로 또 내지 않는다
+  assert.equal(linksOf({ source_url: "https://instagram.com/p/abc", detail_url: ig, link_best: ig }).subs.length, 0);
+  // 링크가 없거나 http(s) 가 아니면 없음
+  assert.deepEqual(linksOf({ source_url: null }), { main: null, subs: [] });
+  assert.equal(linksOf({ source_url: "javascript:alert(1)", link_best: "javascript:alert(1)" }).main, null);
+  assert.equal(linksOf({ source_url: "글 주소 없음" }).main, null);
 });

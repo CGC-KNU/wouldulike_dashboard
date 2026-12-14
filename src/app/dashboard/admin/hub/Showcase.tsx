@@ -1,18 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { IconCopy, IconCheck, IconExternalLink, IconPhotoDown } from "@tabler/icons-react";
+import { IconArrowUpRight, IconBrandInstagram, IconCopy, IconCheck, IconExternalLink, IconPhotoDown, IconTicket } from "@tabler/icons-react";
 import { focusRing } from "../_shared/ui";
 import type { HubItem } from "./hubApi";
+import type { HubLink, LinkKind } from "./pull";
 import { UsedBadge, UsedButton } from "./Used";
-import { audLabel, daysOf, dominant, heroCaption, imageCredit, imageMode, inkFor, isPopup, isStudent, isUrgent, copyLine, heroText, NAVY, powTier, noPeriod, periodText, popupLine, TOPIC_COLOR } from "./pull";
+import { audLabel, daysOf, dominant, heroCaption, imageCredit, imageMode, inkFor, isPopup, isStudent, isUrgent, copyLine, heroText, linksOf, NAVY, powTier, noPeriod, periodText, popupLine, TOPIC_COLOR } from "./pull";
 
 /**
  * 허브 쇼케이스(1211 v2) — 피처 카드. 12/13 대학생 · 20대 칸의 작은 갈래(팝업 · 할인 · 기타) 격자가 이 카드를 촘촘히 쓴다(가로 갤러리 · 중간 타일은 없앰).
  * 12/11 15:50 민열님 「가독성도 안 좋고 예쁘지도 않다」 → 사진과 글자를 나눈다(Student Beans · App Store Today 카드 방식).
  *   사진은 덮개 · 글자 없이 제 칸(4:5)에, 글자는 그 밖 흰 패널에. 혜택 크기는 브랜드 색 칩으로 한 번만.
  *   사진 없는 카드는 압축형 가로 타일(12/13 21:37) — 큰 빈 사진 칸을 없앴다.
- * 「소재로 쓰기」는 카드에 올리거나 포커스가 들어올 때 나오는 아이콘 셋(카피 · 원문 · PNG), 터치 화면에선 늘 보인다.
+ * 「소재로 쓰기」는 카드에 올리거나 포커스가 들어올 때 나오는 아이콘 셋(카피 · 링크 · PNG), 터치 화면에선 늘 보인다.
+ * 12/14 링크: 「원문」 하나이던 자리를 대표 링크(link_best)로 — 쿠폰 · 신청은 카드에 늘 보이는 주 버튼, 상세 · 원문은 아이콘.
  * PNG 에는 아이콘(data-noexport)을 빼고 사진 + 패널 전체를 담는다(html-to-image, 이미 있는 의존성).
  */
 
@@ -89,7 +91,71 @@ function useMaterial(it: HubItem, target?: React.RefObject<HTMLElement | null>) 
   return { done, busy, copy, png };
 }
 
-/** 목록 · 상세 안의 글 버튼(카피 · 원문) */
+/* ── 링크(12/14) — 쿠폰 · 신청은 주 행동(네이비), 상세는 보조(선), 원문은 조용하게(글자만) ── */
+const LINK_REL = "noopener noreferrer";
+const LINK_PRESS = "transition-[background-color,border-color,filter,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 touch-manipulation";
+const LINK_TONE: Record<LinkKind, string> = {
+  coupon: "bg-[linear-gradient(180deg,#1512a3_0%,#050072_100%)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_6px_16px_-8px_rgba(5,0,114,0.6)] hover:brightness-110 [:root[data-theme=dark]_&]:bg-none [:root[data-theme=dark]_&]:bg-[#3B3DB0]",
+  detail: "border border-navy/20 bg-white text-navy hover:border-navy/40 hover:bg-navy/[0.04] [:root[data-theme=dark]_&]:border-[#9A9CF2]/30 [:root[data-theme=dark]_&]:text-[#C9CAFF]",
+  source: "bg-black/[0.04] text-gray-600 hover:bg-black/[0.07] hover:text-gray-900",
+};
+function LinkGlyph({ l, size, stroke = 2 }: { l: HubLink; size: number; stroke?: number }) {
+  const p = { size, stroke, "aria-hidden": true, className: "shrink-0" } as const;
+  if (l.kind === "coupon") return <IconTicket {...p} />;
+  if (l.kind === "detail") return <IconArrowUpRight {...p} />;
+  return l.insta ? <IconBrandInstagram {...p} /> : <IconExternalLink {...p} />;
+}
+
+/**
+ * 상세 안의 링크 줄 — 대표 링크 버튼 하나(갈래에 따라 무게가 다르다) + 주소가 다를 때만 작은 보조 링크(상세 · 원래 글).
+ * 긴 주소는 글로 내지 않는다: 보조 링크엔 호스트만(잘림), 온 주소는 title 로. 링크가 없으면 한 줄 안내
+ */
+export function HubLinks({ it }: { it: HubItem }) {
+  const { main, subs } = linksOf(it);
+  if (!main) return <p className="text-[12px] italic text-gray-400">연결된 링크가 없습니다</p>;
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+      <a href={main.href} target="_blank" rel={LINK_REL} title={main.href}
+        className={`inline-flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-[10px] font-bold tracking-[-0.01em] ${main.kind === "coupon" ? "px-4 text-[13.5px]" : "px-3 text-[12.5px]"} ${LINK_TONE[main.kind]} ${LINK_PRESS} ${focusRing}`}>
+        <LinkGlyph l={main} size={main.kind === "coupon" ? 16 : 14} />
+        <span className="truncate">{main.label}</span>
+        {main.kind === "coupon" && <IconArrowUpRight size={14} stroke={2.2} aria-hidden="true" className="-mr-1 shrink-0 opacity-70" />}
+        <span className="sr-only"> (새 창)</span>
+      </a>
+      {subs.map((l) => (
+        <a key={l.kind} href={l.href} target="_blank" rel={LINK_REL} title={l.href}
+          className={`group/sub inline-flex min-w-0 max-w-full items-center gap-1 rounded-[6px] py-1 text-[11.5px] font-semibold text-gray-500 transition-colors hover:text-navy [:root[data-theme=dark]_&]:hover:text-[#C9CAFF] ${focusRing}`}>
+          <LinkGlyph l={l} size={13} />
+          <span className="shrink-0 underline-offset-2 group-hover/sub:underline">{l.label}</span>
+          <span className="min-w-0 truncate font-medium text-gray-400">{l.host}</span>
+          <span className="sr-only"> (새 창)</span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 카드의 주 버튼 — 대표 링크가 쿠폰 · 신청일 때만. 늘 보인다(카드 전체를 덮는 펼침 버튼 위에 올린다).
+ * PNG 에는 담지 않는다(data-noexport). 상세 · 원문은 카드에선 아이콘 줄(MaterialIcons)이 맡는다
+ */
+function CardCta({ it, shape }: { it: HubItem; shape: "big" | "card" | "compact" }) {
+  const { main } = linksOf(it);
+  if (main?.kind !== "coupon") return null;
+  const dim = shape === "big" ? "mt-1 h-10 gap-1.5 self-start rounded-[10px] px-4 text-[14px]"
+    : shape === "card" ? "mt-1 h-[30px] w-full gap-1 rounded-[8px] px-2 text-[11.5px]"
+    : "h-7 gap-1 self-start rounded-[8px] px-2.5 text-[11px]";
+  return (
+    <a data-noexport="" href={main.href} target="_blank" rel={LINK_REL} title={main.href}
+      className={`relative z-10 inline-flex min-w-0 max-w-full shrink-0 items-center justify-center font-extrabold tracking-[-0.01em] ${dim} ${LINK_TONE.coupon} ${LINK_PRESS} ${focusRing}`}>
+      <LinkGlyph l={main} size={shape === "big" ? 17 : 14} stroke={2.2} />
+      <span className="truncate">{main.label}</span>
+      <span className="sr-only"> (새 창)</span>
+    </a>
+  );
+}
+
+/** 목록 · 상세 안의 글 버튼(카피 · 사용 기록) — 링크는 바로 위 HubLinks 가 맡는다 */
 function MaterialText({ it }: { it: HubItem }) {
   const { done, copy } = useMaterial(it);
   const cls = `inline-flex items-center gap-1 rounded-[8px] bg-gray-100 px-2 py-1 text-[11.5px] font-bold text-gray-700 transition-colors hover:bg-gray-200 hover:text-gray-900 ${focusRing}`;
@@ -99,11 +165,6 @@ function MaterialText({ it }: { it: HubItem }) {
       <button type="button" onClick={() => void copy()} className={cls} title={copyLine(it)}>
         {done === "copy" ? <IconCheck size={13} stroke={2.4} aria-hidden="true" /> : <IconCopy size={13} stroke={2.2} aria-hidden="true" />}카피
       </button>
-      {it.source_url && (
-        <a href={it.source_url} target="_blank" rel="noreferrer" className={cls}>
-          <IconExternalLink size={13} stroke={2.2} aria-hidden="true" />원문<span className="sr-only"> (새 창)</span>
-        </a>
-      )}
       <UsedButton it={it} cls={cls} text />
       <span role="status" aria-live="polite" className="text-[11px] font-semibold">{DONE_TEXT[done]}</span>
     </div>
@@ -111,7 +172,7 @@ function MaterialText({ it }: { it: HubItem }) {
 }
 
 /**
- * 카드의 소재 버튼 — 아이콘 셋(카피 · 원문 · PNG). 마우스면 카드에 올리거나 키보드로 들어올 때만 보이고,
+ * 카드의 소재 버튼 — 아이콘 셋(카피 · 링크 · PNG). 링크 아이콘은 대표 링크(상세 · 원문) — 쿠폰이 대표면 주 버튼이 카드에 있으니 여기엔 보조(상세 · 원래 글)를 둔다. 마우스면 카드에 올리거나 키보드로 들어올 때만 보이고,
  * 터치 화면(hover 없음)에선 늘 보인다. 버튼 자체는 늘 탭 순서에 있다(보이지 않을 땐 포커스가 들어오면서 드러난다)
  */
 const ICON_SIZE = {
@@ -123,6 +184,8 @@ function MaterialIcons({ it, target, size = "md", place = "right-2 top-2" }: { i
   const { done, busy, copy, png } = useMaterial(it, target);
   const btn = `grid place-items-center rounded-full bg-[rgba(255,255,255,0.95)] text-[#0B0B2B] shadow-[0_2px_10px_-2px_rgba(11,11,43,0.35)] ring-1 ring-black/10 [@media(hover:none)]:shadow-[0_1px_4px_-1px_rgba(11,11,43,0.3)] transition-[background-color,transform] duration-150 hover:bg-[#fff] active:scale-[0.94] motion-reduce:active:scale-100 ${focusRing}`;
   const { btn: dim, ic } = ICON_SIZE[size];
+  const { main, subs } = linksOf(it);
+  const link = main?.kind === "coupon" ? subs[0] ?? null : main;
   return (
     <div data-noexport="" role="group" aria-label={`소재로 쓰기 — ${it.one}`}
       className={`absolute ${place} z-10 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 [@media(hover:none)]:opacity-100`}>
@@ -131,9 +194,9 @@ function MaterialIcons({ it, target, size = "md", place = "right-2 top-2" }: { i
       <button type="button" onClick={() => void copy()} className={`${btn} ${dim}`} aria-label="카피 한 줄 복사" title={`카피 복사 — ${copyLine(it)}`}>
         {done === "copy" ? <IconCheck size={ic} stroke={2.4} aria-hidden="true" /> : <IconCopy size={ic} stroke={2} aria-hidden="true" />}
       </button>
-      {it.source_url && (
-        <a href={it.source_url} target="_blank" rel="noreferrer" className={`${btn} ${dim}`} aria-label="원문 열기 (새 창)" title="원문 열기">
-          <IconExternalLink size={ic} stroke={2} aria-hidden="true" />
+      {link && (
+        <a href={link.href} target="_blank" rel={LINK_REL} className={`${btn} ${dim}`} aria-label={`${link.label} 열기 (새 창)`} title={`${link.label} — ${link.host}`}>
+          <LinkGlyph l={link} size={ic} />
         </a>
       )}
       <UsedButton it={it} cls={`${btn} ${dim}`} ic={ic} />
@@ -242,6 +305,7 @@ function PhotoCard({ it, logo, color, big, open, index, onOpen }: { it: ShowRow;
             <b className={`min-w-0 flex-1 truncate font-bold text-gray-700 ${big ? "text-[13px]" : "text-[11px]"}`}>{org}</b>
             <PeriodBadge it={it} big={big} />
           </span>
+          <CardCta it={it} shape={big ? "big" : "card"} />
         </div>
       </div>
       {/* 큰 카드는 좁은 화면에서 사진이 왼쪽이라 아이콘도 사진 쪽 위에 — 오른쪽 패널의 칩을 가리지 않게 */}
@@ -284,6 +348,7 @@ function CompactCard({ it, logo, open, index, onOpen }: { it: ShowRow; logo?: st
             <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-gray-600">{where ? `${where} · ${org}` : org}</span>
             <PeriodBadge it={it} />
           </span>
+          <CardCta it={it} shape="compact" />
         </div>
       </div>
       <MaterialIcons it={it} target={face} size="sm" place="right-1.5 top-1.5" />
@@ -291,7 +356,7 @@ function CompactCard({ it, logo, open, index, onOpen }: { it: ShowRow; logo?: st
   );
 }
 
-/** 목록 줄 · 상세 안에서 쓰는 소재 버튼(그림 없이 카피 · 원문만) */
+/** 목록 줄 · 상세 안에서 쓰는 소재 버튼(그림 없이 카피 · 사용 기록만) */
 export function MaterialPlain({ it }: { it: HubItem }) {
   return <MaterialText it={it} />;
 }

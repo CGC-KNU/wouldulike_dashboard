@@ -43,6 +43,13 @@ export interface HubItem {
   deadline_raw: string | null;
   evidence: string | null;
   source_url: string | null;
+  // 링크 나눠 담기(12/14, 백엔드 #268 hub._links) — 옛 스냅샷이면 칸이 없다
+  /** 쿠폰 받기 · 신청 페이지(http(s) 만, 없으면 null) */
+  coupon_url?: string | null;
+  /** 브랜드 · 공식 상세 페이지(http(s) 만, 없으면 null) */
+  detail_url?: string | null;
+  /** 대표 링크 = coupon_url → detail_url → source_url */
+  link_best?: string | null;
   review_state: "auto" | "pending" | "approved" | "rejected" | string;
   created_at: string | null;
   layer: string | null;

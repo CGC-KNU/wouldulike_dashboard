@@ -292,6 +292,50 @@ export function copyLine(i: HubItem): string {
   return [i.one, aud && aud !== "원문에 없음" ? `대상 ${aud}` : "", periodText(i)].filter(Boolean).join(" · ");
 }
 
+/* ── 링크(12/14) — 카드 · 상세의 「원문」 자리. 대표 링크 하나 + 다를 때만 보조 ── */
+
+export type LinkKind = "coupon" | "detail" | "source";
+export interface HubLink {
+  kind: LinkKind;
+  href: string;
+  /** 버튼 글 — 「쿠폰 · 신청」 · 「상세 보기」 · 「인스타 원문」(출처가 인스타가 아니면 「원문」) */
+  label: string;
+  /** 주소의 호스트(www. 뺌) — 긴 주소 대신 보조 링크 · 툴팁에 쓴다 */
+  host: string;
+  insta: boolean;
+}
+const LINK_LABEL: Record<Exclude<LinkKind, "source">, string> = { coupon: "쿠폰 · 신청", detail: "상세 보기" };
+/** http(s) 주소만 — 그 밖(빈 값 · javascript: · 깨진 글)은 링크로 쓰지 않는다 */
+function httpUrl(v: unknown): URL | null {
+  if (typeof v !== "string" || !v.trim()) return null;
+  try {
+    const u = new URL(v.trim());
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname ? u : null;
+  } catch { return null; }
+}
+const linkKey = (u: URL) => `${u.host.replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "")}${u.search}`.toLowerCase();
+function mkLink(kind: LinkKind, u: URL): HubLink {
+  const host = u.hostname.replace(/^www\./, "");
+  const insta = /(^|\.)instagram\.com$/i.test(host);
+  return { kind, href: u.href, host, insta, label: kind === "source" ? (insta ? "인스타 원문" : "원문") : LINK_LABEL[kind] };
+}
+/**
+ * 항목의 링크 — main 은 link_best(없는 옛 스냅샷이면 coupon → detail → source 순으로 직접 고름),
+ * 갈래는 link_best 가 coupon_url 과 같으면 coupon, detail_url 과 같으면 detail, 그 밖은 source.
+ * subs 는 main 과 주소가 다를 때만: 쿠폰이 대표면 상세, 그리고 원래 source_url. 링크가 하나도 없으면 main=null
+ */
+export function linksOf(i: Pick<HubItem, "source_url" | "coupon_url" | "detail_url" | "link_best">): { main: HubLink | null; subs: HubLink[] } {
+  const coupon = httpUrl(i.coupon_url), detail = httpUrl(i.detail_url), source = httpUrl(i.source_url);
+  const best = httpUrl(i.link_best) ?? coupon ?? detail ?? source;
+  if (!best) return { main: null, subs: [] };
+  const same = (a: URL | null, b: URL) => a != null && linkKey(a) === linkKey(b);
+  const kind: LinkKind = same(coupon, best) ? "coupon" : same(detail, best) ? "detail" : "source";
+  const subs: HubLink[] = [];
+  if (kind === "coupon" && detail && !same(detail, best)) subs.push(mkLink("detail", detail));
+  if (source && !same(source, best) && !subs.some((s) => linkKey(new URL(s.href)) === linkKey(source))) subs.push(mkLink("source", source));
+  return { main: mkLink(kind, best), subs };
+}
+
 /* ── 사용한 소재(1211) — 숨기지 않고 표시만 ── */
 
 export const USED_CHANNELS = ["인스타", "릴스", "카드뉴스", "블로그", "기타"] as const;
