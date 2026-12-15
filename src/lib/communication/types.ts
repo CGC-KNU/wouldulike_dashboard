@@ -9,3 +9,6 @@ export type Conversation = { inquiry: Inquiry; items: Message[]; has_older: bool
 export type OwnerSummary = { restaurant_id: number; read_only?: boolean; notice_unread_count: number; inquiry_total_count: number; inquiry_pending_count: number; inquiry_with_new_reply_count: number; unread_team_message_count: number; latest_notice: Notice | null };
 export type AdminSummary = { notices: { all: number; published: number; draft: number }; inquiries: { all: number; pending: number; answered: number; reviewing: number } };
 export type CommunicationApi = <T>(path: string, method?: string, body?: unknown, commandKey?: string, signal?: AbortSignal) => Promise<T>;
+export type NoticeGroup = { id: string; name: string; version: string; origin: string; member_count: number; notice_count: number; restaurant_ids?: number[] };
+export type AdminNotice = Notice & { audience: { groups: NoticeGroup[]; store_count: number }; audience_revision: string };
+export type AudienceStore = { restaurant_id: number; name: string; address: string | null; is_assigned: boolean };

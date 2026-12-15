@@ -1,14 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
 import { IconPlus, IconPinned } from "@tabler/icons-react";
-import { NOTICE_CATEGORIES, type CommunicationApi, type Notice, type Page } from "@/lib/communication/types";
+import { NOTICE_CATEGORIES, type AdminNotice, type CommunicationApi, type Notice, type Page } from "@/lib/communication/types";
+import { AudiencePicker, type AudienceSelection } from "./AudiencePicker";
+import NoticeGroups from "./NoticeGroups";
 import { useCommand, useDebounced, useQuery } from "@/lib/communication/client";
 import { Alert, button, date, field, focus, length, Loading, Modal, panel, secondary } from "./ui";
 
 export function NoticeArticle({ notice }: { notice: Notice }) { return <article><p className="text-xs font-semibold text-navy">{notice.is_pinned && "중요 · "}{NOTICE_CATEGORIES[notice.category]}</p><h2 className="mt-3 break-words text-2xl font-bold leading-relaxed text-gray-900 [overflow-wrap:anywhere]">{notice.title}</h2><p className="mt-3 text-xs text-gray-500">우주라이크 운영팀 · {date(notice.published_at)}{notice.content_updated_at && notice.content_revision > 1 && ` · 수정 ${date(notice.content_updated_at)}`}</p><div className="mt-6 whitespace-pre-wrap break-words border-t border-gray-100 pt-6 text-[15px] leading-[1.9] text-gray-700 [overflow-wrap:anywhere]">{notice.body}</div></article>; }
 
 function Editor({ api, initial, close, saved }: { api: CommunicationApi; initial: Notice | null; close: () => void; saved: () => void }) {
-  const query = useQuery<{ item: Notice }>(api, initial ? `notices/${initial.id}` : null, 60000);
+  const query = useQuery<{ item: AdminNotice }>(api, initial ? `notices/${initial.id}` : null, 60000);
+  const [audience, setAudience] = useState<AudienceSelection>({ group_ids: [], direct_restaurant_ids: [] });
+  const [audienceRevision, setAudienceRevision] = useState("");
   const [draft, setDraft] = useState({ title: "", body: "", category: "OPERATIONS" as Notice["category"], is_pinned: false });
   const [version, setVersion] = useState<string | null>(null);
   const [serverStatus, setServerStatus] = useState(initial?.status);
@@ -16,16 +20,17 @@ function Editor({ api, initial, close, saved }: { api: CommunicationApi; initial
   const [error, setError] = useState("");
   const [comparison, setComparison] = useState<Notice | null>(null);
   const command = useCommand(api);
-  useEffect(() => { if (query.data && version === null) { const n = query.data.item; setDraft({ title: n.title, body: n.body ?? "", category: n.category, is_pinned: n.is_pinned }); setVersion(n.version ?? null); setServerStatus(n.status); } }, [query.data, version]);
+  useEffect(() => { if (query.data && version === null) { const n = query.data.item; setDraft({ title: n.title, body: n.body ?? "", category: n.category, is_pinned: n.is_pinned }); setVersion(n.version ?? null); setServerStatus(n.status); setAudience({ group_ids: n.audience.groups.map(g => g.id), direct_restaurant_ids: [] }); } }, [query.data, version]);
   if (initial && !version) return <div><button type="button" className={secondary} onClick={close}>공지 목록으로</button><Alert error={query.error} retry={query.reload} /><Loading /></div>;
   const published = serverStatus === "PUBLISHED";
   async function save(publish: boolean) {
     if (!draft.title.trim() || !draft.body.trim() || length(draft.title.trim()) > 100 || length(draft.body.trim()) > 10000) { setError("제목은 1~100자, 내용은 1~10,000자로 입력해 주세요."); return; }
-    const result = await command.execute<{ item: Notice }>(initial ? `notices/${initial.id}` : "notices", initial ? "PATCH" : "POST", { ...draft, ...(initial ? { expected_version: version, ...(!published ? { publish } : {}) } : { publish }) });
+    const result = await command.execute<{ item: Notice }>(initial ? `notices/${initial.id}` : "notices", initial ? "PATCH" : "POST", { ...draft, audience, expected_audience_revision: audienceRevision, ...(initial ? { expected_version: version, ...(!published ? { publish } : {}) } : { publish }) });
     if (!result) return;
     saved();
   }
-  return <div className="space-y-5"><button type="button" onClick={close} className={secondary}>공지 목록으로</button><header><h2 className="text-2xl font-bold">{initial ? "공지 수정" : "새 공지 작성"}</h2><p className="mt-2 text-sm text-gray-500">전체 파트너에게 전달됩니다. 임시저장한 공지는 관리자에게만 보입니다.</p></header><form className={`${panel} space-y-5 p-5 sm:p-7`} onSubmit={event => { event.preventDefault(); void save(true); }}>
+  return <div className="space-y-5"><button type="button" onClick={close} className={secondary}>공지 목록으로</button><header><h2 className="text-2xl font-bold">{initial ? "공지 수정" : "새 공지 작성"}</h2><p className="mt-2 text-sm text-gray-500">선택한 대상에게 전달됩니다. 임시저장한 공지는 관리자에게만 보입니다.</p></header><form className={`${panel} space-y-5 p-5 sm:p-7`} onSubmit={event => { event.preventDefault(); void save(true); }}>
+    <AudiencePicker api={api} value={audience} onChange={setAudience} onRevision={setAudienceRevision} />
     <label className="block space-y-2 text-sm font-semibold">제목<input required value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} className={field} /><span className="block text-right text-xs font-normal text-gray-400">{length(draft.title)} / 100자</span></label>
     <label className="block space-y-2 text-sm font-semibold">분류<select value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value as Notice["category"] })} className={field}>{Object.entries(NOTICE_CATEGORIES).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
     <label className="block space-y-2 text-sm font-semibold">내용<textarea required rows={14} value={draft.body} onChange={event => setDraft({ ...draft, body: event.target.value })} className={`${field} resize-y leading-relaxed`} /><span className="block text-right text-xs font-normal text-gray-400">{length(draft.body)} / 10,000자</span></label>
@@ -54,6 +59,7 @@ export default function Notices({ api, admin, readOnly = false, active, selected
   if (editing !== undefined) return <Editor key={editing?.id ?? "new"} api={api} initial={editing} close={() => setEditing(undefined)} saved={() => { setEditing(undefined); setMessage("공지 내용을 저장했습니다."); list.reload(); changed(); }} />;
   if (selectedId) return <div className="space-y-4"><button type="button" onClick={() => select(null)} className={secondary}>공지 목록으로</button><Alert error={detail.error} retry={detail.reload} />{detail.loading && <Loading />}{detail.data && <><section className={`${panel} p-5 sm:p-8`}><NoticeArticle notice={detail.data.item} />{ask && <button type="button" className={`${button} mt-6 w-full`} onClick={() => ask(detail.data!.item)}>이 공지에 대해 문의하기</button>}</section>{detail.data.next_notice && <button type="button" className={`${secondary} w-full justify-between`} onClick={() => select(detail.data!.next_notice!.id)}><span>다음 공지</span><span className="truncate">{detail.data.next_notice.title}</span></button>}</>}</div>;
   return <div className="space-y-4"><header className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold">{admin ? "공지 관리" : "공지사항"}</h2>{admin && <button type="button" className={button} onClick={() => { setMessage(""); setEditing(null); }}><IconPlus size={18} />새 공지 작성</button>}</header>
+    {admin && <NoticeGroups api={api} changed={() => { list.reload(); changed(); }} />}
     {message && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{message}</p>}
     <div className="grid gap-3 sm:grid-cols-2"><input aria-label="공지 검색" placeholder="제목·내용 검색" value={q} onChange={event => setQ(event.target.value)} className={field} /><select aria-label="공지 분류" value={category} onChange={event => setCategory(event.target.value)} className={field}><option value="">모든 분류</option>{Object.entries(NOTICE_CATEGORIES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></div>
     {admin ? <div className="flex flex-wrap gap-2">{[["ALL", "전체"], ["PUBLISHED", "게시 중"], ["DRAFT", "임시저장"]].map(([key, label]) => <button type="button" key={key} aria-pressed={status === key} onClick={() => setStatus(key)} className={status === key ? button : secondary}>{label}</button>)}</div> : !readOnly && <label className="flex min-h-11 items-center gap-2 text-sm text-gray-600"><input type="checkbox" checked={unread} onChange={event => setUnread(event.target.checked)} />안 읽은 공지만</label>}

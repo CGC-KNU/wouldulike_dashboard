@@ -26,7 +26,7 @@ export function useCommunicationApi(side: CommunicationSide, restaurantId?: stri
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (method !== "GET") headers["X-CSRF-Token"] = await csrfToken();
       if (commandKey) headers["Idempotency-Key"] = commandKey;
-      const operation = resource === "notices" ? "notice.create" : resource.startsWith("notices/") ? resource.endsWith("/publish") ? "notice.publish" : "notice.save" : resource === "inquiries" ? "inquiry.create" : resource.endsWith("/review") ? "inquiry.review" : resource.endsWith("/messages") ? side === "admin" ? "inquiry.reply" : "inquiry.message" : null;
+      const operation = resource === "groups" ? "group.create" : resource.startsWith("groups/") ? resource.endsWith("/delete") ? "group.delete" : "group.save" : resource === "notices" ? "notice.create" : resource.startsWith("notices/") ? resource.endsWith("/publish") ? "notice.publish" : "notice.save" : resource === "inquiries" ? "inquiry.create" : resource.endsWith("/review") ? "inquiry.review" : resource.endsWith("/messages") ? side === "admin" ? "inquiry.reply" : "inquiry.message" : null;
       const receiptKey = commandKey && operation && csrf?.session ? `partner.communication.pending:${csrf.session}:${side}:${restaurantId ?? "current"}:${commandKey}` : null;
       if (receiptKey) try { sessionStorage.setItem(receiptKey, JSON.stringify({ key: commandKey, operation, at: Date.now() })); } catch { /* Storage can be disabled. */ }
       const response = await fetch(url, { method, headers, credentials: "same-origin", cache: "no-store", signal, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -55,7 +55,7 @@ export async function recoverCommands(api: CommunicationApi, side: Communication
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           const result = await api<{ item: { resource_id: string } }>(`commands/${pending.key}?operation=${encodeURIComponent(pending.operation)}`);
-          found.push({ resourceId: result.item.resource_id, tab: pending.operation.startsWith("notice.") ? "notices" : "inquiries" });
+          found.push({ resourceId: pending.operation.startsWith("group.") ? "" : result.item.resource_id, tab: pending.operation.startsWith("notice.") || pending.operation.startsWith("group.") ? "notices" : "inquiries" });
           sessionStorage.removeItem(key); break;
         } catch (error) {
           if (!(error instanceof CommunicationError) || error.status !== 404) throw error;
@@ -85,7 +85,8 @@ export function useQuery<T>(api: CommunicationApi, path: string | null, interval
         if (alive) { setState({ path, api, data, loading: false }); failures = 0; }
       } catch (error) {
         if (alive && !controller.signal.aborted) {
-          setState(old => ({ path, api, data: old.path === path && old.api === api ? old.data : undefined, error: error instanceof Error ? error.message : "연결을 확인해 주세요.", loading: false }));
+          const revoked = error instanceof CommunicationError && [401, 403, 404].includes(error.status);
+          setState(old => ({ path, api, data: !revoked && old.path === path && old.api === api ? old.data : undefined, error: error instanceof Error ? error.message : "연결을 확인해 주세요.", loading: false }));
           failures++;
           nextAttempt = Date.now() + Math.min(60000, 5000 * 2 ** (failures - 1));
         }
