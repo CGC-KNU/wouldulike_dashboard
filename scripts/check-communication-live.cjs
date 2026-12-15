@@ -20,7 +20,7 @@ async function main() {
   process.env.NEXT_PUBLIC_API_URL = process.env.COMMUNICATION_BACKEND_URL;
   const src = path.join(root,'src').replaceAll('\\','/');
   const harness = path.join(output,'harness.tsx');
-  fs.writeFileSync(harness,`import React from 'react';import {createRoot} from 'react-dom/client';import CommunicationScreen from '${src}/components/communication/CommunicationScreen';createRoot(document.getElementById('root')).render(<main className="mx-auto max-w-6xl p-4 sm:p-8"><CommunicationScreen admin={location.pathname==='/dashboard/admin'}/></main>);`);
+  fs.writeFileSync(harness,`import React from 'react';import {createRoot} from 'react-dom/client';import CommunicationScreen from '${src}/components/communication/CommunicationScreen';import PartnerCommunicationCard from '${src}/components/communication/PartnerCommunicationCard';createRoot(document.getElementById('root')).render(<main className="mx-auto max-w-6xl p-4 sm:p-8">{location.pathname==='/dashboard/owner'?<PartnerCommunicationCard ridParam={location.search}/>:<CommunicationScreen admin={location.pathname==='/dashboard/admin'}/>}</main>);`);
   const navigation = `import {useSyncExternalStore} from 'react';const sub=cb=>{window.addEventListener('popstate',cb);return()=>window.removeEventListener('popstate',cb)};export function useSearchParams(){return new URLSearchParams(useSyncExternalStore(sub,()=>location.search,()=>''))}export function useRouter(){return {push(url){history.pushState(null,'',url);window.dispatchEvent(new Event('popstate'))}}}`;
   await build({entryPoints:[harness],bundle:true,outfile:path.join(output,'app.js'),platform:'browser',jsx:'automatic',tsconfig:path.join(root,'tsconfig.json'),plugins:[{name:'test-navigation',setup(b){
     b.onResolve({filter:/^next\/(link|navigation)$/},args=>({path:args.path,namespace:'fixture'}));
@@ -104,8 +104,27 @@ async function main() {
   await click('알림 수신 설정');await ready('!!document.querySelector("dialog[open]")','Preferences');
   assert.equal(await evaluate('document.querySelectorAll("dialog input[type=checkbox]").length'),2);await click('알림 수신 설정 닫기');
   const denied=await evaluate('fetch("/api/partner-communication/owner/inquiries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({category:"OTHER",title:"csrf",body:"blocked"})}).then(r=>r.status)');assert.equal(denied,403,'Missing CSRF rejected by real proxy');
+  // Use the real admin cookie on owner pages, including a direct thread entry.
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:'window.__communicationWrites=[];const originalFetch=window.fetch;window.fetch=(input,init)=>{const method=init?.method??"GET";if(String(input).includes("/api/partner-communication/")&&method!=="GET")window.__communicationWrites.push([String(input),method]);return originalFetch(input,init)};'});
+  await send('Network.setCookie',{name:'access_token',value:credentials.admin,url:base,httpOnly:true,sameSite:'Lax'});
+  await send('Page.navigate',{url:base+`/dashboard/owner?rid=${credentials.restaurant_id}`});
+  await ready('document.body.innerText.includes("브라우저에서 등록한 공지") && document.body.innerText.includes("문의 내역 1건")','Admin owner home summary');
+  assert.equal(await evaluate('document.body.innerText.includes("점주 계정으로")'),false);
+  await run('document.querySelector("a[href*=notices]").click();');
+  await ready('document.body.innerText.includes("관리자 미리보기") && document.body.innerText.includes("브라우저에서 등록한 공지")','Admin owner notice list');
+  assert.equal(await evaluate('document.body.innerText.includes("안 읽은 공지만")'),false);
+  await run('[...document.querySelectorAll("li button")].find(b=>b.textContent.includes("브라우저에서 등록한 공지")).click();');
+  await ready('document.body.innerText.includes("실제 API와 DB에 저장하는 공지 내용")','Admin owner notice detail');
+  assert.equal(await evaluate('document.body.innerText.includes("이 공지에 대해 문의하기")'),false);
+  assert.deepEqual(await evaluate('window.__communicationWrites'),[],'Preview notice sends no read or write requests');
+  await navigate('admin',`/dashboard/owner/notices?rid=${credentials.restaurant_id}&tab=inquiries&inquiry=${inquiry}`);
+  await ready('document.body.innerText.includes("관리자 미리보기") && !!document.querySelector("[role=log]") && document.querySelectorAll("[role=log] article").length===3','Admin owner thread preview');
+  assert.equal(await evaluate('!!document.querySelector("textarea")'),false,'Preview has no message form');
+  assert.equal(await evaluate('[...document.querySelectorAll("button")].some(b=>["문의하기","알림 수신 설정","확인 중으로 표시"].includes(b.textContent.trim()))'),false);
+  assert.deepEqual(await evaluate('window.__communicationWrites'),[],'Preview thread sends no read or write requests');
+  await shot('admin-owner-preview');
   assert.deepEqual(errors,[],'No browser runtime exceptions');
-  console.log('PASS: actual React + BFF + Django database draft/publish, notice-context inquiry, review, reply, owner follow-up, reload, CSRF and responsive layouts.');
+  console.log('PASS: actual React + BFF + Django database draft/publish, notice-context inquiry, review, reply, owner follow-up, reload, CSRF, responsive layouts and admin read-only owner preview.');
   console.log('Local evidence (not committed): '+output);
   await send('Browser.close');
 }
