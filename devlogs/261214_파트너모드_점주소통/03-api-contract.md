@@ -57,6 +57,17 @@ HTML traceback이나 외부 공급자 응답 원문은 사용자에게 반환하
 
 관리자 BFF는 점주 토큰을 받으면 거부한다. 점주 BFF는 관리자 미리보기를 실제 점주 읽음/작성으로 변환하지 않는다. Django admin prefix는 기존 scoped_auth 내부 경계에 이미 포함되지만 별도 현재 권한 검사는 여전히 필수다.
 
+### 관리자 계정의 파트너 화면 미리보기 (2026-12-15)
+
+`/dashboard/owner?rid=...` 및 `/dashboard/owner/notices?rid=...`는 관리자 쿠키를 그대로 점주 BFF에 전달한다. Django 점주 prefix도 현재 활성 관리자 신원과 `can_restaurants`를 확인하면 읽기 전용 미리보기를 허용한다. 모든 매장을 선택할 수 있지만 `restaurant_id`는 필수이며 생략 시 409 `store_selection_required`다. 문의 ID와 첨부 ID는 선택한 매장에 한정하고 페이지 cursor도 관리자·매장별로 검증한다.
+
+- 허용: GET config/summary, 게시 공지 목록·상세, 매장 문의 목록·상세·대화, 귀속된 첨부 metadata. POST 첨부 download는 조회에 필요한 서명 URL만 발급한다.
+- 거부: 점주 명의 문의·메시지 작성, 공지/문의 읽음, 업로드·완료·삭제, preferences 조회·변경, commands 복구. 403 `read_only_preview`를 반환한다.
+- 점주 형식의 summary에 `read_only: true`를 추가한다. 실제 점주는 false다. 관리자 공지 조회는 사용자 읽음 기록을 참조하거나 생성하지 않으며 `is_unread: false`, `notice_unread_count: 0`을 반환한다. 문의의 기존 매장 공유 읽음 상태는 보존한다.
+- 웹은 summary 권한 확인 전까지 쓰기와 자동 읽음을 중지한다. 미리보기에서는 문의 작성·추가 메시지·알림 설정·안 읽은 공지 필터를 숨기고 관리자 화면 링크를 제공한다. 관리자 응대 화면의 공지 관리·TEAM 답변은 기존 admin prefix를 사용한다.
+
+백엔드와 대시보드를 함께 반영한다. 백엔드를 먼저 배포하며 DB 마이그레이션과 Flutter 앱 변경은 필요 없다. 회귀 검증은 `partner.tests_communication`과 `PARTNER_BROWSER_TEST=1`의 `partner.tests_communication_browser`에 포함한다. 브라우저 검증은 실제 관리자 쿠키로 홈 카드·공지·문의 대화를 열고 자동 읽음/쓰기 요청이 없음을 확인한다.
+
 ## 점주 API
 
 아래 경로는 Django 점주 prefix 기준 상대 경로이며 모두 `restaurant_id` query를 검증한다.

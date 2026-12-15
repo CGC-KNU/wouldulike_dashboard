@@ -6,6 +6,6 @@ export type Attachment = { id: string; filename: string; state?: string; mime_ty
 export type Message = { id: string; sequence: string; sender_side: "OWNER" | "TEAM" | "SYSTEM" | "BOT"; sender_label: string; body: string; created_at: string; attachments: Attachment[] };
 export type Page<T> = { items: T[]; total_count: number; next_cursor: string | null; has_more: boolean };
 export type Conversation = { inquiry: Inquiry; items: Message[]; has_older: boolean; before_sequence: string | null; after_sequence: string; has_more_after: boolean };
-export type OwnerSummary = { restaurant_id: number; notice_unread_count: number; inquiry_total_count: number; inquiry_pending_count: number; inquiry_with_new_reply_count: number; unread_team_message_count: number; latest_notice: Notice | null };
+export type OwnerSummary = { restaurant_id: number; read_only?: boolean; notice_unread_count: number; inquiry_total_count: number; inquiry_pending_count: number; inquiry_with_new_reply_count: number; unread_team_message_count: number; latest_notice: Notice | null };
 export type AdminSummary = { notices: { all: number; published: number; draft: number }; inquiries: { all: number; pending: number; answered: number; reviewing: number } };
 export type CommunicationApi = <T>(path: string, method?: string, body?: unknown, commandKey?: string, signal?: AbortSignal) => Promise<T>;
