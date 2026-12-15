@@ -9,6 +9,7 @@ import { audLabel, councilOnly, foldSub, linksOf, powTier, hasRange, hasUsed, in
 import { ScopeBar } from "./ScopeBar";
 import { baseColor, FeatureCard, HubLinks, MaterialPlain, useBrandColors } from "./Showcase";
 import { UsedBadge, UsedProvider } from "./Used";
+import { SurveyStats } from "./SurveyStats";
 
 /**
  * 허브 — 전국 20대 · 대학생이 받을 수 있는 혜택 DB (1209 「일단 세틀라이트에 붙여」 → 1211 전국판).
@@ -138,10 +139,21 @@ export default function Hub() {
     const q = p.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`);
   }, []);
+  /** 12/15 「설문 통계」 — 목록 대신 지인용 혜택 설문 집계를 본다(SurveyStats). URL ?view=survey 로 새로고침해도 남는다 */
+  const [survey, setSurveyState] = useState(false);
+  const setSurvey = useCallback((v: boolean) => {
+    setSurveyState(v);
+    setOpen(null);
+    const p = new URLSearchParams(window.location.search.slice(1));
+    if (v) p.set("view", "survey"); else p.delete("view");
+    const q = p.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`);
+  }, []);
   useEffect(() => {
     const q = window.location.search.slice(1);
     setRangeState(rangeFromQuery(q));
     setStuOnlyState(new URLSearchParams(q).get("only") === "student");
+    setSurveyState(new URLSearchParams(q).get("view") === "survey");
   }, []);
 
   /** 사용함 저장 · 되돌리기 응답을 그 항목에 바로 반영 — 다시 불러오지 않는다 */
@@ -356,12 +368,17 @@ export default function Hub() {
         <section aria-label="혜택" className="min-w-0">
           <div role="group" aria-label="대상" className="mb-3 inline-flex rounded-[11px] bg-gray-100 p-[3px]">
             {([[false, "전체", allCount], [true, "대학생 전용", stuCount]] as [boolean, string, number][]).map(([v, label, n]) => (
-              <button key={label} type="button" aria-pressed={stuOnly === v} onClick={() => { if (stuOnly !== v) setStuOnly(v); }}
-                className={`flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${focusRing} ${stuOnly === v ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-gray-500 hover:text-gray-800"}`}>
+              <button key={label} type="button" aria-pressed={!survey && stuOnly === v} onClick={() => { if (survey) setSurvey(false); if (stuOnly !== v) setStuOnly(v); }}
+                className={`flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${focusRing} ${!survey && stuOnly === v ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-gray-500 hover:text-gray-800"}`}>
                 {label}<b className="tabular-nums font-extrabold">{n}</b>
               </button>
             ))}
+            <button type="button" aria-pressed={survey} onClick={() => { if (!survey) setSurvey(true); }}
+              className={`flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${focusRing} ${survey ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-gray-500 hover:text-gray-800"}`}>
+              설문 통계
+            </button>
           </div>
+          {survey ? <SurveyStats /> : (<>
           <ScopeBar cov={cov} path={path} total={rootCount} unitList={unitList} schoolName={schoolName}
             student={student} onStudent={(v) => { setStudent(v); setLvF("all"); }} onPath={goPath}
             nationalOn={isRoot && lvF === "nation"} onNational={() => { goPath(ROOT); setLvF("nation"); }} />
@@ -459,6 +476,7 @@ export default function Hub() {
             「대학생 전용」은 대학생이면 누구나 받는 혜택만 같은 4단계로 보여 줍니다(학생회 제휴는 빠짐). 「거리 있음」은 쓸모는 있지만 대학생이 당장 누릴 혜택과 거리가 있어 같은 단계 맨 뒤로 보낸 것입니다.
             「다른 지역 · 학교」의 시도 커버리지에서 점선 칸은 아직 출처가 없는 곳입니다 — 그곳 학생회 · 학교 · 지자체 계정을 넣는 것이 다음 할 일입니다.
           </p>
+          </>)}
         </section>
       )}
     </div>
