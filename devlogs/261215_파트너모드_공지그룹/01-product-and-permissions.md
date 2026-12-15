@@ -1,6 +1,6 @@
 # 01. 기획·권한·화면
 
-기준: [work.md](../../work.md) · 세부 미정 목록: [07](07-decisions-and-traceability.md)
+기준: [초안.md](초안.md) · 세부 미정 목록: [07](07-decisions-and-traceability.md)
 
 ## 1. 사용자와 권한
 

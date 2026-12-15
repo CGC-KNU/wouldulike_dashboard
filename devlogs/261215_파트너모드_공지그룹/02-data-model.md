@@ -1,6 +1,6 @@
 # 02. 데이터 모델
 
-이 문서의 모델·필드는 **설계 제안**이다. 정책은 [work.md](../../work.md), 세부 미정은 [07](07-decisions-and-traceability.md)를 따른다. 신규 테이블은 `partner` 앱의 `default` DB에 둔다.
+이 문서의 모델·필드는 **설계 제안**이다. 정책은 [초안.md](초안.md), 세부 미정은 [07](07-decisions-and-traceability.md)를 따른다. 신규 테이블은 `partner` 앱의 `default` DB에 둔다.
 
 ## 1. 관계
 

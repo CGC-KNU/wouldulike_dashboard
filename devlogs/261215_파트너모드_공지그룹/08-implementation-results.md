@@ -1,6 +1,6 @@
 # 08. 구현·검증 기록
 
-2026-12-15 (Asia/Seoul). 세 저장소 모두 `main`에서 만든 `feat/partner-notice-groups`에서 개발했다. 원격 push·배포·운영 DB migration·실제 푸시/Slack 발송은 하지 않았다. `work.md`는 초안이며 01~07 명세와 이번 대화의 추가 결정을 구현 기준으로 삼았다.
+2026-12-15 (Asia/Seoul). 세 저장소 모두 `main`에서 만든 `feat/partner-notice-groups`에서 개발했다. 원격 push·배포·운영 DB migration·실제 푸시/Slack 발송은 하지 않았다. `초안.md`는 초안이며 01~07 명세와 이번 대화의 추가 결정을 구현 기준으로 삼았다.
 
 ## 추가 확정 P01~P07
 
