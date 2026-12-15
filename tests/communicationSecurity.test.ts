@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { issueCsrf, validCsrf, sameOrigin } from "../src/lib/communication/csrf";
-import { communicationMethods } from "../src/lib/communication/routes";
+import { communicationMethods, communicationQueryKeys } from "../src/lib/communication/routes";
 import { ownerRouteMethods } from "../src/lib/owner/routes";
 
 test("CSRF is session-bound, signed and expires", () => {
@@ -20,4 +20,16 @@ test("app route allowlist cannot reach admin or arbitrary backend routes", () =>
   assert.equal(communicationMethods(`inquiries/${id}/review`, "owner"), undefined);
   assert.equal(communicationMethods(`notices/${id}/publish`, "owner"), undefined);
   assert.deepEqual(communicationMethods(`notices/${id}/publish`, "admin"), ["POST"]);
+});
+
+test("notice groups and store catalog stay admin-only with explicit methods", () => {
+  const id = "2e40ebca-14bb-4c6d-a081-f45ec53e92a3";
+  for (const path of ["groups", `groups/${id}`, `groups/${id}/members`, `groups/${id}/delete-preview`, `groups/${id}/delete`, "audience-stores", "audience-summary"]) {
+    assert.equal(communicationMethods(path, "owner"), undefined);
+    assert.ok(communicationMethods(path, "admin"));
+  }
+  assert.deepEqual(communicationMethods(`groups/${id}/delete`, "admin"), ["POST"]);
+  assert.ok(communicationQueryKeys("audience-stores").includes("unassigned_only"));
+  assert.ok(communicationQueryKeys(`groups/${id}/delete-preview`).includes("preview_token"));
+  assert.equal(communicationMethods(`groups/${id}/anything`, "admin"), undefined);
 });
