@@ -212,17 +212,25 @@ function Timeline({ road, onPick }: { road: { a: Lane; b: Lane }; onPick: (lane:
                 const st = it.st ?? "plan";
                 const s = it.s ?? it.ms ?? 0;
                 const e = it.type === "ms" ? s : it.e ?? s + 0.5;
+                // 막대 위 글(1216 민열님 「왜 글이 안 보여」) — 설명(meta), 없으면 시기(when). 넓은 막대는 안에, 좁으면 옆에(끝 쪽이면 왼쪽에)
+                const text = it.meta || it.when || "";
+                const inside = it.type !== "ms" && e - s >= 2.5;
                 const tone = st === "done" ? "bg-emerald-500/70" : st === "doing" ? "bg-navy" : st === "check" ? "bg-amber-500/25 border border-dashed border-amber-600" : "bg-navy/25";
                 return (
                   <div key={it.id} className="contents">
                     <button type="button" onClick={() => onPick(k, it)} className={`text-left text-[12.5px] font-semibold text-gray-800 truncate rounded px-1 hover:text-navy ${focusRing}`} title={it.label || it.short}>{it.short}</button>
-                    <button type="button" onClick={() => onPick(k, it)} aria-label={`${it.short} · ${it.when ?? ""}`} className={`relative h-6 rounded ${focusRing}`}>
+                    <button type="button" onClick={() => onPick(k, it)} aria-label={`${it.short} · ${it.when ?? ""}`} className={`relative h-7 rounded ${focusRing}`}>
                       {MONTHS.map((_, i) => <span key={i} aria-hidden="true" className="absolute top-0 bottom-0 border-l border-black/[0.05]" style={{ left: pct(i) }} />)}
                       {it.type === "ms"
                         ? <span className={`absolute top-1/2 w-3 h-3 rotate-45 -translate-x-1/2 -translate-y-1/2 ${tone}`} style={{ left: pct(s) }} />
-                        : <span className={`absolute top-1 bottom-1 rounded-full ${tone}`} style={{ left: pct(s), width: pct(Math.max(0.15, e - s)) }}>
+                        : <span className={`absolute top-1 bottom-1 rounded-full overflow-hidden ${tone}`} style={{ left: pct(s), width: pct(Math.max(0.15, e - s)) }}>
                             {typeof it.ms === "number" && <span className="absolute top-1/2 w-2 h-2 rotate-45 -translate-x-1/2 -translate-y-1/2 bg-white border border-navy" style={{ left: `${((it.ms - s) / Math.max(0.15, e - s)) * 100}%` }} />}
+                            {text && inside && <span className={`absolute inset-0 flex items-center pl-3 pr-2 text-[11.5px] font-semibold truncate ${st === "doing" || st === "done" ? "text-white" : "text-gray-800"}`}>{text}</span>}
                           </span>}
+                      {text && !inside && (
+                        <span className="absolute top-0 bottom-0 flex items-center text-[11.5px] font-medium text-gray-600 whitespace-nowrap"
+                          style={e <= 9.5 ? { left: `calc(${pct(e)} + ${it.type === "ms" ? 12 : 8}px)` } : { right: `calc(100% - ${pct(s)} + ${it.type === "ms" ? 12 : 8}px)` }}>{text}</span>
+                      )}
                       <span aria-hidden="true" className="absolute top-0 bottom-0 w-px bg-red-500/70" style={{ left: pct(today) }} />
                     </button>
                   </div>
