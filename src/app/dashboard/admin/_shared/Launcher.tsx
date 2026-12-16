@@ -14,7 +14,7 @@ import { greetingFor, addressee } from "./greeting";
 import Satty from "./Satty";
 import LibraHelp from "./LibraHelp";
 import HomeStores from "./HomeStores";
-import WorkBoard from "./WorkBoard";
+import RoadmapBoard from "./RoadmapBoard";
 import HomeGoals from "./HomeGoals";
 
 /**
@@ -216,8 +216,8 @@ export default function Launcher({ available, extras = [], userName, username = 
           {onPlayroom && <li><button type="button" onClick={onPlayroom} className={`h-9 px-3 rounded-full bg-white/80 border border-white/70 text-[12.5px] font-semibold text-gray-800 hover:border-navy/20 ${focusRing}`}>세티랑 놀기</button></li>}
         </ul>
       </section>
-      {/* 업무 대시보드 — 기능 조직 표 아홉 칸, 리브라가 월 · 금에 채운다 (1121) */}
-      <WorkBoard />
+      {/* 유스타티아 로드맵 — 업무 대시보드(1121) 자리. 정본은 리브라, 바뀌면 따라온다 (1216) */}
+      <RoadmapBoard />
 
       <LibraHelp open={libraOpen} onClose={() => setLibraOpen(false)} channelUrl={slackUrl(TOOLS.libra)} />
 
