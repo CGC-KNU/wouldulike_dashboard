@@ -9,7 +9,8 @@ export type SurveyServer = "prod" | "qa";
 /** 수 — null 은 1~2명이라 가린 칸 */
 export type Cell = number | null;
 export interface Opt { label: string; n: number }
-export interface MaskedOpt { label: string; n: Cell }
+/** merged — 1~2명인 칸 여럿을 이름째 가리고 하나로 묶은 칸(「기타(3명 미만 n개 묶음)」). 묶은 합도 min 미만이면 n 은 null */
+export interface MaskedOpt { label: string; n: Cell; merged?: number }
 
 export interface SurveyStats {
   ok: true;
@@ -29,11 +30,15 @@ export interface SurveyStats {
     share_taps: number; share_people: number; in_starts: number;
     /** 자유 글을 적은 사람 수 — 원문은 오지 않는다 */
     wish: number;
+    /** 같은 기기 재응답(이 기기에서 완료한 뒤 다시 답한 응답) — 위 수와 분포에 그대로 들어 있고 몇 명인지만 따로. 옛 Worker 는 안 준다 */
+    repeat?: number;
   };
   days: { d: string; started: number; done: number }[];
   drop: { i: number; sec: string; label: string; optional: boolean; n: number }[];
   basic: { n: number; born: MaskedOpt[]; grade: MaskedOpt[]; college: MaskedOpt[]; self: MaskedOpt[] };
   share: { taps: { label: string; c: number; p: number }[]; inflow: { label: string; c: number; p: number }[] };
+  /** 유입 채널 — 시작한 사람을 들어온 길(주소의 r 표시)로 나눈 것. 표시가 없으면 「직접」. 옛 Worker 는 안 준다 */
+  channels?: { n: number; rows: { label: string; n: number; done: number }[] };
   /** 완료한 사람이 min 명 이상 — 아래 칸들은 이때만 온다 */
   enough: boolean;
   types?: {
@@ -69,9 +74,10 @@ export function cellText(n: Cell, min = 3): string {
 }
 
 /** 큰 것부터 — 가린 칸(1~2명)은 보이는 칸 뒤, 0 앞 */
-export function byCount<T extends { n: Cell }>(list: T[]): T[] {
+export function byCount<T extends { n: Cell; merged?: number }>(list: T[]): T[] {
   const w = (n: Cell) => (n === null ? 0.5 : n);
-  return [...list].sort((a, b) => w(b.n) - w(a.n));
+  // 묶은 칸(기타)은 수가 커도 이름 있는 칸 뒤에
+  return [...list].sort((a, b) => Number(!!a.merged) - Number(!!b.merged) || w(b.n) - w(a.n));
 }
 
 /** 걸린 시간 — 6.5 → 「6분 30초」 */
