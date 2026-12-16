@@ -193,7 +193,7 @@ function Answers({ s }: { s: Stats }) {
 
       {s.ab && s.ab.length > 0 && (
         <>
-          <SectionTitle title="보이는 방식" note="같은 혜택을 다르게 그린 카드 가운데 더 끌리는 쪽 · 카드와 좌우를 바꿔 두 번 물은 것을 합쳤습니다" />
+          <SectionTitle title="보이는 방식" note={`같은 혜택을 다르게 그린 카드 가운데 더 끌리는 쪽${s.ab.some((q) => q.asked > 1) ? " · 카드와 좌우를 바꿔 여러 번 물은 것은 합쳤습니다" : " · 축마다 한 번 물었습니다"}`} />
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{s.ab.map((q) => <QuestionCard key={q.label} q={q} title={q.label} sub={q.title} />)}</div>
         </>
       )}
