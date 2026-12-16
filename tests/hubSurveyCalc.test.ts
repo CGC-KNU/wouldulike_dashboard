@@ -16,6 +16,8 @@ test("가린 칸(1~2명)은 「3명 미만」 — 0 과 다르게 적고, 보이
   assert.equal(cellText(0), "0명");
   assert.equal(cellText(12), "12명");
   assert.deepEqual(byCount([{ n: null }, { n: 0 }, { n: 7 }, { n: 3 }]).map((x) => x.n), [7, 3, null, 0]);
+  // 이름째 가려 묶은 칸(기타)은 수가 커도 이름 있는 칸 뒤에
+  assert.deepEqual(byCount([{ label: "기타(3명 미만 4개 묶음)", n: 6, merged: 4 }, { label: "공과대학", n: 4 }, { label: "인문대학", n: 3 }]).map((x) => x.label), ["공과대학", "인문대학", "기타(3명 미만 4개 묶음)"]);
 });
 
 test("걸린 시간 · 날짜 · 갱신 시각", () => {

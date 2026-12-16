@@ -96,7 +96,7 @@ function Board({ s }: { s: Stats }) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
-        <Tile label="시작" value={`${k.started}`} unit="명" sub={`기본 정보까지 ${k.basic}명`} />
+        <Tile label="시작" value={`${k.started}`} unit="명" sub={`기본 정보까지 ${k.basic}명${k.repeat === undefined ? "" : ` · 같은 기기 재응답 ${k.repeat}명`}`} />
         <Tile label="완료" value={`${k.done}`} unit="명" sub={`자유 글 적은 사람 ${k.wish}명`} />
         <Tile label="완료율" value={k.rate === null ? "-" : `${Math.round(k.rate * 100)}`} unit={k.rate === null ? "" : "%"} sub="완료 ÷ 시작" />
         <Tile label="중앙 소요 시간" value={minutesText(k.med_min)} sub={k.med_n ? `완료 ${k.med_n}명 기준` : "완료한 사람이 아직 없음"} />
@@ -113,7 +113,7 @@ function Board({ s }: { s: Stats }) {
             <Card title="문항별 답한 사람 수" base={`시작한 ${k.started}명 기준`} note="막대가 낮아지는 곳이 그만두는 곳입니다."><Drop s={s} /></Card>
           </div>
 
-          <SectionTitle title="누가 답했나" note={`시작한 ${s.basic.n}명 기준 · ${s.min}명 미만인 칸은 수를 가립니다`} />
+          <SectionTitle title="누가 답했나" note={`시작한 ${s.basic.n}명 기준 · ${s.min}명 미만인 칸은 이름까지 가리고 「기타」 하나로 묶습니다`} />
           {s.basic.n < s.min ? (
             <Note title={`시작한 사람이 ${s.min}명이 되면 열립니다`} body={`지금 ${s.basic.n}명입니다. 한두 명일 때는 년생 · 학년 · 단과대가 곧 그 사람이라 보이지 않게 해 두었습니다.`} />
           ) : (
@@ -128,6 +128,17 @@ function Board({ s }: { s: Stats }) {
           {!s.enough && <Note title={`완료한 사람이 ${s.min}명이 되면 답 분포가 열립니다`} body={`지금 완료 ${k.done}명입니다. 유형 · 문항별 선택 · 전환점은 그때부터 보입니다.`} />}
           {s.enough && <Answers s={s} />}
 
+          {s.channels && (
+            <>
+              <SectionTitle title="유입 채널" note={`시작한 ${s.channels.n}명이 어디서 들어왔나 · 주소의 채널 표시 기준, 표시가 없으면 「직접」`} />
+              <Card title="유입 채널" base={`시작 ${s.channels.n}명`} note="에타 = 에브리타임 글 링크 · 인스타 = 스토리 링크 스티커 · QR = 포스터 큐알 · 카톡 공유 · 공유 · 복사 = 결과 화면에서 친구가 보낸 링크">
+                <div className="space-y-1.5">
+                  {s.channels.rows.map((r) => <Bar key={r.label} label={r.label} hint={r.n ? `완료 ${r.done}` : undefined} n={r.n} total={s.channels!.n} />)}
+                </div>
+              </Card>
+            </>
+          )}
+
           <SectionTitle title="공유" note="결과 화면의 공유 버튼 · 공유 링크로 들어온 시작. 누가 누구에게 보냈는지는 남기지 않습니다" />
           <div className="grid gap-3 md:grid-cols-2">
             <Card title="공유 누름"><CountRows rows={s.share.taps} unit="번" /></Card>
@@ -137,7 +148,8 @@ function Board({ s }: { s: Stats }) {
       )}
       <p className="max-w-[760px] pt-3 text-[11.5px] leading-relaxed text-gray-500">
         익명 설문입니다 — 이름 · 연락처를 받지 않고, 이 화면에는 응답자 한 명 한 명의 답이 오지 않습니다(수와 비율만).
-        자유 글은 개수만 셉니다. 기본 정보와 교차표에서 {s.min}명 미만인 칸은 「{s.min}명 미만」으로 가리고, 답 분포는 완료한 사람이 {s.min}명 이상일 때만 보입니다.
+        자유 글은 개수만 셉니다. 기본 정보에서 {s.min}명 미만인 칸은 이름까지 가려 「기타」 하나로 묶고, 교차표에서는 「{s.min}명 미만」으로 가리며,
+        같은 기기에서 완료한 뒤 다시 답한 응답(같은 기기 재응답)은 막지 않고 집계에 그대로 넣되 수만 따로 적습니다. 답 분포는 완료한 사람이 {s.min}명 이상일 때만 보입니다.
       </p>
     </div>
   );
@@ -295,7 +307,7 @@ function Bar({ label, hint, title, n, total, top }: { label: string; hint?: stri
   );
 }
 
-/** 가린 칸이 섞인 막대 — 1~2명인 칸은 막대 없이 이름만 한 줄에 모아 「3명 미만」으로 적는다 */
+/** 가린 칸이 섞인 막대 — 1~2명인 칸은 Worker 가 이름째 가려 「기타(3명 미만 n개 묶음)」 하나로 보낸다. 묶은 합도 3명 미만이면 막대 없이 한 줄로 */
 function MaskedBars({ list, total, min }: { list: MaskedOpt[]; total: number; min: number }) {
   if (!list.length) return <p className="text-[12.5px] text-gray-500">아직 없음</p>;
   const shown = list.filter((x): x is { label: string; n: number } => x.n !== null);
@@ -305,7 +317,7 @@ function MaskedBars({ list, total, min }: { list: MaskedOpt[]; total: number; mi
       {shown.map((x) => <Bar key={x.label} label={x.label} n={x.n} total={total} />)}
       {hidden.length > 0 && (
         <p className={`rounded-[8px] border border-dashed border-black/[0.1] px-2.5 py-2 text-[11.5px] leading-relaxed text-gray-500 ${shown.length ? "!mt-2.5" : ""}`}>
-          <b className="font-bold text-gray-700">{cellText(null, min)}</b>(수를 가린 칸 {hidden.length}곳) <span className="text-gray-600">{hidden.map((x) => x.label).join(" · ")}</span>
+          <span className="text-gray-600">{hidden.map((x) => x.label).join(" · ")}</span> — <b className="font-bold text-gray-700">{cellText(null, min)}</b>
         </p>
       )}
     </div>
