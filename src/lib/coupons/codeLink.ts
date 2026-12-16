@@ -1,8 +1,9 @@
 /**
  * 쿠폰 코드 링크·QR (Aether › 쿠폰 코드 발급, 1216).
  *
- * 인스타 스토리 링크나 QR 로 쿠폰 코드를 나눠 준다. 누르거나 찍으면 앱이 코드가 채워진 「코드 입력」 창을 열고,
- * 사용자는 「쿠폰 받기」만 누른다. 받는 일은 손으로 코드를 넣을 때와 같은 서버 API 라 서버는 바뀌지 않는다.
+ * 쿠폰 받는 길은 세 가지다(1216 결정): 코드 직접 입력(기존) · QR 바로 발급 · 링크 바로 발급.
+ * 링크를 누르거나 QR 을 찍으면 앱이 로그인 뒤 그 코드로 바로 받는다. 받는 일은 손으로 코드를 넣을 때와 같은
+ * 서버 API 라 서버는 바뀌지 않는다.
  *
  * 주소 형식은 브릿지(wouldulike_deeplink `?type=code`)와 앱(`wouldulike://code/<코드>`)이 정한다.
  * 앱이 없으면 브릿지가 코드를 크게 보여 주고 스토어로 보낸다.
@@ -15,9 +16,8 @@ import { QR_BRIDGE_BASE } from "@/lib/restaurantQr";
  * 매장 QR 값(qr·sticker·poster·tent)은 쓰지 않는다 — 섞이면 매장 QR 효과를 못 가른다.
  */
 export const CODE_LINK_SOURCES = [
-  { key: "ig_story", label: "인스타 스토리", file: "스토리" },
-  { key: "code_qr", label: "QR (포스터·전단)", file: "QR" },
-  { key: "code_link", label: "그 밖의 링크 (카톡·DM)", file: "링크" },
+  { key: "code_link", label: "링크", hint: "인스타 스토리·카톡·DM 에 거는 주소", file: "링크" },
+  { key: "code_qr", label: "QR", hint: "포스터·전단에 인쇄하는 그림", file: "QR" },
 ] as const;
 export type CodeLinkSource = (typeof CODE_LINK_SOURCES)[number]["key"];
 

@@ -4,8 +4,8 @@ import { CODE_LINK_SOURCES, canLinkCode, couponCodeLink, couponCodeQrFileName } 
 
 test("쿠폰 코드 링크는 브릿지 + type=code + 코드(대문자) + 출처", () => {
   assert.equal(
-    couponCodeLink("ig1216a", "ig_story"),
-    "https://cgc-knu.github.io/wouldulike_deeplink/?type=code&id=IG1216A&src=ig_story",
+    couponCodeLink("ig1216a", "code_link"),
+    "https://cgc-knu.github.io/wouldulike_deeplink/?type=code&id=IG1216A&src=code_link",
   );
   assert.equal(
     couponCodeLink(" KNUWINTER ", "code_qr"),
@@ -19,7 +19,7 @@ test("영문·숫자가 아닌 코드는 링크로 만들지 않는다 (주소�
   assert.equal(canLinkCode(""), false);
   assert.equal(canLinkCode(null), false);
   assert.equal(canLinkCode("KNUFINAL"), true);
-  assert.throws(() => couponCodeLink("A&src=qr", "ig_story"));
+  assert.throws(() => couponCodeLink("A&src=qr", "code_link"));
 });
 
 test("출처는 브릿지 src 규칙(소문자·숫자·_- 20자)에 맞고 매장 QR 값과 겹치지 않는다", () => {
@@ -29,7 +29,11 @@ test("출처는 브릿지 src 규칙(소문자·숫자·_- 20자)에 맞고 매�
   }
 });
 
+test("발급 방식은 링크·QR 두 가지 (코드 직접 입력은 Aether 밖, 앱에서)", () => {
+  assert.deepEqual(CODE_LINK_SOURCES.map((s) => s.key), ["code_link", "code_qr"]);
+});
+
 test("QR 파일 이름에 코드와 출처가 들어간다", () => {
-  assert.equal(couponCodeQrFileName("ig1216a", "ig_story"), "쿠폰코드_IG1216A_스토리.png");
+  assert.equal(couponCodeQrFileName("ig1216a", "code_link"), "쿠폰코드_IG1216A_링크.png");
   assert.equal(couponCodeQrFileName("IG1216A", "code_qr"), "쿠폰코드_IG1216A_QR.png");
 });
