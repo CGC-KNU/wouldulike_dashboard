@@ -86,6 +86,13 @@ function defaultWindow(): { start: string; end: string } {
   return { start: localInput(start), end: localInput(end) };
 }
 
+/** 앱에 나오는 서버 문구와 같은 꼴: 「12월 20일 오전 10:00」(백엔드 _issue_window_when). */
+function fmtWhenKo(iso: string): string {
+  const d = new Date(iso);
+  const h = d.getHours();
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${h < 12 ? "오전" : "오후"} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 function fmtWhen(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -148,7 +155,7 @@ function PasswordDialog({
 
 /* ─── 링크·QR 창 ───
    코드 하나로 링크와 QR 을 만든다. 둘은 주소 끝의 src 만 다르고 받는 쿠폰은 같다(누른 수만 GA4 에서 갈린다). */
-function CodeLinkDialog({ code, onClose }: { code: string; onClose: () => void }) {
+function CodeLinkDialog({ code, opensAt, onClose }: { code: string; opensAt: string | null; onClose: () => void }) {
   const [src, setSrc] = useState<CodeLinkSource>("code_link");
   const link = couponCodeLink(code, src);
   const [qr, setQr] = useState("");
@@ -223,6 +230,14 @@ function CodeLinkDialog({ code, onClose }: { code: string; onClose: () => void }
             </div>
           </div>
         </div>
+
+        {opensAt && (
+          <div className="mt-4">
+            <Notice tone="blue" title={`예약 — ${fmtWhen(opensAt)}에 열려요`}>
+              링크·QR 은 지금 걸어 둬도 돼요. 그 전에 누르면 앱에 「{fmtWhenKo(opensAt)}부터 받을 수 있어요」가 나오고, 시간이 되면 같은 링크로 바로 받아요.
+            </Notice>
+          </div>
+        )}
 
         <div className="mt-4">
           <Notice tone="amber" title="걸기 전에">
@@ -460,7 +475,7 @@ export default function CouponCodeTab() {
   const [done, setDone] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState<IssueCodeRow | null>(null);
-  const [linking, setLinking] = useState<string | null>(null);
+  const [linking, setLinking] = useState<IssueCodeRow | null>(null);
 
   const load = useCallback(async () => {
     setLoadErr("");
@@ -553,7 +568,11 @@ export default function CouponCodeTab() {
       return reason;
     }
     setConfirming(false);
-    setDone(`${normCode} 코드를 열었어요. 앱 「코드 입력」에 넣거나 링크·QR 로 들어오면 매장 ${n}곳을 골라 받아요. 링크·QR 은 아래 목록의 「링크·QR」에서 만들어요.`);
+    const scheduled = new Date(startAt).getTime() > Date.now();
+    setDone(
+      `${normCode} 코드를 ${scheduled ? `${startAt.replace("T", " ")}에 열리게 예약했어요` : "열었어요"}. ` +
+        `앱 「코드 입력」에 넣거나 링크·QR 로 들어오면 매장 ${n}곳을 골라 받아요. 링크·QR 은 아래 목록의 「링크·QR」에서 만들어요.`,
+    );
     setCode("");
     setCodeCheck(null);
     setMaxEntries("");
@@ -676,7 +695,7 @@ export default function CouponCodeTab() {
                     <span className="text-[13px] text-gray-600">명</span>
                   </div>
                 </Field>
-                <Field label="입력 시작" required>
+                <Field label="입력 시작" required hint="지금보다 뒤로 두면 그 시각에 열려요(예약). 링크·QR 은 미리 걸어 둬도 돼요.">
                   <Input type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
                 </Field>
                 <Field label="입력 마감" required>
@@ -741,7 +760,7 @@ export default function CouponCodeTab() {
                       {c.state !== "closed" && (
                         <div className="flex gap-1.5 whitespace-nowrap">
                           {canLinkCode(c.code) && (
-                            <Button size="sm" variant="secondary" onClick={() => setLinking(c.code)}>링크·QR</Button>
+                            <Button size="sm" variant="secondary" onClick={() => setLinking(c)}>링크·QR</Button>
                           )}
                           <Button size="sm" variant="secondary" onClick={() => setClosing(c)}>닫기</Button>
                         </div>
@@ -771,7 +790,13 @@ export default function CouponCodeTab() {
           onConfirm={create}
         />
       )}
-      {linking && <CodeLinkDialog code={linking} onClose={() => setLinking(null)} />}
+      {linking && (
+        <CodeLinkDialog
+          code={linking.code}
+          opensAt={linking.state === "scheduled" ? linking.start_at : null}
+          onClose={() => setLinking(null)}
+        />
+      )}
       {closing && (
         <PasswordDialog
           title={`${closing.code} 닫기`}
