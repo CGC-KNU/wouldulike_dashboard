@@ -10,9 +10,13 @@
  *   2. 종류 · 개수 — 지갑 분류 · 쿠폰 이름 · 대상 매장 · 사용 기간 / 한 사람이 받는 수 · 선착순 인원
  *   3. 2차 비밀번호 — 발급 · 닫기 때 한 번 더 묻는다. 푸시알림 보내기와 같은 Aether 2차 비밀번호이고
  *      확인은 백엔드가 한다(이 저장소는 공개). 화면에서 바꾸지 않는다 — 서버 환경변수다.
+ *   4. 링크·QR (1216) — 목록의 코드마다 링크와 QR 이미지를 만든다(@/lib/coupons/codeLink).
+ *      누르거나 찍으면 앱이 그 코드로 바로 받는다. 받는 규칙은 코드 그대로라 2차 비밀번호는 묻지 않는다.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import QRCode from "qrcode";
+import { CODE_LINK_SOURCES, canLinkCode, couponCodeLink, couponCodeQrFileName, type CodeLinkSource } from "@/lib/coupons/codeLink";
 import { Button, Card, Chip, Empty, Field, Input, Notice, PageHeader, Segmented, Skeleton, Table, Td, Th } from "../_shared/ui";
 
 type Wallet = "student_council" | "special";
@@ -137,6 +141,103 @@ function PasswordDialog({
             <Button type="submit" variant={danger ? "danger" : "primary"} disabled={busy}>{busy ? "확인 중…" : confirmLabel}</Button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+/* ─── 링크·QR 창 ───
+   코드 하나로 링크와 QR 을 만든다. 둘은 주소 끝의 src 만 다르고 받는 쿠폰은 같다(누른 수만 GA4 에서 갈린다). */
+function CodeLinkDialog({ code, onClose }: { code: string; onClose: () => void }) {
+  const [src, setSrc] = useState<CodeLinkSource>("code_link");
+  const link = couponCodeLink(code, src);
+  const [qr, setQr] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setQr("");
+    QRCode.toDataURL(link, { errorCorrectionLevel: "M", margin: 4, width: 1024 })
+      .then((url) => alive && setQr(url))
+      .catch(() => alive && setQr(""));
+    return () => { alive = false; };
+  }, [link]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      window.prompt("링크를 복사하세요", link);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={`${code} 링크·QR`}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
+        <h2 className="text-[16px] font-bold text-gray-900"><span className="font-mono">{code}</span> 링크·QR</h2>
+        <p className="mt-1 text-[13px] text-gray-600 leading-relaxed">
+          링크를 누르거나 QR 을 찍으면 앱이 이 코드로 <b>바로</b> 쿠폰을 줘요(로그인 안 됐으면 로그인 뒤). 골라 받는 코드는 매장 고르기로 이어져요. 앱이 없으면 코드를 보여 주고 스토어로 보내요.
+        </p>
+
+        <div className="mt-4">
+          <Segmented<CodeLinkSource>
+            label="링크 또는 QR"
+            value={src}
+            onChange={(k) => { setSrc(k); setCopied(false); }}
+            options={CODE_LINK_SOURCES.map((s) => ({ key: s.key, label: s.label }))}
+          />
+          <p className="mt-1.5 text-[12px] text-gray-500">{CODE_LINK_SOURCES.find((s) => s.key === src)?.hint}</p>
+        </div>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-[176px_1fr] items-start">
+          <div className="aspect-square w-44 rounded-xl border border-black/[0.08] bg-white p-2 flex items-center justify-center">
+            {qr ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={qr} alt={`${code} QR`} className="w-full h-full object-contain" />
+            ) : (
+              <span className="text-[12px] text-gray-400">QR 만드는 중…</span>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold text-gray-700">링크</p>
+            <p className="mt-1 rounded-lg bg-black/[0.035] px-3 py-2 font-mono text-[12px] text-gray-800 break-all">{link}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="primary" onClick={() => void copy()}>{copied ? "복사됨" : "링크 복사"}</Button>
+              <a
+                href={qr || undefined}
+                download={couponCodeQrFileName(code, src)}
+                aria-disabled={!qr}
+                className="inline-flex h-8 items-center rounded-lg bg-black/[0.05] px-3 text-[12.5px] font-semibold text-gray-800 hover:bg-black/[0.08]"
+              >
+                QR PNG 받기
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <Notice tone="amber" title="걸기 전에">
+            <ul className="list-disc pl-4 space-y-1">
+              <li>바로 받기는 <b>다음 앱 출시부터</b>예요. 그 전 버전은 앱 첫 화면만 열리니, 링크·QR 옆에 코드 <b className="font-mono">{code}</b> 를 글자로도 적어 주세요.</li>
+              <li>링크·QR 을 가진 사람은 누구나 바로 받아요. 수를 막으려면 코드를 만들 때 선착순 인원을 정해 주세요.</li>
+              <li>매장 테이블 QR(방문 적립)과 섞이지 않게 모양·문구를 다르게 해 주세요.</li>
+              <li>올리기 전에 아이폰·안드로이드에서 한 번씩 눌러(스토리는 인스타 앱 안에서) 쿠폰이 바로 들어오는지 봐 주세요. 이미 받은 계정이면 「이미 받은 쿠폰」이라고 나와요.</li>
+            </ul>
+          </Notice>
+        </div>
+
+        <div className="mt-4 flex justify-end">
+          <Button type="button" variant="ghost" onClick={onClose}>닫기</Button>
+        </div>
       </div>
     </div>
   );
@@ -359,6 +460,7 @@ export default function CouponCodeTab() {
   const [done, setDone] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState<IssueCodeRow | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoadErr("");
@@ -451,7 +553,7 @@ export default function CouponCodeTab() {
       return reason;
     }
     setConfirming(false);
-    setDone(`${normCode} 코드를 열었어요. 앱 「코드 입력」에 넣으면 매장 ${n}곳을 골라 받아요.`);
+    setDone(`${normCode} 코드를 열었어요. 앱 「코드 입력」에 넣거나 링크·QR 로 들어오면 매장 ${n}곳을 골라 받아요. 링크·QR 은 아래 목록의 「링크·QR」에서 만들어요.`);
     setCode("");
     setCodeCheck(null);
     setMaxEntries("");
@@ -637,7 +739,12 @@ export default function CouponCodeTab() {
                     <Td><span className="text-[12.5px] text-gray-600">{c.via_aether ? c.created_by || "—" : "개발 명령"}</span></Td>
                     <Td>
                       {c.state !== "closed" && (
-                        <Button size="sm" variant="secondary" onClick={() => setClosing(c)}>닫기</Button>
+                        <div className="flex gap-1.5 whitespace-nowrap">
+                          {canLinkCode(c.code) && (
+                            <Button size="sm" variant="secondary" onClick={() => setLinking(c.code)}>링크·QR</Button>
+                          )}
+                          <Button size="sm" variant="secondary" onClick={() => setClosing(c)}>닫기</Button>
+                        </div>
                       )}
                     </Td>
                   </tr>
@@ -664,6 +771,7 @@ export default function CouponCodeTab() {
           onConfirm={create}
         />
       )}
+      {linking && <CodeLinkDialog code={linking} onClose={() => setLinking(null)} />}
       {closing && (
         <PasswordDialog
           title={`${closing.code} 닫기`}
