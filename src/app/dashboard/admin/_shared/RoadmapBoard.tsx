@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { IconAlertTriangle, IconCheck, IconFlag, IconLayoutGrid, IconTimeline } from "@tabler/icons-react";
 import { fetchJson } from "./fetchJson";
+import LibraAdvice from "./LibraAdvice";
 import { SlideOver, agoLabel, focusRing } from "./ui";
 
 /**
@@ -103,6 +104,8 @@ export default function RoadmapBoard() {
           <ul className="mt-1.5 space-y-1">{doc.pending.map((p, i) => <li key={i} className="text-[12.5px] text-gray-700 leading-snug">· {p}</li>)}</ul>
         </div>
       ) : null}
+
+      <LibraAdvice />
 
       <SlideOver open={Boolean(pick)} onClose={() => setPick(null)} width="md"
         title={pick ? pick.it.label || pick.it.short : ""}
