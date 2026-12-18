@@ -71,19 +71,61 @@ export const TOP_VOTES: Record<TopMode, number> = { pick: 8, near: 3, hot: 3, so
 /** 그 줄을 지금 무엇으로 채웠는지 — 맞춤 · 위치 · 클릭 데이터가 아직 없어 대신 쓴 기준을 숨기지 않는다 */
 export const TOP_HOW: Record<TopMode, string> = {
   pick: "취향 데이터 전이라 설문 1~3위(음식 · 카페 · 편의점)에서 할인 폭 큰 순",
-  near: "매장 좌표 전이라 캠퍼스 앞에 흔한 편의점 · 카페 · 버거 브랜드부터",
+  near: "견본 자리 반경 1km 안에 매장이 있는 브랜드 혜택(매장 좌표: 소상공인시장진흥공단 상가정보). 못 불러오면 캠퍼스 앞에 흔한 브랜드부터",
   hot: "클릭 데이터 전이라 허브 정렬 점수 순",
   soon: "마감까지 3일 안 남은 것, 급한 순",
 };
 const NEARBY = /^(GS25|CU|이마트24|세븐일레븐|스타벅스|메가MGC커피|컴포즈커피|이디야커피|투썸플레이스|할리스|빽다방|맥도날드|버거킹|롯데리아|맘스터치|배스킨라빈스|뚜레쥬르|올리브영)$/;
 
-export function topRow(pool: DamoaItem[], mode: TopMode, n = 6): DamoaItem[] {
+/** 「내 주변」 견본 자리 — 목업은 기기 위치를 쓰지 않고 이 좌표로 앱 공개 읽기를 부른다(상권 중심점, 사람 좌표 아님) */
+export const SPOTS = [
+  { key: "knu", label: "경북대 북문", lat: 35.8925, lng: 128.6095 },
+  { key: "dongseong", label: "대구 동성로", lat: 35.8694, lng: 128.5956 },
+  { key: "gangnam", label: "서울 강남역", lat: 37.4979, lng: 127.0276 },
+  { key: "seomyeon", label: "부산 서면", lat: 35.1578, lng: 129.06 },
+] as const;
+export type SpotKey = (typeof SPOTS)[number]["key"];
+
+/** 앱 공개 읽기의 가까운 매장 칸(hub_api_regions.md §8) */
+export interface NearStore { name: string | null; m: number; order: number }
+export type NearMap = Map<string, NearStore>;
+
+/** 앱 응답 items → {항목 id: 가까운 매장 · 앱이 준 차례}. store_state 가 near 인 것만 */
+export function nearMap(items: unknown): NearMap {
+  const out: NearMap = new Map();
+  if (!Array.isArray(items)) return out;
+  items.forEach((raw, order) => {
+    const i = raw as { id?: unknown; store_state?: unknown; near_store?: { name?: unknown; m?: unknown } | null };
+    const m = Number(i?.near_store?.m);
+    if (i?.store_state !== "near" || i.id == null || !Number.isFinite(m) || m < 0) return;
+    const name = typeof i.near_store?.name === "string" && i.near_store.name.trim() ? i.near_store.name.trim() : null;
+    out.set(String(i.id), { name, m: Math.round(m), order });
+  });
+  return out;
+}
+
+/** 거리 글자 — 1km 아래는 10m 단위 미터, 그 위는 소수 한 자리 km */
+export function meterText(m: number): string {
+  if (m < 1000) return `${Math.max(10, Math.round(m / 10) * 10)}m`;
+  return `${(Math.round(m / 100) / 10).toFixed(1)}km`;
+}
+
+/** 카드에 붙일 한 줄 — 「경북대북문점 · 110m」. 지점 이름을 못 받았으면 거리만 */
+export function nearLine(n: NearStore | undefined): string | null {
+  if (!n) return null;
+  return n.name ? `${n.name} · ${meterText(n.m)}` : meterText(n.m);
+}
+
+export function topRow(pool: DamoaItem[], mode: TopMode, n = 6, near?: NearMap): DamoaItem[] {
   const strong = pool.filter((i) => !isWeak(i));
   let rows: DamoaItem[];
   if (mode === "soon") {
     rows = strong.filter((i) => { const d = daysOf(i); return d != null && d >= 0 && d <= 3; }).sort((a, b) => (daysOf(a) ?? 9) - (daysOf(b) ?? 9) || rankOf(b) - rankOf(a));
   } else if (mode === "near") {
-    rows = strong.filter((i) => NEARBY.test(brandOf(i)));
+    // 가까운 매장을 받아 왔으면 그 혜택만, 앱이 준 차례대로. 아직 못 받았으면(불러오는 중 · 실패) 흔한 브랜드로 대신
+    rows = near && near.size > 0
+      ? strong.filter((i) => near.has(String(i.id))).sort((a, b) => near.get(String(a.id))!.order - near.get(String(b.id))!.order)
+      : strong.filter((i) => NEARBY.test(brandOf(i)));
   } else if (mode === "hot") {
     rows = strong;
   } else {

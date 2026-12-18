@@ -7,8 +7,8 @@ import type { HubItem } from "./hubApi";
 import { isPopup } from "./pull";
 import {
   atShort, brandName, byCat, CAT_LABEL, catOf, condLine, dayShort, heroOf, mockPool, nowRows, openCount, priceOf, shortLine, sortNotes, splitUrls, STU_VOTES, stuText,
-  tileOf, TOP_HOW, TOP_LABEL, TOP_VOTES, topRow, untilText, URG_LABEL, URG_VOTES, urgText, weekRows, wonText,
-  type Cat, type DamoaDoc, type DamoaItem, type DamoaNote, type StuMode, type TopMode, type UrgMode,
+  nearLine, nearMap, SPOTS, tileOf, TOP_HOW, TOP_LABEL, TOP_VOTES, topRow, untilText, URG_LABEL, URG_VOTES, urgText, weekRows, wonText,
+  type Cat, type DamoaDoc, type DamoaItem, type DamoaNote, type NearMap, type SpotKey, type StuMode, type TopMode, type UrgMode,
 } from "./damoaCalc";
 
 /**
@@ -55,17 +55,39 @@ export function Damoa({ items, syncedAt, today }: { items: HubItem[]; syncedAt: 
   const [top, setTop] = useState<TopMode>("pick");
   const [group, setGroup] = useState<Group>("cat");
   const [look, setLook] = useState<Look>({ stu: "school", urg: "today", price: "pair" });
+  // 「내 주변 혜택」 — 견본 자리 좌표로 앱 공개 읽기를 불러 가까운 매장(지점 · 거리)을 받는다. 그 줄을 볼 때만 부른다
+  const [spot, setSpot] = useState<SpotKey>("knu");
+  const [near, setNear] = useState<{ spot: SpotKey; map: NearMap } | { spot: SpotKey; error: string } | null>(null);
+  useEffect(() => {
+    if (top !== "near") return;
+    let dead = false;
+    (async () => {
+      try {
+        const r = await fetch(`/api/hub/near?spot=${spot}`, { cache: "no-store" });
+        const d = await r.json().catch(() => ({}));
+        if (dead) return;
+        if (!r.ok) setNear({ spot, error: (d as { detail?: string }).detail ?? `HTTP ${r.status}` });
+        else setNear({ spot, map: nearMap((d as { items?: unknown }).items) });
+      } catch (e) {
+        if (!dead) setNear({ spot, error: (e as Error).message });
+      }
+    })();
+    return () => { dead = true; };
+  }, [top, spot]);
+  const nearNow = near && near.spot === spot && "map" in near ? near.map : undefined;
+  const nearState = top !== "near" ? "" : !near || near.spot !== spot ? "가까운 매장을 불러오는 중" : "error" in near ? `가까운 매장을 못 불러와 흔한 브랜드로 대신 채움(${near.error})`
+    : near.map.size === 0 ? "이 자리 반경 1km 안에 매장이 있는 혜택이 없음 — 흔한 브랜드로 대신 채움" : `${SPOTS.find((s) => s.key === spot)?.label} 반경 1km 안에 매장이 있는 혜택 ${near.map.size}건`;
 
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[388px_minmax(0,1fr)]">
       <div className="xl:sticky xl:top-4">
-        <Phone pool={pool} top={top} group={group} look={look} syncedAt={syncedAt} today={today} />
+        <Phone pool={pool} top={top} group={group} look={look} syncedAt={syncedAt} today={today} near={nearNow} spotLabel={SPOTS.find((s) => s.key === spot)?.label ?? ""} />
         <p className="mx-auto mt-3 max-w-[372px] text-center text-[11.5px] leading-relaxed text-gray-500">
           화면 안에서 스크롤하고 칩 · 카드 · 버튼을 눌러 보세요. 혜택은 허브의 전국 브랜드 혜택 {pool.length}건 그대로이고, 「예시」가 붙은 칸은 가상입니다.
         </p>
       </div>
       <div className="min-w-0 space-y-3">
-        <Switches top={top} onTop={setTop} group={group} onGroup={setGroup} look={look} onLook={setLook} />
+        <Switches top={top} onTop={setTop} group={group} onGroup={setGroup} look={look} onLook={setLook} spot={spot} onSpot={setSpot} nearState={nearState} />
         <Notes />
       </div>
     </div>
@@ -74,7 +96,7 @@ export function Damoa({ items, syncedAt, today }: { items: HubItem[]; syncedAt: 
 
 /* ───────────────────────── 휴대폰 ───────────────────────── */
 
-function Phone({ pool, top, group, look, syncedAt, today }: { pool: DamoaItem[]; top: TopMode; group: Group; look: Look; syncedAt: string | null; today: string }) {
+function Phone({ pool, top, group, look, syncedAt, today, near, spotLabel }: { pool: DamoaItem[]; top: TopMode; group: Group; look: Look; syncedAt: string | null; today: string; near?: NearMap; spotLabel: string }) {
   const [tab, setTab] = useState<Tab>("damoa");
   const [cat, setCat] = useState<Cat | "all">("all");
   const [page, setPage] = useState<Page>(null);
@@ -96,7 +118,7 @@ function Phone({ pool, top, group, look, syncedAt, today }: { pool: DamoaItem[];
   useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [page, tab]);
 
   const groups = useMemo(() => byCat(pool), [pool]);
-  const topRows = useMemo(() => topRow(pool, top), [pool, top]);
+  const topRows = useMemo(() => topRow(pool, top, 6, near), [pool, top, near]);
   const soon = useMemo(() => nowRows(pool), [pool]);
   const fresh = useMemo(() => weekRows(pool, today), [pool, today]);
   const strong = useMemo(() => pool.slice(0, 8), [pool]);
@@ -194,9 +216,9 @@ function Phone({ pool, top, group, look, syncedAt, today }: { pool: DamoaItem[];
 
               {/* 맨 위 — 설문 「맨 위에 있으면 좋은 것」. 토글로 바뀐다 */}
               <section data-sec="top" className="mt-6">
-                <SecHead title={TOP_LABEL[top]} note={top === "pick" ? "공과대학 · 실속형 기준" : undefined} />
+                <SecHead title={TOP_LABEL[top]} note={top === "pick" ? "공과대학 · 실속형 기준" : top === "near" && near && near.size > 0 ? `${spotLabel} 기준` : undefined} />
                 <div className="-mx-4 mt-2 flex gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
-                  {topRows.map((it) => <BigCard key={it.id} it={it} look={look} onOpen={() => show(it)} />)}
+                  {topRows.map((it) => <BigCard key={it.id} it={it} look={look} onOpen={() => show(it)} near={top === "near" ? nearLine(near?.get(String(it.id))) : null} />)}
                   {topRows.length === 0 && <p className="py-6 text-[12px]" style={{ color: SUB }}>지금 이 기준에 맞는 혜택이 없어요.</p>}
                 </div>
               </section>
@@ -310,7 +332,7 @@ function Badges({ it, look }: { it: DamoaItem; look: Look }) {
 }
 
 /** 맨 위 가로 카드 — 할인 폭이 가장 큰 글자(설문 혜택 강조 15 : 3) */
-function BigCard({ it, look, onOpen }: { it: DamoaItem; look: Look; onOpen: () => void }) {
+function BigCard({ it, look, onOpen, near }: { it: DamoaItem; look: Look; onOpen: () => void; near?: string | null }) {
   const price = look.price === "pair" ? priceOf(it) : null;
   return (
     <button type="button" data-damoa-card onClick={onOpen} className={`flex w-[168px] shrink-0 flex-col rounded-[18px] bg-white p-3.5 text-left ${focusRing}`} style={{ border: `1px solid ${LINE}` }}>
@@ -319,6 +341,7 @@ function BigCard({ it, look, onOpen }: { it: DamoaItem; look: Look; onOpen: () =
       {price && <span className="mt-1.5 block text-[11px] tabular-nums" style={{ color: SUB }}><s>{wonText(price.from)}</s> <b style={{ color: INK }}>{wonText(price.to)}</b></span>}
       <span className="mt-1.5 line-clamp-2 min-h-[32px] text-[12px] font-semibold leading-[1.35]" style={{ color: INK }}>{shortLine(it, 30)}</span>
       <span className="mt-2 flex min-h-[18px] flex-wrap items-center gap-1"><Badges it={it} look={look} /><span className="text-[10.5px]" style={{ color: SUB }}>{untilText(it)}</span></span>
+      {near && <span data-damoa-near className="mt-1.5 block truncate text-[11px] font-bold tabular-nums" style={{ color: ACCENT }}>{near}</span>}
     </button>
   );
 }
@@ -434,7 +457,7 @@ function Seg<T extends string>({ label, value, onChange, opts }: { label: string
   );
 }
 
-function Switches({ top, onTop, group, onGroup, look, onLook }: { top: TopMode; onTop: (v: TopMode) => void; group: Group; onGroup: (v: Group) => void; look: Look; onLook: (v: Look) => void }) {
+function Switches({ top, onTop, group, onGroup, look, onLook, spot, onSpot, nearState }: { top: TopMode; onTop: (v: TopMode) => void; group: Group; onGroup: (v: Group) => void; look: Look; onLook: (v: Look) => void; spot: SpotKey; onSpot: (v: SpotKey) => void; nearState: string }) {
   return (
     <section aria-label="바꿔 보기" className={`${surface} px-5 py-4`}>
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
@@ -443,13 +466,14 @@ function Switches({ top, onTop, group, onGroup, look, onLook }: { top: TopMode; 
       </div>
       <div className="mt-3.5 space-y-2.5">
         <Seg label="맨 위" value={top} onChange={onTop} opts={(["pick", "near", "hot", "soon"] as TopMode[]).map((k) => [k, TOP_LABEL[k], String(TOP_VOTES[k])])} />
+        {top === "near" && <Seg label="견본 자리" value={spot} onChange={onSpot} opts={SPOTS.map((s) => [s.key, s.label])} />}
         <Seg label="목록 묶음" value={group} onChange={onGroup} opts={[["cat", "카테고리별", "14"], ["mc", "민찬 안 C 순서"]]} />
         <Seg label="학생 배지" value={look.stu} onChange={(stu) => onLook({ ...look, stu })} opts={(["school", "student", "id"] as StuMode[]).map((k) => [k, stuText(k), String(STU_VOTES[k])])} />
         <Seg label="마감 배지" value={look.urg} onChange={(urg) => onLook({ ...look, urg })} opts={(["today", "dday", "soon", "first"] as UrgMode[]).map((k) => [k, URG_LABEL[k], String(URG_VOTES[k])])} />
         <Seg label="가격 표기" value={look.price} onChange={(price) => onLook({ ...look, price })} opts={[["pair", "원래가 → 할인가", "13"], ["pct", "퍼센트만", "5"]]} />
       </div>
       <p className="mt-3 text-[11.5px] leading-relaxed text-gray-500">
-        지금 맨 위 줄: {TOP_HOW[top]}. {group === "mc" ? "안 C 는 띠 → 미션 → 지금 → 이번 주 → 학생회 → 우리 매장 → 전국 → 청년 순서(12/13)." : "카테고리별은 음식 → 카페 → 편의점 → 패션 순서, 그 뒤는 임시."}
+        지금 맨 위 줄: {TOP_HOW[top]}.{nearState ? ` ${nearState}.` : ""} {group === "mc" ? "안 C 는 띠 → 미션 → 지금 → 이번 주 → 학생회 → 우리 매장 → 전국 → 청년 순서(12/13)." : "카테고리별은 음식 → 카페 → 편의점 → 패션 순서, 그 뒤는 임시."}
       </p>
     </section>
   );
