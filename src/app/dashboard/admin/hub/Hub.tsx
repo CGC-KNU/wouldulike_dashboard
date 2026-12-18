@@ -10,6 +10,7 @@ import { ScopeBar } from "./ScopeBar";
 import { baseColor, FeatureCard, HubLinks, MaterialPlain, useBrandColors } from "./Showcase";
 import { UsedBadge, UsedProvider } from "./Used";
 import { SurveyStats } from "./SurveyStats";
+import { Damoa } from "./Damoa";
 
 /**
  * 허브 — 전국 20대 · 대학생이 받을 수 있는 혜택 DB (1209 「일단 세틀라이트에 붙여」 → 1211 전국판).
@@ -149,11 +150,23 @@ export default function Hub() {
     const q = p.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`);
   }, []);
+  /** 12/18 「다모아」 — 앱 혜택 탭 목업 + 설계 근거 · 확인할 것(Damoa). URL ?view=damoa */
+  const [damoa, setDamoaState] = useState(false);
+  const setDamoa = useCallback((v: boolean) => {
+    setDamoaState(v);
+    if (v) setSurveyState(false);
+    setOpen(null);
+    const p = new URLSearchParams(window.location.search.slice(1));
+    if (v) p.set("view", "damoa"); else if (p.get("view") === "damoa") p.delete("view");
+    const q = p.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`);
+  }, []);
   useEffect(() => {
     const q = window.location.search.slice(1);
     setRangeState(rangeFromQuery(q));
     setStuOnlyState(new URLSearchParams(q).get("only") === "student");
     setSurveyState(new URLSearchParams(q).get("view") === "survey");
+    setDamoaState(new URLSearchParams(q).get("view") === "damoa");
   }, []);
 
   /** 사용함 저장 · 되돌리기 응답을 그 항목에 바로 반영 — 다시 불러오지 않는다 */
@@ -368,17 +381,21 @@ export default function Hub() {
         <section aria-label="혜택" className="min-w-0">
           <div role="group" aria-label="대상" className="mb-3 inline-flex rounded-[11px] bg-gray-100 p-[3px]">
             {([[false, "전체", allCount], [true, "대학생 전용", stuCount]] as [boolean, string, number][]).map(([v, label, n]) => (
-              <button key={label} type="button" aria-pressed={!survey && stuOnly === v} onClick={() => { if (survey) setSurvey(false); if (stuOnly !== v) setStuOnly(v); }}
-                className={`flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${focusRing} ${!survey && stuOnly === v ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-gray-500 hover:text-gray-800"}`}>
+              <button key={label} type="button" aria-pressed={!survey && !damoa && stuOnly === v} onClick={() => { if (survey) setSurvey(false); if (damoa) setDamoa(false); if (stuOnly !== v) setStuOnly(v); }}
+                className={`flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${focusRing} ${!survey && !damoa && stuOnly === v ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-gray-500 hover:text-gray-800"}`}>
                 {label}<b className="tabular-nums font-extrabold">{n}</b>
               </button>
             ))}
-            <button type="button" aria-pressed={survey} onClick={() => { if (!survey) setSurvey(true); }}
+            <button type="button" aria-pressed={survey} onClick={() => { if (damoa) setDamoa(false); if (!survey) setSurvey(true); }}
               className={`flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${focusRing} ${survey ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-gray-500 hover:text-gray-800"}`}>
               설문 통계
             </button>
+            <button type="button" aria-pressed={damoa} onClick={() => { if (!damoa) setDamoa(true); }} title="앱 혜택 탭(다모아) 목업 · 설계 근거 · 확인할 것"
+              className={`flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${focusRing} ${damoa ? "bg-white text-gray-900 shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-gray-500 hover:text-gray-800"}`}>
+              다모아
+            </button>
           </div>
-          {survey ? <SurveyStats /> : (<>
+          {survey ? <SurveyStats /> : damoa ? <Damoa items={items ?? []} syncedAt={feed.synced_at} today={today} /> : (<>
           <ScopeBar cov={cov} path={path} total={rootCount} unitList={unitList} schoolName={schoolName}
             student={student} onStudent={(v) => { setStudent(v); setLvF("all"); }} onPath={goPath}
             nationalOn={isRoot && lvF === "nation"} onNational={() => { goPath(ROOT); setLvF("nation"); }} />
