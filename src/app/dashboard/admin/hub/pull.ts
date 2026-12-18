@@ -87,7 +87,7 @@ export const STUDENT_PULL = 5;
 export const NO_PERIOD_DROP = 2;
 
 /** 크게 보여 줄 할인 폭 표기(12/18) — 백엔드 big 칸, 옛 백엔드면 배지(sl)가 값(20% · 1+1 · 무료 · 3,000원)일 때만. 갈래 이름(증정 · 혜택)은 null */
-const BIG_VALUE = /^(\d{1,2}%|[12]\+1|무료|\d[\d,]*(\.\d)?만?원)$/;
+const BIG_VALUE = /^([1-9]\d?%|[12]\+1|무료|[1-9][\d,]*(\.\d)?만?원)$/;
 export function bigOf(i: Pick<HubItem, "big" | "sl">): string | null {
   if (i.big !== undefined) return i.big || null;
   const sl = (i.sl ?? "").trim();
