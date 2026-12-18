@@ -167,7 +167,7 @@ export default function HubbleMap({ actor, onOpenLead }: { actor: string; onOpen
   const store = stores?.stores.find((x) => x.id === storeId) ?? null;
 
   return (
-    <div className="relative -mx-4 sm:-mx-6 -mt-2 rounded-2xl overflow-hidden border border-black/[0.06]" style={{ height: "calc(100vh - 150px)", minHeight: 560 }}>
+    <div className="relative isolate -mx-4 md:mx-0 xl:-mx-6 -mt-2 rounded-2xl overflow-hidden border border-black/[0.06] h-[calc(100dvh-252px)] min-h-[420px] md:h-[calc(100vh-150px)] md:min-h-[560px]">
       <div ref={mapEl} className="absolute inset-0 bg-[#DCE7F2]" aria-label="대한민국 지도 — 대학가" />
 
       {/* 검색 카드 */}

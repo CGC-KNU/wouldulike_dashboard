@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { IconFolder } from "@tabler/icons-react";
-import { TOOLS, slackUrl, type ToolKey } from "@/lib/satellite";
 import { growth } from "@/lib/polaris";
 import { buildBlockers } from "@/lib/draft/blockers";
 import type { Lead, StoreMetric, StoreRow, TaxInvoice } from "@/lib/draft/types";
@@ -12,7 +10,6 @@ import type { SatelliteStatus } from "./useSatelliteStatus";
 import { usePolaris } from "./usePolaris";
 import { greetingFor, addressee } from "./greeting";
 import Satty from "./Satty";
-import LibraHelp from "./LibraHelp";
 import HomeStores from "./HomeStores";
 import RoadmapBoard from "./RoadmapBoard";
 import HomeGoals from "./HomeGoals";
@@ -22,13 +19,11 @@ import HomeGoals from "./HomeGoals";
  *
  *   1. Orbit · Atlas · Polaris 는 메인에서 뺀다.
  *   2. **현황이 맨 처음** — Probe 핵심 숫자 · 파트너 매장(막힌 일을 버튼 하나로) · 마케팅(인스타 매거진 성장 · 최근 동향)
- *   3. 앱은 일 이름으로 묶어 한 줄씩 — 앱 이름은 작게, 바로 들어간다.
+ *   3. 앱으로 가는 길은 여기 두지 않는다(1218 「바로 가기」 삭제) — 넓으면 왼쪽 레일(AppRail), 폰이면 아래 바(AppBar).
  *
  * 숫자 계산은 원래 있던 것을 그대로 쓴다 — Probe · 매장은 usePolaris(lib/polaris growth), 막힌 일은 Astro 영업 홈과 같은 buildBlockers.
  * 못 읽은 칸은 0 이 아니라 「—」. 마케팅 요약은 백엔드 refs/summary(우리 팔로워 기록 · F&B 유행) + overview/performance(게시물 조회 흐름).
  */
-
-export interface LauncherExtra { key: string; name: string; subtitle?: string; description?: string }
 
 interface MarketingSummary {
   followers: number | null; media_count: number | null; since: string | null;
@@ -46,17 +41,8 @@ const won = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000) / 10}만` : nf
 const pctTxt = (p: number | null | undefined) => (p === null || p === undefined ? null : `${p > 0 ? "+" : ""}${p}%`);
 const tile = `bg-white/85 backdrop-blur rounded-[16px] border border-white/70 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_14px_30px_-26px_rgba(5,0,114,0.5)]`;
 
-/** 앱 묶음 — 일 이름이 먼저, 앱 이름은 꼬리표 (QA 1121 III). */
-const GROUPS: { label: string; keys: ToolKey[] }[] = [
-  { label: "영업 · 매장", keys: ["astro", "hubble"] },
-  { label: "콘텐츠 · 마케팅", keys: ["papillon"] },
-  { label: "데이터", keys: ["probe"] },
-  { label: "개발", keys: ["aether", "castor"] },
-];
-
-export default function Launcher({ available, extras = [], userName, username = "", userTitle, onSelect, onPlayroom, status, onGo }: { available: ToolKey[]; extras?: LauncherExtra[]; userName: string; username?: string; userTitle?: string | null; onPlayroom?: () => void; onSelect: (key: string) => void; status?: SatelliteStatus | null; onGo?: (target: string) => void }) {
+export default function Launcher({ userName, username = "", userTitle, status, onGo }: { userName: string; username?: string; userTitle?: string | null; status?: SatelliteStatus | null; onGo?: (target: string) => void }) {
   const go = (t: string) => onGo?.(t);
-  const [libraOpen, setLibraOpen] = useState(false);
   // 서버(UTC)에서 만들면 밤에 "좋은 아침" — 브라우저 시계로 붙은 뒤 한 번 정한다 (0919)
   const [greet, setGreet] = useState<string | null>(null);
   useEffect(() => { setGreet(greetingFor()); }, []);
@@ -96,19 +82,15 @@ export default function Launcher({ available, extras = [], userName, username = 
       setMom(d ? (d.momentum_by_format ?? []).find((m) => m.format === "carousel") ?? null : null));
   }, []);
 
-  const groups = GROUPS.map((g) => ({ ...g, tools: g.keys.filter((k) => available.includes(k)).map((k) => TOOLS[k]) })).filter((g) => g.tools.length);
-  const badge = (k: ToolKey) => (k === "astro" ? (status?.billing?.unpaid ?? 0) + (status?.leads?.stale ?? 0)
-    : k === "probe" && status?.probe ? status.probe.due + status.probe.held : 0);
-
   return (
-    <div className="max-w-6xl mx-auto px-5 pt-8 pb-16">
+    <div className="max-w-6xl mx-auto px-5 pt-6 md:pt-8 pb-28 md:pb-16">
       <header className="mb-6 flex items-end justify-between gap-4 flex-wrap">
         <div>
           <p className="text-[13px] font-semibold text-navy tracking-wide inline-flex items-center gap-1.5">
             <img src="/satellite/satellite_app.svg" alt="" width={18} height={18} className="w-[18px] h-[18px] rounded-[5px]" aria-hidden="true" />
             Satellite
           </p>
-          <h1 className="text-[28px] md:text-[32px] font-bold text-gray-900 tracking-[-0.02em] leading-[1.15] mt-1 text-balance">
+          <h1 className="text-[28px] md:text-[32px] font-bold text-gray-900 tracking-[-0.02em] leading-[1.15] mt-1 text-balance break-keep">
             {greet ?? "안녕하세요"}, <span className="bg-[linear-gradient(90deg,#050072,#6366E0)] bg-clip-text text-transparent">{who.name}</span>{who.suffix}.
             {userTitle && <span className="ml-2 align-middle text-[14px] font-bold text-gray-500 tracking-[-0.01em]">{userTitle}</span>}
           </h1>
@@ -173,53 +155,8 @@ export default function Launcher({ available, extras = [], userName, username = 
         </section>
       </div>
 
-      {/* ④ 앱 — 일 이름으로 묶어 바로 들어가기 */}
-      {/* 넓은 화면에선 왼쪽 레일(AppRail)이 같은 일을 한다 — 폰에서만 보인다 (1121) */}
-      <section aria-labelledby="h-apps" className="mt-7 lg:hidden">
-        <SectionHead id="h-apps" title="바로 가기" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {groups.map((g) => (
-            <div key={g.label} className={`${tile} p-2.5 min-w-0`}>
-              <p className="px-1 pb-1.5 text-[11.5px] font-bold text-gray-500">{g.label}</p>
-              <ul className="space-y-1">
-                {g.tools.map((t) => {
-                  const n = badge(t.key);
-                  return (
-                    <li key={t.key}>
-                      <button type="button" onClick={() => onSelect(t.key)} title={t.description}
-                        className={`w-full flex items-center gap-2.5 rounded-[11px] px-1.5 py-1.5 hover:bg-navy/[0.05] text-left ${focusRing} ${t.status === "hold" ? "opacity-70" : ""}`}>
-                        <img src={`/satellite/${t.key}_app.svg`} alt="" width={30} height={30} className="w-[30px] h-[30px] rounded-[9px] shrink-0" aria-hidden="true" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[13px] font-bold text-gray-900 truncate">{t.subtitle}</span>
-                          <span className="block text-[11px] text-gray-500 truncate">{t.name}{t.status === "hold" ? " · 보류" : ""}</span>
-                        </span>
-                        {n > 0 && <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold tabular-nums grid place-content-center">{n}</span>}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
-        <ul aria-label="그 밖" className="mt-2.5 flex flex-wrap gap-2">
-          {extras.map((e) => (
-            <li key={e.key}><button type="button" onClick={() => onSelect(e.key)} className={`h-9 px-3 rounded-full bg-white/80 border border-white/70 text-[12.5px] font-semibold text-gray-800 inline-flex items-center gap-1.5 hover:border-navy/20 ${focusRing}`}>
-              {e.key === "hub" || e.key === "campaign"
-                ? <img src={`/satellite/${e.key}_app.svg`} alt="" width={18} height={18} className="w-[18px] h-[18px] rounded-[5px] border border-black/[0.08]" aria-hidden="true" />
-                : <IconFolder size={15} aria-hidden="true" />}{e.name}
-            </button></li>
-          ))}
-          <li><button type="button" onClick={() => setLibraOpen(true)} className={`h-9 px-3 rounded-full bg-[linear-gradient(135deg,rgba(43,190,155,0.10),rgba(127,233,203,0.18))] border border-libra/30 text-[12.5px] font-semibold text-libra-deep ${focusRing}`}>
-            {TOOLS.libra.name} 사용법
-          </button></li>
-          {onPlayroom && <li><button type="button" onClick={onPlayroom} className={`h-9 px-3 rounded-full bg-white/80 border border-white/70 text-[12.5px] font-semibold text-gray-800 hover:border-navy/20 ${focusRing}`}>세티랑 놀기</button></li>}
-        </ul>
-      </section>
       {/* 유스타티아 로드맵 — 업무 대시보드(1121) 자리. 정본은 리브라, 바뀌면 따라온다 (1216) */}
       <RoadmapBoard />
-
-      <LibraHelp open={libraOpen} onClose={() => setLibraOpen(false)} channelUrl={slackUrl(TOOLS.libra)} />
 
       {/* Satty — 막힌 일이 많으면 지친다 */}
       <Satty status={status} weekItems={urgent} onGo={onGo} />
