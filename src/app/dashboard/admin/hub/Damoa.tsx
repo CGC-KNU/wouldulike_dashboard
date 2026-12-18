@@ -311,9 +311,7 @@ function Badges({ it, look }: { it: DamoaItem; look: Look }) {
 
 /** 맨 위 가로 카드 — 할인 폭이 가장 큰 글자(설문 혜택 강조 15 : 3) */
 function BigCard({ it, look, onOpen }: { it: DamoaItem; look: Look; onOpen: () => void }) {
-  /** 카드에는 원문에 있던 가격만 — 할인율로 만든 예시 가격은 「예시」 표시를 달 수 있는 상세 시트에서만 */
-  const p = look.price === "pair" ? priceOf(it) : null;
-  const price = p?.real ? p : null;
+  const price = look.price === "pair" ? priceOf(it) : null;
   return (
     <button type="button" data-damoa-card onClick={onOpen} className={`flex w-[168px] shrink-0 flex-col rounded-[18px] bg-white p-3.5 text-left ${focusRing}`} style={{ border: `1px solid ${LINE}` }}>
       <span className="flex items-center gap-2"><Tile name={brandName(it)} size={30} /><span className="min-w-0 truncate text-[12px] font-bold" style={{ color: SUB }}>{brandName(it)}</span></span>
@@ -376,7 +374,6 @@ function ItemSheet({ it, look, detail, onDetail, got, saved, onGet, onSave, onSh
       {look.price === "pair" && price && (
         <p data-damoa-price className="mt-2 flex items-center gap-2 text-[14px] tabular-nums">
           <s style={{ color: "#9A9DB0" }}>{wonText(price.from)}</s><span aria-hidden="true" style={{ color: "#9A9DB0" }}>→</span><b style={{ color: INK }}>{wonText(price.to)}</b>
-          {!price.real && <span className="rounded-[5px] px-1 py-[1px] text-[10px] font-bold" style={{ background: "#F0F0F5", color: "#8A8DA3" }}>예시 가격</span>}
         </p>
       )}
       <p className="mt-2 text-[15px] font-bold leading-[1.4]" style={{ color: INK }}>{it.one}</p>

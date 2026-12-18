@@ -63,18 +63,19 @@ test("한 줄 문구 · 조건 한 줄", () => {
   assert.equal(shortLine(it({ brand: "배스킨라빈스", one: "배스킨라빈스 성탄 케이크 예약 최대 30% 혜택 · 기한 미확인" })), "성탄 케이크 예약 최대 30% 혜택");
   assert.ok(shortLine(it({ one: "가".repeat(60) }), 20).endsWith("…"));
   assert.equal(heroOf(it({ sl: " 1+1 " })), "1+1");
-  assert.equal(condLine(it({ audience: "전국 누구나 (구매 대상 제한 표기 없음)" })), "누구나 · 따로 조건 없음");
+  assert.equal(condLine(it({ audience: "전국 누구나 (구매 대상 제한 표기 없음)" })), "누구나");
+  assert.equal(condLine(it({ cond_line: "15,000원 이상 주문 · ID당 1일 1회", audience: "누구나" })), "15,000원 이상 주문 · ID당 1일 1회");
   assert.equal(condLine(it({ audience: "누구나(우리동네GS 앱 이용자)" })), "우리동네GS 앱 이용자");
   assert.equal(condLine(it({ audience: "비씨카드 또는 NH농협카드 개인 신용·체크카드 결제자" })), "비씨카드 또는 NH농협카드 개인 신용·체크카드 결제자");
   assert.equal(condLine(it({ audience: null })), "조건은 원문에서 확인");
   assert.equal(condLine(it({ audience_label: "원문에 없음" })), "조건은 원문에서 확인");
 });
 
-test("원래가 → 할인가 — 원문에 가격이 있으면 그 값, 없으면 할인율로 만든 예시라고 표시", () => {
-  assert.deepEqual(priceOf(it({ benefit: "붕어빵 1,000→700원, 구운란 1,300→1,000원" })), { from: 1000, to: 700, real: true });
-  assert.deepEqual(priceOf(it({ brand: "메가MGC커피", benefit: "아메리카노 30% 할인", pct: 30 })), { from: 4500, to: 3200, real: false });
-  assert.equal(priceOf(it({ sl: "1+1", pct: 50, benefit: "1+1" })), null);
-  assert.equal(priceOf(it({ sl: "증정", pct: null, benefit: "쇼핑백 증정" })), null);
+test("원래가 → 할인가 — 허브 가격 칸이 먼저, 옛 스냅샷이면 혜택 글에서. 원문에 없으면 지어내지 않는다", () => {
+  assert.deepEqual(priceOf(it({ price_from: 7400, price_to: 4900, benefit: "1,000→700원" })), { from: 7400, to: 4900 });
+  assert.equal(priceOf(it({ price_from: null, price_to: null, benefit: "붕어빵 1,000→700원" })), null);   // 허브가 「한 쌍 아님」으로 본 글
+  assert.deepEqual(priceOf(it({ benefit: "붕어빵 1,000→700원, 구운란 1,300→1,000원" })), { from: 1000, to: 700 });
+  assert.equal(priceOf(it({ brand: "메가MGC커피", benefit: "아메리카노 30% 할인", pct: 30 })), null);
   assert.equal(priceOf(it({ benefit: "700→1,000원 인상", pct: null, sl: "혜택" })), null);
 });
 

@@ -9,7 +9,11 @@ import { daysOf, isPopup, pctOf } from "./pull";
  */
 
 /** 스냅샷에는 있지만 HubItem 타입에 아직 없는 칸(hub_sync FIELDS 12/14) */
-export type DamoaItem = HubItem & { brand?: string | null; pct?: number | null; weak?: number | null; undated?: number | null };
+export type DamoaItem = HubItem & {
+  brand?: string | null; pct?: number | null; weak?: number | null; undated?: number | null;
+  /** 12/18 설문 결론 반영 칸(hub_api_regions.md §7) — 원문에 적힌 것만, 없으면 null */
+  cond_line?: string | null; price_from?: number | null; price_to?: number | null;
+};
 
 export type Cat = "food" | "cafe" | "cvs" | "fashion" | "beauty" | "culture" | "popup" | "etc";
 /** 설문 「먼저 보고 싶은 순서」 — 음식 40% · 카페 21% · 편의점 12% · 패션 8%. 그 뒤는 점수가 낮아 임시 순서 */
@@ -112,28 +116,29 @@ export function shortLine(i: DamoaItem, max = 26): string {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
-/** 조건 한 줄(설문 안 쓰는 이유 1위 「조건이 복잡해서」 12명) — 대상 글에서 괄호 설명을 걷고 짧게 */
+/** 조건 한 줄(설문 안 쓰는 이유 1위 「조건이 복잡해서」 12명) — 허브가 원문에서 뽑은 cond_line 이 먼저, 없으면 대상 글에서 괄호 설명을 걷고 짧게.
+ *  「조건 없음」이라고는 쓰지 않는다 — 못 읽은 것일 수 있다(§7) */
 export function condLine(i: DamoaItem, max = 44): string {
+  const own = (i.cond_line ?? "").trim();
+  if (own) return own;
   const raw = (i.audience_label ?? i.audience ?? "").trim();
   if (!raw || raw === "원문에 없음") return "조건은 원문에서 확인";
   const inner = /\(([^)]+)\)/.exec(raw)?.[1] ?? "";
   let t = raw.replace(/\([^)]*\)/g, "").replace(/^전국\s*[·,]?\s*/, "").trim();
-  if (/^(누구나|전체|제한 없음|전국|)$/.test(t)) t = inner && !/없음|미표기/.test(inner) ? inner : "누구나 · 따로 조건 없음";
+  if (/^(누구나|전체|제한 없음|전국|)$/.test(t)) t = inner && !/없음|미표기/.test(inner) ? inner : "누구나";
   t = t.replace(/\s+/g, " ");
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
-export interface Price { from: number; to: number; /** 원문에 있던 가격인가 — 아니면 할인율로 만든 예시 */ real: boolean }
-const EXAMPLE_BASE: Record<Cat, number> = { food: 12000, cafe: 4500, cvs: 3000, fashion: 39000, beauty: 18000, culture: 15000, popup: 10000, etc: 10000 };
+export interface Price { from: number; to: number }
 const won = (s: string) => Number(s.replace(/,/g, ""));
-/** 원래가 → 할인가(설문 13 : 5). 원문 혜택 글에 「1,000→700원」이 있으면 그 값, 없으면 할인율로 만든 예시(허브에 가격 칸이 없다) */
+/** 원래가 → 할인가(설문 13 : 5). 허브의 price_from · price_to(원문에 한 쌍만 있을 때)가 먼저, 옛 스냅샷이면 혜택 글의 「1,000→700원」.
+ *  가격이 원문에 없으면 그리지 않는다 — 할인율로 예시 가격을 지어내지 않는다(§7) */
 export function priceOf(i: DamoaItem): Price | null {
+  if (typeof i.price_from === "number" && typeof i.price_to === "number" && i.price_to < i.price_from) return { from: i.price_from, to: i.price_to };
+  if (i.price_from !== undefined) return null;
   const m = /(\d{1,3}(?:,\d{3})+|\d{3,})\s*원?\s*(?:→|->)\s*(\d{1,3}(?:,\d{3})+|\d{3,})\s*원/.exec(i.benefit ?? "");
-  if (m && won(m[2]) < won(m[1])) return { from: won(m[1]), to: won(m[2]), real: true };
-  const p = pct(i);
-  if (p == null || p < 5 || p > 95 || /^(1\+1|2\+1|무료)$/.test(heroOf(i))) return null;
-  const from = EXAMPLE_BASE[catOf(i)];
-  return { from, to: Math.round((from * (100 - p)) / 100 / 100) * 100, real: false };
+  return m && won(m[2]) < won(m[1]) ? { from: won(m[1]), to: won(m[2]) } : null;
 }
 export const wonText = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
