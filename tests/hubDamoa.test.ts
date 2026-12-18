@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  atShort, byCat, capBrand, catOf, condLine, dayShort, heroOf, isWeak, mockPool, openCount, priceOf, shortLine, sortNotes, splitUrls, stuText, tileOf, topRow, untilText, urgText, weekRows,
+  atShort, byCat, capBrand, catOf, condLine, dayShort, heroOf, isWeak, mockPool, openCount, priceOf, shortLine, sortNotes, meterText, nearLine, nearMap, SPOTS, splitUrls, stuText, tileOf, topRow, untilText, urgText, weekRows,
   type DamoaItem, type DamoaNote,
 } from "../src/app/dashboard/admin/hub/damoaCalc";
 
@@ -117,4 +117,27 @@ test("메모 — 열린 것 먼저 · 최근에 고친 것 먼저, 근거는 올
   assert.equal(atShort("2026-12-18T05:30:00+00:00"), "12/18 14:30");
   assert.equal(atShort(null), "");
   assert.deepEqual(splitUrls("다모아로 (자동 · 근거 https://x.slack.com/archives/C1/p1)").map((p) => p.url), [false, true, false]);
+});
+
+test("내 주변 — 앱 응답의 가까운 매장으로 줄을 채우고 지점 · 거리를 붙인다", () => {
+  const a = it({ brand: "GS25", one: "GS25 도시락 1+1", sl: "1+1" }), b = it({ brand: "스타벅스", one: "스타벅스 1+1", sl: "1+1" });
+  const c = it({ brand: "맥도날드", one: "맥도날드 30% 할인" }), d = it({ brand: "동네가게", one: "동네가게 30% 할인" });
+  const app = [
+    { id: String(b.id), store_state: "near", near_store: { name: "경북대점", m: 87.4, lat: 35.89, lng: 128.61 } },
+    { id: String(a.id), store_state: "near", near_store: { name: " ", m: 1240 } },
+    { id: String(c.id), store_state: "none", near_store: null },
+    { id: String(d.id), store_state: "unknown", near_store: null },
+    { id: "x", store_state: "near", near_store: { name: "거리 없음" } },
+  ];
+  const near = nearMap(app);
+  assert.deepEqual([...near.keys()], [String(b.id), String(a.id)]);
+  assert.deepEqual(topRow([a, b, c, d], "near", 6, near).map((i) => i.id), [b.id, a.id]);      // 앱이 준 차례 · 매장 없는 브랜드는 빠진다
+  assert.equal(nearLine(near.get(String(b.id))), "경북대점 · 90m");
+  assert.equal(nearLine(near.get(String(a.id))), "1.2km");                                     // 지점 이름이 비면 거리만
+  assert.equal(nearLine(undefined), null);
+  assert.deepEqual([meterText(4), meterText(109), meterText(995), meterText(1000), meterText(2960)], ["10m", "110m", "1000m", "1.0km", "3.0km"]);
+  assert.deepEqual(topRow([a, b, c, d], "near", 6).map((i) => i.id), [a.id, b.id, c.id]);       // 못 받았으면 흔한 브랜드로 대신
+  assert.deepEqual(topRow([a, b, c, d], "near", 6, new Map()).map((i) => i.id), [a.id, b.id, c.id]);
+  assert.equal(nearMap(null).size, 0);
+  assert.ok(SPOTS.every((s) => s.lat > 33 && s.lat < 39 && s.lng > 124 && s.lng < 132) && new Set(SPOTS.map((s) => s.key)).size === SPOTS.length);
 });
