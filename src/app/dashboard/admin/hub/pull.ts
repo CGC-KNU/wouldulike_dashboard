@@ -80,8 +80,27 @@ export function isStudent(i: HubItem): boolean {
   const aud = i.audience ?? "";
   return (STUDENT.test(aud) && !STUDENT_NOT.test(aud)) || /학생증|학생 인증|재학/.test(i.verify_method ?? "");
 }
-/** 끌림 가산 — 같은 부류 안에서 대학생 대상을 일반 20대 · 청년 대상보다 위로(부류 몫 30 보다 작게 — 부류 순서는 그대로) */
-export const STUDENT_PULL = 14;
+/** 끌림 가산 — 같은 부류 안에서 대학생 대상을 일반 20대 · 청년 대상보다 위로(부류 몫 30 보다 작게 — 부류 순서는 그대로).
+ *  12/18 지인 설문 v4(완료 18명): 「대학생 전용가」 top3 는 3명뿐 — 할인 폭(30% 이상 +6 · 50% 이상 +12)보다 작게 14 → 5 */
+export const STUDENT_PULL = 5;
+/** 기간 표기 없음 감점 — 12/18 설문 v4 「기간 미상 40% > 기간 표시 30%」(14:4)라 6 → 2 */
+export const NO_PERIOD_DROP = 2;
+
+/** 크게 보여 줄 할인 폭 표기(12/18) — 백엔드 big 칸, 옛 백엔드면 배지(sl)가 값(20% · 1+1 · 무료 · 3,000원)일 때만. 갈래 이름(증정 · 혜택)은 null */
+const BIG_VALUE = /^(\d{1,2}%|[12]\+1|무료|\d[\d,]*(\.\d)?만?원)$/;
+export function bigOf(i: Pick<HubItem, "big" | "sl">): string | null {
+  if (i.big !== undefined) return i.big || null;
+  const sl = (i.sl ?? "").trim();
+  return BIG_VALUE.test(sl) ? sl : null;
+}
+/** 조건 한 줄(12/18) — 백엔드 cond_line(원문에 적힌 것만). 없으면 "" — 화면이 지어내지 않는다 */
+export const condLine = (i: Pick<HubItem, "cond_line">) => (i.cond_line ?? "").trim();
+const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
+/** 「7,400원 → 4,900원」(12/18) — 원래 가격 · 할인 가격이 둘 다 있고 내려갔을 때만. 아니면 "" */
+export function priceLine(i: Pick<HubItem, "price_from" | "price_to">): { from: string; to: string } | null {
+  const a = i.price_from, b = i.price_to;
+  return typeof a === "number" && typeof b === "number" && a > b && b > 0 ? { from: won(a), to: won(b) } : null;
+}
 
 /** 세기 글에서 할인율 — 「63%」 「최대 50%」 */
 export function pctOf(sl: string | null | undefined): number | null {
@@ -147,7 +166,7 @@ export function pull(i: HubItem, c: PullCtx = {}): number {
   if (pct != null) p += pct >= 50 ? 12 : pct >= 30 ? 6 : 0;
   const d = daysOf(i);
   if (d != null && d >= 0) p += d <= 3 ? 12 : d <= 7 ? 6 : 0;
-  if (noPeriod(i)) p -= 6;
+  if (noPeriod(i)) p -= NO_PERIOD_DROP;
   if (c.hasLogo) p += 10;
   if (i.image) p += 14;   // 12/11 사진이 있는 혜택이 소재로 더 끌림 — 큰 카드 · 타일로 먼저
   if (isPopup(i)) p += DAEGYEONG(i) ? POPUP_PULL_NEAR : POPUP_PULL_FAR;   // 12/12 팝업 · 굿즈 — 대구 · 대구경북 +15, 그 밖 +5

@@ -6,7 +6,7 @@ import { focusRing } from "../_shared/ui";
 import type { HubItem } from "./hubApi";
 import type { HubLink, LinkKind } from "./pull";
 import { UsedBadge, UsedButton } from "./Used";
-import { audLabel, daysOf, dominant, heroCaption, imageCredit, imageMode, inkFor, isPopup, isStudent, isUrgent, copyLine, heroText, linksOf, NAVY, powTier, noPeriod, periodText, popupLine, TOPIC_COLOR } from "./pull";
+import { audLabel, bigOf, condLine, daysOf, dominant, heroCaption, imageCredit, imageMode, inkFor, isPopup, isStudent, isUrgent, copyLine, heroText, linksOf, NAVY, powTier, periodText, popupLine, priceLine, TOPIC_COLOR } from "./pull";
 
 /**
  * 허브 쇼케이스(1211 v2) — 피처 카드. 12/13 대학생 · 20대 칸의 작은 갈래(팝업 · 할인 · 기타) 격자가 이 카드를 촘촘히 쓴다(가로 갤러리 · 중간 타일은 없앰).
@@ -16,6 +16,9 @@ import { audLabel, daysOf, dominant, heroCaption, imageCredit, imageMode, inkFor
  * 「소재로 쓰기」는 카드에 올리거나 포커스가 들어올 때 나오는 아이콘 셋(카피 · 링크 · PNG), 터치 화면에선 늘 보인다.
  * 12/14 링크: 「원문」 하나이던 자리를 대표 링크(link_best)로 — 쿠폰 · 신청은 카드에 늘 보이는 주 버튼, 상세 · 원문은 아이콘.
  * PNG 에는 아이콘(data-noexport)을 빼고 사진 + 패널 전체를 담는다(html-to-image, 이미 있는 의존성).
+ * 12/18 지인 설문 v4(완료 18명) 결론 반영 — 틀(#467 사진 4:5 · 아래 글 패널)은 그대로:
+ *   혜택(할인 폭)은 크게 · 브랜드는 작게(15:3), 조건 한 줄(안 쓰는 이유 1위 「조건이 복잡해서」 12/18), 원래 가격 → 할인 가격,
+ *   기간 표기 없는 혜택도 다른 카드와 같은 무게로(기간 미상 40% > 기간 표시 30%, 14:4). 조건 · 가격은 원문에 있을 때만 나온다.
  */
 
 export type ShowRow = HubItem & { kids: HubItem[]; isNew: boolean };
@@ -213,7 +216,7 @@ function PeriodBadge({ it, big }: { it: HubItem; big?: boolean }) {
   const urgent = isUrgent(it) && (d == null || d >= 0);
   const size = big ? "px-2.5 py-1 text-[12.5px]" : "px-2 py-[3px] text-[11.5px]";
   if (urgent) return <span className={`inline-flex shrink-0 items-center rounded-full bg-[#FDECEC] font-extrabold tabular-nums text-[#B91C1C] [:root[data-theme=dark]_&]:bg-red-400/15 [:root[data-theme=dark]_&]:text-red-200 ${size}`}>{d === 0 ? "오늘 마감" : `D-${d}`}</span>;
-  return <span className={`inline-flex shrink-0 items-center rounded-full bg-gray-100 font-bold tabular-nums text-gray-600 ${size} ${noPeriod(it) ? "italic" : ""}`}>{periodText(it)}</span>;
+  return <span className={`inline-flex shrink-0 items-center rounded-full bg-gray-100 font-bold tabular-nums text-gray-600 ${size}`}>{periodText(it)}</span>;
 }
 
 function Badges({ it }: { it: ShowRow }) {
@@ -228,16 +231,42 @@ function Badges({ it }: { it: ShowRow }) {
   );
 }
 
-/** 혜택 크기 칩(사진 카드) — 브랜드 색 */
+/** 혜택 크기 칩(사진 카드) — 브랜드 색. 12/18 할인 폭 값(20% · 1+1 · 무료 · 금액)이면 크게, 갈래 이름(증정 · 혜택)이면 예전 크기 */
 function HeroChip({ it, color, big }: { it: HubItem; color: string; big?: boolean }) {
   const { bg, ink } = inkFor(color);
   const hero = (it.sl || "혜택").trim();
   const cap = heroCaption(it);
+  const strong = bigOf(it) != null;
   return (
     <span style={{ backgroundColor: bg, color: ink }}
-      className={`inline-flex shrink-0 items-baseline gap-1 rounded-[8px] font-extrabold leading-none tracking-[-0.02em] tabular-nums ${big ? "px-3 py-2 text-[26px]" : "px-1.5 py-[4px] text-[13px]"}`}>
-      {hero}{cap && <span className={big ? "text-[14px]" : "text-[10px]"}>{cap}</span>}
+      className={`inline-flex shrink-0 items-baseline gap-1 rounded-[8px] font-extrabold leading-none tracking-[-0.02em] tabular-nums ${big ? "px-3 py-2 text-[26px]" : strong ? "px-2 py-[5px] text-[19px]" : "px-1.5 py-[4px] text-[13px]"}`}>
+      {hero}{cap && <span className={big ? "text-[14px]" : strong ? "text-[11px]" : "text-[10px]"}>{cap}</span>}
     </span>
+  );
+}
+
+/** 원래 가격 → 할인 가격 · 조건 한 줄(12/18) — 원문에 있을 때만. 둘 다 없으면 아무것도 안 그린다 */
+function Terms({ it, big }: { it: HubItem; big?: boolean }) {
+  const price = priceLine(it), cond = condLine(it);
+  if (!price && !cond) return null;
+  const size = big ? "text-[13.5px]" : "text-[11px]";
+  return (
+    <>
+      {price && (
+        <span className={`flex min-w-0 items-baseline gap-1 tabular-nums ${size}`}>
+          <s className="shrink-0 font-medium text-gray-400">{price.from}</s>
+          <span aria-hidden="true" className="shrink-0 text-gray-400">→</span>
+          <b className="truncate font-extrabold text-gray-900">{price.to}</b>
+          <span className="sr-only">원래 가격 {price.from}, 할인 가격 {price.to}</span>
+        </span>
+      )}
+      {cond && (
+        <span title={cond} className={`flex min-w-0 items-baseline gap-1 ${size}`}>
+          <span className="shrink-0 font-bold text-gray-400">조건</span>
+          <span className="truncate font-semibold text-gray-700">{cond}</span>
+        </span>
+      )}
+    </>
   );
 }
 
@@ -297,12 +326,14 @@ function PhotoCard({ it, logo, color, big, open, index, onOpen }: { it: ShowRow;
             className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[18px] focus-visible:after:ring-[3px] focus-visible:after:ring-inset focus-visible:after:ring-periwinkle">
             <span className={`block overflow-hidden font-bold leading-[1.35] tracking-[-0.02em] text-gray-900 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] ${big ? "text-[17px] sm:text-[22px]" : "text-[13px]"}`}>{it.one}</span>
           </button>
+          <Terms it={it} big={big} />
           {popupLine(it) && <span className={`block truncate font-semibold text-gray-600 ${big ? "text-[13.5px]" : "text-[11px]"}`}>{popupLine(it)}</span>}
           {aud !== "원문에 없음" && <span className={`block truncate font-medium text-gray-500 ${big ? "text-[13.5px]" : "text-[11px]"}`}>대상 {aud}</span>}
           <UsedBadge it={it} className="relative z-10 self-start" />
+          {/* 브랜드는 작게(12/18) — 로고 · 이름을 한 단계 줄이고 색을 낮춘다 */}
           <span className={`mt-auto flex min-w-0 items-center gap-1.5 ${big ? "pt-2" : "pt-1"}`}>
-            <Mark it={it} src={logo} size={big ? 22 : 16} />
-            <b className={`min-w-0 flex-1 truncate font-bold text-gray-700 ${big ? "text-[13px]" : "text-[11px]"}`}>{org}</b>
+            <Mark it={it} src={logo} size={big ? 18 : 14} />
+            <span className={`min-w-0 flex-1 truncate font-semibold text-gray-500 ${big ? "text-[12px]" : "text-[10.5px]"}`}>{org}</span>
             <PeriodBadge it={it} big={big} />
           </span>
           <CardCta it={it} shape={big ? "big" : "card"} />
@@ -322,7 +353,7 @@ const POW_CHIP: Record<1 | 2 | 3, string> = {
 };
 
 /**
- * 압축형 카드(12/13) — 사진 없는 카드. 가로로 긴 타일: 왼쪽 로고/이니셜(38px), 오른쪽 혜택 칩(세기 등급 색) · 새로 · 팝업 칩,
+ * 압축형 카드(12/13) — 사진 없는 카드. 가로로 긴 타일: 왼쪽 로고/이니셜(12/18 38 → 30px, 브랜드는 작게), 오른쪽 혜택 칩(세기 등급 색 · 할인 폭 값이면 크게) · 새로 · 팝업 칩,
  * 제목 2줄, 장소 · 브랜드와 기간(D-day) 한 줄. 높이는 사진 카드의 1/3 안팎. 누르면 상세 펼침(사진 카드와 같다)
  */
 function CompactCard({ it, logo, open, index, onOpen }: { it: ShowRow; logo?: string; open: boolean; index: number; onOpen: () => void }) {
@@ -333,19 +364,20 @@ function CompactCard({ it, logo, open, index, onOpen }: { it: ShowRow; logo?: st
     <article style={{ animationDelay: `${index * 50}ms` }}
       className={`hub-rise group relative overflow-hidden rounded-[12px] border bg-white transition-[box-shadow,border-color] duration-200 hover:shadow-[0_10px_28px_-20px_rgba(5,0,114,0.5)] ${open ? "border-periwinkle ring-[3px] ring-periwinkle/70 ring-offset-2 ring-offset-[rgb(var(--bg))]" : "border-gray-200 hover:border-gray-300"}`}>
       <div ref={face} className="flex h-full items-start gap-2.5 bg-white p-2.5">
-        <Mark it={it} src={logo} size={38} />
+        <Mark it={it} src={logo} size={30} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-1 pr-0 [@media(hover:none)]:pr-[120px]">
-            <span className={`inline-flex shrink-0 items-baseline rounded-[7px] px-1.5 py-[3px] text-[12px] font-extrabold leading-none tracking-[-0.02em] tabular-nums ${POW_CHIP[powTier(it.s)]}`}>{heroText(it)}</span>
+            <span className={`inline-flex shrink-0 items-baseline rounded-[7px] font-extrabold leading-none tracking-[-0.02em] tabular-nums ${bigOf(it) != null ? "px-2 py-[4px] text-[16px]" : "px-1.5 py-[3px] text-[12px]"} ${POW_CHIP[powTier(it.s)]}`}>{heroText(it)}</span>
             <Badges it={it} />
           </span>
           <button type="button" onClick={onOpen} aria-expanded={open}
             className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[12px] focus-visible:after:ring-[3px] focus-visible:after:ring-inset focus-visible:after:ring-periwinkle">
             <span className="block overflow-hidden text-[13px] font-bold leading-[1.35] tracking-[-0.02em] text-gray-900 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]">{it.one}</span>
           </button>
+          <Terms it={it} />
           <UsedBadge it={it} className="relative z-10 self-start" />
           <span className="mt-auto flex min-w-0 items-center gap-1.5">
-            <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-gray-600">{where ? `${where} · ${org}` : org}</span>
+            <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold text-gray-500">{where ? `${where} · ${org}` : org}</span>
             <PeriodBadge it={it} />
           </span>
           <CardCta it={it} shape="compact" />

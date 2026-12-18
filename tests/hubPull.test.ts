@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HubItem, HubUsed } from "../src/app/dashboard/admin/hub/hubApi";
-import { linksOf, cleanChannel, contrast, copyLine, councilOnly, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, heroCaption, heroText, foldSub, powTier, imageCredit, imageMode, inkFor, isStudent, KIND_LABEL, kindOf, pctOf, pull, SUB_LABEL, subOf, SUBS, TIER_LABEL, tierOf } from "../src/app/dashboard/admin/hub/pull";
+import { bigOf, condLine, priceLine, NO_PERIOD_DROP, STUDENT_PULL, linksOf, cleanChannel, contrast, copyLine, councilOnly, hasUsed, isPopup, popupLine, lastUsed, localDay, usedBadge, usedLine, USED_CHANNELS, dominant, heroCaption, heroText, foldSub, powTier, imageCredit, imageMode, inkFor, isStudent, KIND_LABEL, kindOf, pctOf, pull, SUB_LABEL, subOf, SUBS, TIER_LABEL, tierOf } from "../src/app/dashboard/admin/hub/pull";
 
 /** 허브 끌림(1211) — 끌림 점수 · 세 칸 나누기 · 브랜드 색 대비. 데이터는 지어낸 것이다 */
 
@@ -307,4 +307,25 @@ test("링크 — 대표는 link_best, 갈래는 쿠폰 · 상세 · 원문, 원�
   assert.deepEqual(linksOf({ source_url: null }), { main: null, subs: [] });
   assert.equal(linksOf({ source_url: "javascript:alert(1)", link_best: "javascript:alert(1)" }).main, null);
   assert.equal(linksOf({ source_url: "글 주소 없음" }).main, null);
+});
+
+test("12/18 설문 v4 카드 칸 — 할인 폭 표기 · 조건 한 줄 · 원래 가격 → 할인 가격(원문에 있을 때만)", () => {
+  // 백엔드 big 칸이 먼저, 옛 백엔드면 배지(sl)가 값일 때만
+  assert.equal(bigOf({ big: "20%", sl: "20%" }), "20%");
+  assert.equal(bigOf({ big: null, sl: "20%" }), null);
+  for (const sl of ["20%", "1+1", "2+1", "무료", "3,000원", "1.5만원"]) assert.equal(bigOf({ sl }), sl);
+  for (const sl of ["증정", "혜택", "응모", "팝업", ""]) assert.equal(bigOf({ sl }), null);
+  // 조건 · 가격은 화면이 만들지 않는다 — 칸이 없으면 빈 값
+  assert.equal(condLine({ cond_line: " 1인 1회 " }), "1인 1회");
+  assert.equal(condLine({ cond_line: null }), "");
+  assert.equal(condLine({}), "");
+  assert.deepEqual(priceLine({ price_from: 7400, price_to: 4900 }), { from: "7,400원", to: "4,900원" });
+  assert.equal(priceLine({ price_from: 4900, price_to: 7400 }), null);
+  assert.equal(priceLine({ price_from: 7400, price_to: null }), null);
+  assert.equal(priceLine({}), null);
+  // 대학생 가산은 할인 폭 가산보다 작게 · 기간 표기 없음 감점은 작게
+  const base = { kind: "leisure" as const, s: 76, audience: "20대" };
+  assert.ok(pull(item({ ...base, sl: "30%" })) > pull(item({ ...base, sl: "10%", student: true })));
+  assert.ok(pull(item({ ...base, sl: "30%", student: true })) > pull(item({ ...base, sl: "30%" })));
+  assert.ok(STUDENT_PULL < 6 && NO_PERIOD_DROP <= 2);
 });
