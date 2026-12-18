@@ -73,7 +73,7 @@ export interface HubItem {
   /** 사용한 소재 기록(1211, 백엔드 #251) — 없으면 칸이 없다 */
   used?: HubUsed[];
   // 백엔드가 읽을 때마다 센다(1211) — 앱 공개 읽기(/api/hub/app/items/)와 같은 정렬 점수 · 같은 「대상」 글
-  /** 정렬 점수: 우리 매장 1000 + 단계(1 600 · 2 450 · 3 300 · 4 150 · narrow 0) + 대학생 15 + 세기 몫(1단계는 급한 혜택 +15/+8 · 위끝+10, 2~4단계는 마감 3일 이내 +9 · 위끝). 클수록 위 */
+  /** 정렬 점수(백엔드 astro/hub.py rank 한곳) — 우리 매장 → 단계 1~4 → 단계 안(세기 · 급함 · 브랜드 선호 · 12/18 설문 v4: 음식 · 카페 · 편의점 묶음 가산 · 할인 폭 비례 가산 · 대학생 +3 · 기간 미상 -3) → far 는 단계 맨 뒤. 클수록 위 */
   rank?: number;
   /** 오늘(KST) 기준 마감까지 남은 날 — 스냅샷 dday 는 올린 때 기준이라 낡는다 */
   days_left?: number | null;
@@ -94,7 +94,7 @@ export interface HubItem {
   // 부류(1211 wt/leisure, hub_api_regions.md §1) — 없으면 pull.ts kindOf 가 출처 · 분야로 짐작
   /** leisure 문화·여가(할인 · 무료 · 문화) · public 공공(장학 · 지원금 · 취창업) */
   kind?: "leisure" | "public" | null;
-  /** 대상이 대학생이면 누구나(학우 · 재학 · 학생증 인증 · 학과 층) — 같은 단계 안에서 일반 20대 · 청년 대상보다 위(백엔드 rank +15). 12/13 학생회 제휴는 false */
+  /** 대상이 대학생이면 누구나(학우 · 재학 · 학생증 인증 · 학과 층) — 같은 단계 안에서 일반 20대 · 청년 대상보다 위(백엔드 rank +3, 12/18 설문 v4 로 15 → 3). 12/13 학생회 제휴는 false */
   student?: boolean | null;
   /** 혜택 4단계(12/13, 백엔드 hub.tier) — 1 대학생 · 20대 · 브랜드 + 팝업 · 2 캠퍼스 · 지역 · 3 학생회 · 4 공공 · 지원사업. 없으면 pull.ts tierOf 가 짐작 */
   tier?: 1 | 2 | 3 | 4 | null;
@@ -115,6 +115,17 @@ export interface HubItem {
   popup?: boolean | null;
   /** 팝업일 때만. brand 운영 브랜드 · addr 장소 주소 · goods 굿즈 판매 · reserve 입장 예약 · gift 현장 증정 · venue 장소 이름 · region_by 지역 근거 */
   popup_info?: HubPopupInfo | null;
+  // 12/18 지인 설문 v4 결론(완료 18명) → 카드용 칸(백엔드 #278). 원문에 없으면 null, 옛 백엔드면 칸이 없다
+  /** 카테고리 묶음 키 — food 음식 · cafe 카페 · cvs 편의점 · play · life · subscription · youth */
+  group?: "food" | "cafe" | "cvs" | "play" | "life" | "subscription" | "youth" | null;
+  /** 크게 보여 줄 할인 폭 표기(「20%」 · 「1+1」 · 「무료」 · 「3,000원」). 「증정 · 응모」 같은 갈래 이름이면 null */
+  big?: string | null;
+  big_kind?: "pct" | "bogo" | "free" | "amount" | null;
+  /** 조건 한 줄(최소 금액 · 결제수단 · 가입 · 학생증 · 횟수 · 한도 · 선착순 중 원문에 적힌 것만) */
+  cond_line?: string | null;
+  /** 원래 가격 → 할인 가격(정수 원) — 원문에 한 쌍만 있을 때 */
+  price_from?: number | null;
+  price_to?: number | null;
 }
 
 export interface HubPopupInfo {

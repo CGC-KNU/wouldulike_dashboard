@@ -705,7 +705,7 @@ function Period({ it }: { it: HubItem }) {
     : isUrgent(it) ? [d === 0 ? "오늘 마감" : `D-${d}`, "urgent", until ? `${until}까지` : ""]
       : it.status === "예정" ? ["곧 열림", "warn", it.apply_from ? `${md(it.apply_from)} 오픈` : ""]
         : it.status === "상시" ? ["상시", "neutral", ""]
-          : noPeriod(it) ? ["기간 표기 없음", "warn", "원문 확인 필요"]
+          : noPeriod(it) ? ["기간 표기 없음", "neutral", "원문 확인 필요"]   // 12/18 설문 v4: 기간 미상도 다른 혜택과 같은 무게로(경고색 뺌)
             : [d != null ? `D-${d}` : "받는 중", "neutral", until ? `${until}까지` : ""];
   return (
     <span className="flex flex-col items-end text-right">
