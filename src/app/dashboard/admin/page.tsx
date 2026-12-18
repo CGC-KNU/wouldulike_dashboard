@@ -63,7 +63,6 @@ import CommandPalette from "./_shared/CommandPalette";
 import AppRail from "./_shared/AppRail";
 import AppBar from "./_shared/AppBar";
 import HeaderTools from "./_shared/HeaderTools";
-import { TOOLS, slackUrl, type ToolKey } from "@/lib/satellite";
 import { useSatelliteStatus, navBadges } from "./_shared/useSatelliteStatus";
 import ProbeSubTabs from "./probe/ProbeSubTabs";
 import { probeGroupOf, probeGroups } from "./probe/nav";
@@ -2644,14 +2643,9 @@ export default function AdminHomePage() {
   const railItems = availableProducts.filter((p) => p.ready).map((p) => ({ key: p.key, name: p.name })); // 무엇을 · 어떤 순서로 보일지는 apps.tsx
   const railBadge = (k: string) => (k === "astro" ? (satStatus?.billing?.unpaid ?? 0) + (satStatus?.leads?.stale ?? 0)
     : k === "probe" && satStatus?.probe ? satStatus.probe.due + satStatus.probe.held : 0);
-  const libraCtx = {
-    channelUrl: slackUrl(TOOLS[(selectedProduct ?? "libra") as ToolKey] ?? TOOLS.libra),
-    channel: (TOOLS[(selectedProduct ?? "libra") as ToolKey] ?? TOOLS.libra).slack.channel,
-    context: selectedProduct ? `${PRODUCTS.find((p) => p.key === selectedProduct)?.name ?? ""} · ${TABS.find((x) => x.key === activeTab)?.label ?? ""}` : "메인",
-  };
-  /** 위쪽 줄 가운데(‹ › · 검색 · 리브라) + 검색 창 — 메인 · 툴 공통 (1121) */
+  /** 위쪽 줄 가운데(‹ › · 검색) + 검색 창 — 메인 · 툴 공통 (1121) */
   const palette = <CommandPalette tabs={PRODUCTS.flatMap((p) => p.tabs.map((t) => ({ key: t, label: TABS.find((x) => x.key === t)?.label ?? t, product: p.name }))).filter((t) => visibleTabs.some((v) => v.key === t.key))} go={go} />;
-  const headerTools = <HeaderTools libra={libraCtx} />;
+  const headerTools = <HeaderTools />;
   const rail = availableProducts.length > 1 ? (
     <>
     <AppRail items={railItems} active={selectedProduct} onHome={backToProducts} onSelect={(k) => selectProduct(k as Product)} badge={railBadge}
