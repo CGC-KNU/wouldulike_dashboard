@@ -98,16 +98,6 @@ function readGroups(): Record<string, boolean> {
   try { return JSON.parse(localStorage.getItem(GROUPS_KEY) ?? "{}") as Record<string, boolean>; } catch { return {}; }
 }
 
-/** 하단 도크 — 앱의 탭바처럼 툴을 바꾼다 (민열님 0911: "하단에서 우주라이크 앱처럼 툴을 고를 수 있으면"). */
-export interface ToolDock {
-  tools: { key: string; name: string }[];
-  active: string;
-  onSwitch: (key: string) => void;
-  onHome: () => void;
-  /** "리브라랑 대화하기" — 이 툴의 슬랙 채널을 열고 `@Libra [화면]` 을 클립보드에 넣는다 (민열님 0911). */
-  libra?: { channelUrl: string; channel: string; context: string };
-}
-
 const NAV_ICON: Record<string, typeof IconBuildingStore> = {
   "astro-home": IconHome,
   "astro-notices": IconBell,
@@ -210,7 +200,6 @@ export default function ToolShell({
   onSelect,
   onBack,
   user,
-  dock,
   badges = {},
   children,
 }: {
@@ -220,7 +209,6 @@ export default function ToolShell({
   onSelect: (key: string) => void;
   onBack?: () => void;
   user: { name: string; role: string };
-  dock?: ToolDock;
   /** 사이드바 배지 — "지금 막힌 것" 수. 애딧 콘솔의 "캠페인 관리 39 · 정산 관리 3" 차용. */
   badges?: Record<string, number>;
   children: ReactNode;
@@ -232,15 +220,15 @@ export default function ToolShell({
     setGroups((g) => { const next = { ...g, [key]: open }; try { localStorage.setItem(GROUPS_KEY, JSON.stringify(next)); } catch { /* 무시 */ } return next; });
   };
   return (
-    <div className={`grid grid-cols-1 md:grid-cols-[52px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)] gap-0 md:gap-4 xl:gap-6 items-start ${dock ? "pb-24" : ""}`}>
+    <div className={`grid grid-cols-1 md:grid-cols-[52px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)] gap-0 md:gap-4 xl:gap-6 items-start pb-24 md:pb-8`}>
       <aside className="md:sticky md:top-16 bg-white/70 backdrop-blur-xl rounded-[18px] border border-white/60 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_16px_40px_-28px_rgba(5,0,114,0.35)] overflow-hidden">
         {/* 제품 표시 + 메인(런처)으로 돌아가기 — 폰에서는 위에 '메인으로'가 이미 있어 숨기고 메뉴줄만 남긴다 (0929) */}
-        <div className="hidden md:block px-3 pt-3 pb-2 border-b border-black/[0.05]">
+        <div className="hidden md:block px-3 md:max-xl:px-1 pt-3 pb-2 border-b border-black/[0.05]">
           {onBack ? (
             <button
               type="button"
               onClick={onBack}
-              className={`w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-gray-50 ${focusRing}`}
+              className={`w-full flex items-center md:max-xl:justify-center gap-2 rounded-lg px-2 md:max-xl:px-0 py-1.5 text-left hover:bg-gray-50 ${focusRing}`}
             >
               <ToolIcon k={product.key} />
               <span className="min-w-0 md:max-xl:hidden">
@@ -281,7 +269,7 @@ export default function ToolShell({
                       onClick={() => toggleGroup(n.key, !open)}
                       aria-expanded={open}
                       aria-controls={`nav-group-${n.key}`}
-                      className={`hidden md:flex w-full items-center gap-2.5 h-9 px-3 rounded-[10px] text-[13px] font-semibold whitespace-nowrap transition-[background-color,color] duration-150 ${focusRing} ${inside && !open ? "text-navy" : "text-gray-600"} hover:bg-navy/[0.05] hover:text-gray-900`}
+                      className={`hidden md:flex w-full items-center md:max-xl:justify-center gap-2.5 h-9 px-3 md:max-xl:px-0 rounded-[10px] text-[13px] font-semibold whitespace-nowrap transition-[background-color,color] duration-150 ${focusRing} ${inside && !open ? "text-navy" : "text-gray-600"} hover:bg-navy/[0.05] hover:text-gray-900`}
                     >
                       <GIcon size={18} stroke={1.75} className={inside ? "text-navy" : "text-gray-400"} aria-hidden="true" />
                       <span className="md:max-xl:sr-only">{n.label}</span>
@@ -314,72 +302,9 @@ export default function ToolShell({
 
       <main className="min-w-0 mt-4 md:mt-0">{children}</main>
 
-      {dock && <Dock {...dock} />}
     </div>
   );
 }
-
-/**
- * 하단 도크. 유리 알약 하나에 앱 아이콘이 나란히. 활성 툴은 아이콘 아래 점.
- * 아이콘은 앱판(네이비 면) 그대로라 런처와 같은 얼굴이다. 누르면 그 툴의 첫 화면.
- */
-/** 앱 아이콘(/satellite/<key>_app.svg)이 있는 툴. 그 밖의 제품은 도크에서 기호로 그린다. */
-const SATELLITE_KEYS = new Set(["papillon", "astro", "hubble", "aether", "probe", "castor", "orbit", "libra"]);
-
-export function Dock({ tools, active, onSwitch, onHome, libra }: ToolDock) {
-  const [copied, setCopied] = useState(false);
-  async function talk() {
-    if (!libra) return;
-    // 슬랙 링크는 본문을 미리 채우지 못한다. 대신 태그+맥락을 복사해 두고 채널을 연다 — 붙여넣고 질문만 쓰면 된다.
-    try { await navigator.clipboard.writeText(`@Libra [${libra.context}] `); setCopied(true); setTimeout(() => setCopied(false), 2400); } catch { /* 무시 */ }
-    window.open(libra.channelUrl, "_blank", "noreferrer");
-  }
-  return (
-    /* 폰에서는 도크가 화면보다 넓다(툴 5개 + 런처 + 리브라 = 약 420px).
-       예전에는 가운데 정렬만 해서 양끝이 잘려 나갔다 — 왼쪽 '전체'와 오른쪽 '리브라랑 대화'가 반씩 잘렸다.
-       이제 화면 폭을 넘지 않게 묶고 그 안에서 가로로 민다. 데스크톱에서는 넘칠 일이 없어 그대로다. */
-    <nav aria-label="툴 바꾸기" className="lg:hidden fixed left-0 right-0 bottom-4 z-30 flex justify-center px-3 pointer-events-none">
-      <ul className="pointer-events-auto inline-flex items-end gap-1 px-2 py-1.5 rounded-[22px] bg-white/70 backdrop-blur-2xl saturate-150 border border-white/70 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_24px_48px_-24px_rgba(5,0,114,0.5)] max-w-full overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <li className="shrink-0">
-          <button type="button" onClick={onHome} aria-label="런처" className={`group flex flex-col items-center w-[52px] sm:w-14 py-1 rounded-2xl transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-95 ${focusRing}`}>
-            <span className="w-10 h-10 rounded-[12px] bg-white border border-black/[0.06] flex items-center justify-center text-navy shadow-sm"><IconLayoutGrid size={18} stroke={2} aria-hidden="true" /></span>
-            <span className="text-[10px] font-semibold text-gray-500 mt-1">전체</span>
-          </button>
-        </li>
-        <li aria-hidden="true" className="w-px h-8 bg-black/[0.08] mx-1 mb-3 shrink-0" />
-        {tools.map((t) => {
-          const on = t.key === active;
-          return (
-            <li key={t.key} className="shrink-0">
-              <button type="button" onClick={() => onSwitch(t.key)} aria-current={on ? "page" : undefined} aria-label={`${t.name}${on ? " (현재)" : ""}`} className={`group flex flex-col items-center w-[52px] sm:w-14 py-1 rounded-2xl transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-95 ${focusRing}`}>
-                {/* 세틀라이트 툴은 앱 아이콘, 그 밖의 제품(Drive 등)은 아이콘 파일이 없어 기호로 */}
-                {SATELLITE_KEYS.has(t.key) ? (
-                  <img src={`/satellite/${t.key}_app.svg`} alt="" width={40} height={40} className={`w-10 h-10 rounded-[12px] ${on ? "shadow-[0_8px_18px_-8px_rgba(5,0,114,0.7)] ring-2 ring-navy/20" : "opacity-80 group-hover:opacity-100"}`} aria-hidden="true" />
-                ) : (
-                  <span className={`w-10 h-10 rounded-[12px] bg-navy text-white flex items-center justify-center ${on ? "shadow-[0_8px_18px_-8px_rgba(5,0,114,0.7)] ring-2 ring-navy/20" : "opacity-80 group-hover:opacity-100"}`} aria-hidden="true"><IconFolder size={19} stroke={1.9} /></span>
-                )}
-                <span className={`text-[10px] font-semibold mt-1 ${on ? "text-navy" : "text-gray-500"}`}>{t.name}</span>
-              </button>
-            </li>
-          );
-        })}
-        {libra && (
-          <>
-            <li aria-hidden="true" className="w-px h-8 bg-black/[0.08] mx-1 mb-3 shrink-0" />
-            <li className="relative shrink-0">
-              <button type="button" onClick={talk} aria-label={`리브라랑 대화하기 — #${libra.channel} 에서 @Libra 태그`} className={`group flex flex-col items-center w-[64px] sm:w-[72px] py-1 rounded-2xl transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-95 ${focusRing}`}>
-                <span className="w-10 h-10 rounded-[12px] bg-[linear-gradient(135deg,#7FE9CB,#2BBE9B)] text-white flex items-center justify-center shadow-[0_8px_18px_-8px_rgba(18,131,106,0.75)]"><IconMessageChatbot size={19} stroke={1.9} aria-hidden="true" /></span>
-                <span className="text-[10px] font-semibold text-libra-deep mt-1 whitespace-nowrap">리브라랑 대화</span>
-              </button>
-              {copied && <span role="status" className="absolute -top-11 left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] font-semibold text-white bg-libra-deep rounded-lg px-2.5 py-1.5 shadow-lg">@Libra 태그 복사됨 · #{libra.channel} 에 붙여넣고 질문하세요</span>}
-            </li>
-          </>
-        )}
-      </ul>
-    </nav>
-  );
-}
-
 
 /** 사이드바 한 줄 — 묶음 안팎이 같은 모양이라 한 곳에서 그린다. */
 function NavLeaf({ n, on, badge, onSelect, nested }: { n: ToolNavItem; on: boolean; badge?: number; onSelect: (key: string) => void; nested?: boolean }) {

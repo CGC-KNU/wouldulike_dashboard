@@ -10,7 +10,7 @@ import FinanceExpense from "./finance/FinanceExpense";
 import CouponCodeTab from "./coupons/CouponCodeTab";
 import { canViewFinance } from "@/lib/finance/access";
 import { canIssueCouponCodes } from "@/lib/coupons/access";
-import ToolShell, { Dock } from "./_shared/ToolShell";
+import ToolShell from "./_shared/ToolShell";
 import AstroHome from "./astro/AstroHome";
 import BenefitApprovals from "./astro/BenefitApprovals";
 import CommunicationScreen from "@/components/communication/CommunicationScreen";
@@ -61,6 +61,7 @@ import "./castor/castor.css";
 import Launcher from "./_shared/Launcher";
 import CommandPalette from "./_shared/CommandPalette";
 import AppRail from "./_shared/AppRail";
+import AppBar from "./_shared/AppBar";
 import HeaderTools from "./_shared/HeaderTools";
 import { TOOLS, slackUrl, type ToolKey } from "@/lib/satellite";
 import { useSatelliteStatus, navBadges } from "./_shared/useSatelliteStatus";
@@ -2640,7 +2641,7 @@ export default function AdminHomePage() {
   if (activeTab === "playroom") return <Playroom onBack={backToProducts} />;
 
   /* ─── 왼쪽 앱 레일 (1121 민열님: 슬랙처럼 왼쪽에) — lg 이상에서만 보인다. 메인 · 툴 어디서든 같은 자리 ─── */
-  const railItems = availableProducts.filter((p) => p.ready && p.key !== "orbit" && p.key !== "atlas").map((p) => ({ key: p.key, name: p.name })); // Drive 는 레일 앱들 맨 아래(AppRail ORDER 마지막)
+  const railItems = availableProducts.filter((p) => p.ready).map((p) => ({ key: p.key, name: p.name })); // 무엇을 · 어떤 순서로 보일지는 apps.tsx
   const railBadge = (k: string) => (k === "astro" ? (satStatus?.billing?.unpaid ?? 0) + (satStatus?.leads?.stale ?? 0)
     : k === "probe" && satStatus?.probe ? satStatus.probe.due + satStatus.probe.held : 0);
   const libraCtx = {
@@ -2652,25 +2653,24 @@ export default function AdminHomePage() {
   const palette = <CommandPalette tabs={PRODUCTS.flatMap((p) => p.tabs.map((t) => ({ key: t, label: TABS.find((x) => x.key === t)?.label ?? t, product: p.name }))).filter((t) => visibleTabs.some((v) => v.key === t.key))} go={go} />;
   const headerTools = <HeaderTools libra={libraCtx} />;
   const rail = availableProducts.length > 1 ? (
+    <>
     <AppRail items={railItems} active={selectedProduct} onHome={backToProducts} onSelect={(k) => selectProduct(k as Product)} badge={railBadge}
       user={{ name: me.display_name || me.username, title: me.title, role: me.department_label }} />
+      <AppBar items={railItems} active={selectedProduct} onHome={backToProducts} onSelect={(k) => selectProduct(k as Product)} badge={railBadge} />
+    </>
   ) : null;
 
   /* ─── 제품 선택 화면 (대시보드 진입점) — 런처 ─── */
   if (!selectedProduct) {
     return (
-      <div className={rail ? "lg:pl-[64px]" : ""}>
+      <div className={rail ? "md:pl-[64px]" : ""}>
         {rail}
         {palette}
         {headerTools}
         <Launcher
-          available={availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub" && p.key !== "campaign").map((p) => p.key as ToolKey)}
-          extras={availableProducts.filter((p) => p.ready && (p.key === "hub" || p.key === "campaign" || p.key === "drive")).map((p) => ({ key: p.key, name: p.name, subtitle: p.subtitle, description: p.description }))}
           userName={me.display_name || me.username}
           username={me.username}
           userTitle={me.title}
-          onSelect={(key) => selectProduct(key as Product)}
-          onPlayroom={() => selectProduct("playroom")}
           status={satStatus}
           onGo={go}
         />
@@ -2689,12 +2689,12 @@ export default function AdminHomePage() {
   const showProductPicker = availableProducts.length > 1;
 
   return (
-    <div className={rail ? "lg:pl-[64px]" : ""}>
+    <div className={rail ? "md:pl-[64px]" : ""}>
     {rail}
     {palette}
     {headerTools}
     <div className="px-4 pt-4 pb-20 max-w-6xl mx-auto">
-      <div className={`flex items-center justify-between mb-3 px-1 ${rail ? "lg:hidden" : ""}`}>
+      <div className={`flex items-center justify-between mb-3 px-1 ${rail ? "hidden" : ""}`}>
         {showProductPicker ? (
           <button
             onClick={backToProducts}
@@ -2724,7 +2724,7 @@ export default function AdminHomePage() {
       </div>
 
       {showProductPicker && (
-        <p className={`text-[10px] font-semibold text-periwinkle uppercase tracking-widest mb-1 px-1 ${rail ? "lg:hidden" : ""}`}>
+        <p className={`text-[10px] font-semibold text-periwinkle uppercase tracking-widest mb-1 px-1 ${rail ? "md:hidden" : ""}`}>
           {productMeta.name} · {productMeta.subtitle}
         </p>
       )}
@@ -2737,18 +2737,18 @@ export default function AdminHomePage() {
       {/* Polaris 방향 지도 — 툴 사이드바 없이 레일 · 위쪽 줄 사이 전체 화면 (민열님 1122) */}
       {/* 허브(1209) — 시안대로 레일 · 위쪽 줄 사이 전체 화면 */}
       {selectedProduct === "hub" && activeTab === "hub" && (
-        <div className="fixed inset-x-0 lg:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
+        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
           <Hub />
         </div>
       )}
       {/* 캠페인(1213) — 허브처럼 레일 · 위쪽 줄 사이 전체 화면. 아윤 보드를 세틀라이트 화면으로 다시 그린다(같은 데이터) */}
       {selectedProduct === "campaign" && activeTab === "campaign" && (
-        <div className="fixed inset-x-0 lg:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
+        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
           <CampaignBoard />
         </div>
       )}
       {selectedProduct === "polaris" && activeTab === "polaris-map" && (
-        <div className="fixed inset-x-0 lg:left-[64px] top-11 bottom-0 z-20 bg-[#f7f5ee]">
+        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-[76px] md:bottom-0 z-20 bg-[#f7f5ee]">
           <PolarisMap full />
         </div>
       )}
@@ -2757,22 +2757,6 @@ export default function AdminHomePage() {
 
       {/* Satty 축소판 — 툴 안에서도 같이 산다. 도크 옆(폰에서는 도크 위)에 36px. 런처와 같은 기분 규칙 (민열님 0919). */}
       {showProductPicker && <Satty size="sm" status={satStatus} weekItems={weekIssues.items.length} onGo={go} />}
-
-      {/* 0913 민열님: 파피용·에테르에서도 하단 도크가 떠야 한다. 셸(화면 생김새)은 그대로 두고
-          떠 있는 도크만 따로 얹는다 — ToolShell 을 쓰는 Astro·Probe·Castor 는 셸 안에서 이미 그린다. */}
-      {showProductPicker && (selectedProduct === "papillon" || selectedProduct === "aether") && (
-        <Dock
-          tools={availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub" && p.key !== "campaign").map((p) => ({ key: p.key, name: p.name }))}
-          active={selectedProduct}
-          onSwitch={(key) => selectProduct(key as Product)}
-          onHome={backToProducts}
-          libra={{
-            channelUrl: slackUrl(TOOLS[selectedProduct as ToolKey] ?? TOOLS.libra),
-            channel: (TOOLS[selectedProduct as ToolKey] ?? TOOLS.libra).slack.channel,
-            context: `${productMeta.name} · ${productTabs.find((t) => t.key === activeTab)?.label ?? ""}`,
-          }}
-        />
-      )}
 
       {activeTab && activeTab !== "satellite" && selectedProduct === "aether" && (
         <ProductShell
@@ -2805,16 +2789,6 @@ export default function AdminHomePage() {
           onBack={showProductPicker ? backToProducts : undefined}
           badges={navBadges(satStatus)}
           user={{ name: me.display_name || me.username, role: me.department_label }}
-          /* 도크는 ToolShell 을 쓰는 Astro·Probe·Castor·Atlas 안에서만. Papillon·Aether 화면은 그대로 둔다(0913 재민님 복원 존중). */
-          dock={showProductPicker ? {
-            /* 0913 민열님: 도크에 Papillon·Aether 도 뜨게. 도크는 '툴 갈아타기'용이라 세틀라이트 다섯이 다 있어야 한다.
-               (Drive 는 세틀라이트 툴이 아니라 런처에서만 연다.) 눌러서 넘어간 화면은 각자의 셸을 그대로 쓴다. */
-            tools: availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub" && p.key !== "campaign").map((p) => ({ key: p.key, name: p.name })),
-            active: selectedProduct,
-            onSwitch: (key) => selectProduct(key as Product),
-            onHome: backToProducts,
-            libra: { channelUrl: slackUrl(TOOLS[selectedProduct as ToolKey] ?? TOOLS.libra), channel: (TOOLS[selectedProduct as ToolKey] ?? TOOLS.libra).slack.channel, context: `${productMeta.name} · ${productTabs.find((t) => t.key === activeTab)?.label ?? ""}` },
-          } : undefined}
         >
           {/* Astro: 영업 */}
           {activeTab === "restaurants" && <RestaurantsTab />}
