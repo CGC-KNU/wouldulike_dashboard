@@ -13,6 +13,8 @@ export type DamoaItem = HubItem & {
   brand?: string | null; pct?: number | null; weak?: number | null; undated?: number | null;
   /** 12/18 설문 결론 반영 칸(hub_api_regions.md §7) — 원문에 적힌 것만, 없으면 null */
   cond_line?: string | null; price_from?: number | null; price_to?: number | null;
+  /** 묶음 키(food · cafe · cvs · play · life · subscription · youth) · 카드에 크게 보일 할인 폭(「20%」 「1+1」, 갈래 이름뿐이면 null) */
+  group?: string | null; big?: string | null;
 };
 
 export type Cat = "food" | "cafe" | "cvs" | "fashion" | "beauty" | "culture" | "popup" | "etc";
@@ -28,6 +30,8 @@ const brandOf = (i: DamoaItem) => (i.brand ?? i.provider ?? i.org ?? "").trim();
 
 export function catOf(i: DamoaItem): Cat {
   if (isPopup(i)) return "popup";
+  // 허브가 준 묶음(§7)이 음식 · 카페 · 편의점이면 그대로 — 앱이 받는 묶음과 같게. 나머지(문화 · 쇼핑 · 구독)는 설문 카테고리로 더 잘게 나눈다
+  if (i.group === "food" || i.group === "cafe" || i.group === "cvs") return i.group;
   const b = brandOf(i), text = `${b} ${i.one ?? ""}`;
   if (CVS.test(b)) return "cvs";
   if (i.topic === "식음료") return CAFE.test(b) ? "cafe" : "food";
@@ -107,7 +111,7 @@ export function weekRows(pool: DamoaItem[], today: string, n = 6): DamoaItem[] {
 }
 
 /** 카드의 큰 글자 — 「50%」 「1+1」 「무료」. 세기 글이 약하면(혜택 · 추첨) 그대로 */
-export const heroOf = (i: DamoaItem) => (i.sl ?? "").trim() || "혜택";
+export const heroOf = (i: DamoaItem) => (i.big ?? "").trim() || (i.sl ?? "").trim() || "혜택";
 /** 한 줄 문구(설문 짧은 한 줄 12 : 6) — 브랜드 이름으로 시작하면 떼고, 「· 기한 미확인」 같은 꼬리도 뗀다 */
 export function shortLine(i: DamoaItem, max = 26): string {
   const b = brandOf(i);

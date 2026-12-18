@@ -23,6 +23,9 @@ test("카테고리 — 편의점 · 카페 · 음식 · 패션 · 뷰티 · 문�
   assert.equal(catOf(it({ brand: "메가박스", topic: "문화여가" })), "culture");
   assert.equal(catOf(it({ brand: "아트박스", topic: "팝업·굿즈", popup: true })), "popup");
   assert.equal(catOf(it({ brand: "Notion", topic: "학습" })), "etc");
+  // 허브 묶음 칸(§7)이 있으면 음식 · 카페 · 편의점은 그대로 따른다
+  assert.equal(catOf(it({ brand: "교촌치킨", group: "cafe" })), "cafe");
+  assert.equal(catOf(it({ brand: "무신사", topic: "패션뷰티", group: "life" })), "fashion");
 });
 
 test("목업에 쓰는 것 — 게시 중인 전국 브랜드 혜택만, 약한 것(추첨 · 응모)은 뒤로", () => {
@@ -63,6 +66,7 @@ test("한 줄 문구 · 조건 한 줄", () => {
   assert.equal(shortLine(it({ brand: "배스킨라빈스", one: "배스킨라빈스 성탄 케이크 예약 최대 30% 혜택 · 기한 미확인" })), "성탄 케이크 예약 최대 30% 혜택");
   assert.ok(shortLine(it({ one: "가".repeat(60) }), 20).endsWith("…"));
   assert.equal(heroOf(it({ sl: " 1+1 " })), "1+1");
+  assert.equal(heroOf(it({ sl: "혜택", big: "3,000원" })), "3,000원");
   assert.equal(condLine(it({ audience: "전국 누구나 (구매 대상 제한 표기 없음)" })), "누구나");
   assert.equal(condLine(it({ cond_line: "15,000원 이상 주문 · ID당 1일 1회", audience: "누구나" })), "15,000원 이상 주문 · ID당 1일 1회");
   assert.equal(condLine(it({ audience: "누구나(우리동네GS 앱 이용자)" })), "우리동네GS 앱 이용자");
