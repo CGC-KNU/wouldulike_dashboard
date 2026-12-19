@@ -64,6 +64,8 @@ export interface HubItem {
   // hub_view.decorate
   s: number;
   sl: string;
+  /** 백엔드가 원문과 견줘 고친 배지 글자(12/20) — 있으면 sl 대신 쓴다 */
+  badge?: string | null;
   lv: HubLevel;
   where: string;
   one: string;
@@ -181,13 +183,17 @@ export function pickGeo(g: HubGeo | null | undefined, d: { geo?: HubGeo | null; 
   return geo || sources ? { ...geo, sources } : null;
 }
 
+/** 금액 배지가 판매가 · 경품 금액이던 것(유니클로 「4만원」)을 백엔드가 고친 글자로 바꿔 쓴다. 칸이 없는 옛 응답은 그대로 */
+export const withBadge = <T extends { sl: string; badge?: string | null }>(items: T[]): T[] =>
+  items.map((i) => (i.badge && i.badge !== i.sl ? { ...i, sl: i.badge } : i));
+
 /** 스냅샷 전체. 못 읽으면 null. 출처 요약은 geo 문서 → 스냅샷 counts.sources 순으로 */
 export async function loadHub(): Promise<HubFeed | null> {
   try {
     const [r, g] = await Promise.all([fetch("/api/hub/items", { cache: "no-store" }), loadGeo()]);
     if (!r.ok) return null;
     const d = await r.json();
-    return { items: d.items ?? [], synced_at: d.synced_at ?? null, logos: d.logos ?? {}, geo: pickGeo(g, d) };
+    return { items: withBadge(d.items ?? []), synced_at: d.synced_at ?? null, logos: d.logos ?? {}, geo: pickGeo(g, d) };
   } catch {
     return null;
   }

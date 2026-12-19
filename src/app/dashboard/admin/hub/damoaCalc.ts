@@ -5,7 +5,7 @@ import { daysOf, isPopup, pctOf } from "./pull";
  * 허브 「다모아」(1218) — 앱 혜택 탭 목업이 쓰는 셈. 화면(Damoa.tsx)과 떼어 둔 순수 함수라 tests/hubDamoa.test.ts 가 돌린다.
  *
  * 목업의 혜택은 허브 스냅샷에서 「전국 브랜드 혜택」만 고른다 — 우리 매장 · 학생회 칸은 제휴 매장 실명을 피하려고 가상 예시(Damoa.tsx).
- * 순서 · 묶음의 근거는 지인 설문 v4.1(18명)과 12/13 노출 우선순위. 근거 글은 화면 오른쪽 「설계 근거」(백엔드 hub:damoa)에 있다.
+ * 순서 · 묶음의 근거는 지인 설문 v4.1(12/20, 29명)과 12/13 노출 우선순위. 근거 글은 화면 오른쪽 「설계 근거」(백엔드 hub:damoa)에 있다.
  */
 
 /** 스냅샷에는 있지만 HubItem 타입에 아직 없는 칸(hub_sync FIELDS 12/14) */
@@ -67,7 +67,7 @@ export function capBrand<T extends DamoaItem>(rows: T[], per: number): T[] {
 export type TopMode = "pick" | "near" | "hot" | "soon";
 /** 설문 「맨 위에 있으면 좋은 것」 — 맞춤 8 · 내 주변 3 · 인기 3 · 곧 끝남 3 */
 export const TOP_LABEL: Record<TopMode, string> = { pick: "오늘의 추천", near: "내 주변 혜택", hot: "지금 인기 있는 혜택", soon: "곧 끝나는 혜택" };
-export const TOP_VOTES: Record<TopMode, number> = { pick: 8, near: 3, hot: 3, soon: 3 };
+export const TOP_VOTES: Record<TopMode, number> = { pick: 10, near: 7, hot: 3, soon: 7 };
 /** 그 줄을 지금 무엇으로 채웠는지 — 맞춤 · 위치 · 클릭 데이터가 아직 없어 대신 쓴 기준을 숨기지 않는다 */
 export const TOP_HOW: Record<TopMode, string> = {
   pick: "취향 데이터 전이라 설문 1~3위(음식 · 카페 · 편의점)에서 할인 폭 큰 순",
@@ -135,7 +135,7 @@ export function topRow(pool: DamoaItem[], mode: TopMode, n = 6, near?: NearMap):
   return capBrand(rows, 1).slice(0, n);
 }
 
-/** 카테고리별 묶음(설문 14 : 4) — CATS 순서, 빈 묶음은 뺀다. 묶음 앞줄은 브랜드마다 하나(같은 행사를 채널별로 올린 글이 겹쳐 보이지 않게) */
+/** 카테고리별 묶음(설문 22 : 7) — CATS 순서, 빈 묶음은 뺀다. 묶음 앞줄은 브랜드마다 하나(같은 행사를 채널별로 올린 글이 겹쳐 보이지 않게) */
 export function byCat(pool: DamoaItem[], per = 1): { cat: Cat; rows: DamoaItem[]; total: number }[] {
   return CATS.map((cat) => {
     const all = pool.filter((i) => catOf(i) === cat);
@@ -154,7 +154,7 @@ export function weekRows(pool: DamoaItem[], today: string, n = 6): DamoaItem[] {
 
 /** 카드의 큰 글자 — 「50%」 「1+1」 「무료」. 세기 글이 약하면(혜택 · 추첨) 그대로 */
 export const heroOf = (i: DamoaItem) => (i.big ?? "").trim() || (i.sl ?? "").trim() || "혜택";
-/** 한 줄 문구(설문 짧은 한 줄 12 : 6) — 브랜드 이름으로 시작하면 떼고, 「· 기한 미확인」 같은 꼬리도 뗀다 */
+/** 한 줄 문구(설문 짧은 한 줄 16 : 13) — 브랜드 이름으로 시작하면 떼고, 「· 기한 미확인」 같은 꼬리도 뗀다 */
 export function shortLine(i: DamoaItem, max = 26): string {
   const b = brandOf(i);
   let t = (i.one ?? "").replace(/\s*·\s*(기한 미확인|소진 시까지|재고 소진 시)$/, "").trim();
@@ -162,7 +162,7 @@ export function shortLine(i: DamoaItem, max = 26): string {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
-/** 조건 한 줄(설문 안 쓰는 이유 1위 「조건이 복잡해서」 12명) — 허브가 원문에서 뽑은 cond_line 이 먼저, 없으면 대상 글에서 괄호 설명을 걷고 짧게.
+/** 조건 한 줄(설문 안 쓰는 이유 1위 「조건이 복잡해서」 29명 중 21명) — 허브가 원문에서 뽑은 cond_line 이 먼저, 없으면 대상 글에서 괄호 설명을 걷고 짧게.
  *  「조건 없음」이라고는 쓰지 않는다 — 못 읽은 것일 수 있다(§7) */
 export function condLine(i: DamoaItem, max = 44): string {
   const own = (i.cond_line ?? "").trim();
@@ -178,7 +178,7 @@ export function condLine(i: DamoaItem, max = 44): string {
 
 export interface Price { from: number; to: number }
 const won = (s: string) => Number(s.replace(/,/g, ""));
-/** 원래가 → 할인가(설문 13 : 5). 허브의 price_from · price_to(원문에 한 쌍만 있을 때)가 먼저, 옛 스냅샷이면 혜택 글의 「1,000→700원」.
+/** 원래가 → 할인가(설문 22 : 7). 허브의 price_from · price_to(원문에 한 쌍만 있을 때)가 먼저, 옛 스냅샷이면 혜택 글의 「1,000→700원」.
  *  가격이 원문에 없으면 그리지 않는다 — 할인율로 예시 가격을 지어내지 않는다(§7) */
 export function priceOf(i: DamoaItem): Price | null {
   if (typeof i.price_from === "number" && typeof i.price_to === "number" && i.price_to < i.price_from) return { from: i.price_from, to: i.price_to };
@@ -189,9 +189,9 @@ export function priceOf(i: DamoaItem): Price | null {
 export const wonText = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
 export type UrgMode = "today" | "dday" | "soon" | "first";
-/** 설문 급함 배지 — 오늘만 9 · D-3 4 · 마감 임박 3 · 선착순 2 */
+/** 설문 급함 배지 — 오늘만 13 · D-3 8 · 마감 임박 4 · 선착순 4 */
 export const URG_LABEL: Record<UrgMode, string> = { today: "오늘만", dday: "D-3", soon: "마감 임박", first: "선착순" };
-export const URG_VOTES: Record<UrgMode, number> = { today: 9, dday: 4, soon: 3, first: 2 };
+export const URG_VOTES: Record<UrgMode, number> = { today: 13, dday: 8, soon: 4, first: 4 };
 /** 마감 3일 안일 때만 배지. 「오늘만」은 당일에만 참이라 나머지 날은 D-n, 「선착순」은 수량 글이 있을 때만 */
 export function urgText(i: DamoaItem, mode: UrgMode): string | null {
   const d = daysOf(i);
@@ -204,7 +204,7 @@ export function urgText(i: DamoaItem, mode: UrgMode): string | null {
 
 export type StuMode = "school" | "student" | "id";
 /** 설문 학생 배지 — 경북대 한정 8 · 대학생 전용 7 · 학생증 인증 3 */
-export const STU_VOTES: Record<StuMode, number> = { school: 8, student: 7, id: 3 };
+export const STU_VOTES: Record<StuMode, number> = { school: 13, student: 11, id: 5 };
 export const stuText = (mode: StuMode, school = "경북대") => (mode === "school" ? `${school} 한정` : mode === "student" ? "대학생 전용" : "학생증 인증");
 
 /** 기간 글 — 「12/31까지」 「상시」 「기간 표기 없음」 */

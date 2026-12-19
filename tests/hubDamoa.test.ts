@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { withBadge } from "../src/app/dashboard/admin/hub/hubApi";
 import {
   atShort, byCat, capBrand, catOf, condLine, dayShort, heroOf, isWeak, mockPool, openCount, priceOf, shortLine, sortNotes, meterText, nearLine, nearMap, SPOTS, splitUrls, stuText, tileOf, topRow, untilText, urgText, weekRows,
   type DamoaItem, type DamoaNote,
@@ -140,4 +141,9 @@ test("내 주변 — 앱 응답의 가까운 매장으로 줄을 채우고 지�
   assert.deepEqual(topRow([a, b, c, d], "near", 6, new Map()).map((i) => i.id), [a.id, b.id, c.id]);
   assert.equal(nearMap(null).size, 0);
   assert.ok(SPOTS.every((s) => s.lat > 33 && s.lat < 39 && s.lng > 124 && s.lng < 132) && new Set(SPOTS.map((s) => s.key)).size === SPOTS.length);
+});
+
+test("백엔드가 고친 배지가 있으면 그것을 쓴다(12/20)", () => {
+  const [a, b, c] = withBadge([it({ sl: "4만원", badge: "20%" }), it({ sl: "1+1", badge: "1+1" }), it({ sl: "30%" })] as { sl: string; badge?: string | null }[]);
+  assert.deepEqual([a.sl, b.sl, c.sl], ["20%", "1+1", "30%"]);
 });
