@@ -14,7 +14,7 @@ import {
 /**
  * 허브 「다모아」(1218 민열님) — 앱 혜택 탭을 지금 근거대로 그리면 어떤 화면인지 눌러 보는 목업 + 그 근거 · 아직 확인할 것.
  *
- *   왼쪽 휴대폰: 틀은 민찬 「매거진 탭 종합 검수판 Rev.2」 안 C(학사력 띠 · 미션 한 줄 · 하단 탭 · 상세 시트), 순서 · 표시 방식은 지인 설문 v4.1(18명).
+ *   왼쪽 휴대폰: 틀은 민찬 「매거진 탭 종합 검수판 Rev.2」 안 C(학사력 띠 · 미션 한 줄 · 하단 탭 · 상세 시트), 순서 · 표시 방식은 지인 설문 v4.1(12/20, 29명).
  *     혜택은 허브 스냅샷의 전국 브랜드 혜택 그대로. 우리 매장 · 학생회 · 청년 칸은 제휴 매장 실명을 피하려고 가상 예시(「예시」 표시).
  *     화면 안 스크롤 · 카테고리 칩 · 카드 → 상세 시트(조건 한 줄 · 원래가 → 할인가 · 쿠폰 바로 받기 · 상세 보기 · 저장 · 공유) · 뒤로 가기가 실제로 돈다.
  *     외부 브랜드 사진은 쓰지 않는다(12/11) — 브랜드 머리글자 칸.
@@ -331,7 +331,7 @@ function Badges({ it, look }: { it: DamoaItem; look: Look }) {
   );
 }
 
-/** 맨 위 가로 카드 — 할인 폭이 가장 큰 글자(설문 혜택 강조 15 : 3) */
+/** 맨 위 가로 카드 — 할인 폭이 가장 큰 글자(설문 혜택 강조 23 : 6) */
 function BigCard({ it, look, onOpen, near }: { it: DamoaItem; look: Look; onOpen: () => void; near?: string | null }) {
   const price = look.price === "pair" ? priceOf(it) : null;
   return (
@@ -462,15 +462,15 @@ function Switches({ top, onTop, group, onGroup, look, onLook, spot, onSpot, near
     <section aria-label="바꿔 보기" className={`${surface} px-5 py-4`}>
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
         <h3 className="text-[14px] font-extrabold text-gray-900">바꿔 보기</h3>
-        <p className="text-[12px] text-gray-500">설문에서 갈렸거나 아직 안 정한 것 — 눌러서 휴대폰 화면을 비교합니다. 숫자는 지인 설문 v4.1(18명)에서 고른 사람 수.</p>
+        <p className="text-[12px] text-gray-500">설문에서 갈렸거나 아직 안 정한 것 — 눌러서 휴대폰 화면을 비교합니다. 숫자는 지인 설문 v4.1(12/20, 29명)에서 고른 사람 수.</p>
       </div>
       <div className="mt-3.5 space-y-2.5">
         <Seg label="맨 위" value={top} onChange={onTop} opts={(["pick", "near", "hot", "soon"] as TopMode[]).map((k) => [k, TOP_LABEL[k], String(TOP_VOTES[k])])} />
         {top === "near" && <Seg label="견본 자리" value={spot} onChange={onSpot} opts={SPOTS.map((s) => [s.key, s.label])} />}
-        <Seg label="목록 묶음" value={group} onChange={onGroup} opts={[["cat", "카테고리별", "14"], ["mc", "민찬 안 C 순서"]]} />
+        <Seg label="목록 묶음" value={group} onChange={onGroup} opts={[["cat", "카테고리별", "22"], ["mc", "민찬 안 C 순서"]]} />
         <Seg label="학생 배지" value={look.stu} onChange={(stu) => onLook({ ...look, stu })} opts={(["school", "student", "id"] as StuMode[]).map((k) => [k, stuText(k), String(STU_VOTES[k])])} />
         <Seg label="마감 배지" value={look.urg} onChange={(urg) => onLook({ ...look, urg })} opts={(["today", "dday", "soon", "first"] as UrgMode[]).map((k) => [k, URG_LABEL[k], String(URG_VOTES[k])])} />
-        <Seg label="가격 표기" value={look.price} onChange={(price) => onLook({ ...look, price })} opts={[["pair", "원래가 → 할인가", "13"], ["pct", "퍼센트만", "5"]]} />
+        <Seg label="가격 표기" value={look.price} onChange={(price) => onLook({ ...look, price })} opts={[["pair", "원래가 → 할인가", "22"], ["pct", "퍼센트만", "7"]]} />
       </div>
       <p className="mt-3 text-[11.5px] leading-relaxed text-gray-500">
         지금 맨 위 줄: {TOP_HOW[top]}.{nearState ? ` ${nearState}.` : ""} {group === "mc" ? "안 C 는 띠 → 미션 → 지금 → 이번 주 → 학생회 → 우리 매장 → 전국 → 청년 순서(12/13)." : "카테고리별은 음식 → 카페 → 편의점 → 패션 순서, 그 뒤는 임시."}
