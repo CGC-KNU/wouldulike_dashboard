@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { campaignPrefill, pickableCampaigns, type PrefillStore } from "../src/lib/coupons/campaignPrefill";
+import { campaignPrefill, campaignWindow, pickableCampaigns, type PrefillStore } from "../src/lib/coupons/campaignPrefill";
 import type { BoardCampaign, BoardStore } from "../src/app/dashboard/admin/campaign/campaignApi";
 
 const camp = (over: Partial<BoardCampaign>): BoardCampaign => ({
@@ -52,4 +52,11 @@ test("불러올 캠페인 — 끝난 것 · 지운 것 · 매장 없는 것은 �
     camp({ id: "now", start: "2026-12-20", end: "2026-12-28", links: l }),
   ], "2026-12-22");
   assert.deepEqual(list.map((c) => c.id), ["now", "late"]);
+});
+
+test("입력 기간 — 시작일 00:00 ~ 종료일 23:59, 이미 시작했으면 지금부터, 끝났거나 날짜가 이상하면 null", () => {
+  assert.deepEqual(campaignWindow({ start: "2026-12-24", end: "2026-12-31" }, "2026-12-22T13:05"), { start: "2026-12-24T00:00", end: "2026-12-31T23:59", fromNow: false });
+  assert.deepEqual(campaignWindow({ start: "2026-12-20", end: "2026-12-31" }, "2026-12-22T13:05"), { start: "2026-12-22T13:05", end: "2026-12-31T23:59", fromNow: true });
+  assert.equal(campaignWindow({ start: "2026-12-01", end: "2026-12-10" }, "2026-12-22T13:05"), null);
+  assert.equal(campaignWindow({ start: "", end: "2026-12-31" }, "2026-12-22T13:05"), null);
 });

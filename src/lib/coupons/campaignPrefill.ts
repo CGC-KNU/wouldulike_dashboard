@@ -5,6 +5,7 @@
  *   · 쿠폰 이름      = 캠페인명
  *   · 이번 코드 전용 혜택 = 참여 매장마다 보드에 적은 「쿠폰 혜택」(혜택) · 「사용 조건」(비고)
  *   · 혜택 칸이 빈 매장  = 평소 한정쿠폰이 있으면 그것으로 대상에 넣고, 없으면 「혜택 없음」으로 알린다
+ *   · 입력 기간          = 캠페인 시작일 00:00 ~ 종료일 23:59 (이미 시작한 캠페인은 지금부터)
  * 보드 매장 → 앱 매장 짝짓기는 보드 화면과 같은 규칙(matchSat)이고, 후보는 발급 창이 받은 제휴 매장(pool · others)뿐이다.
  * 보드는 고치지 않는다 — 읽기만 한다.
  */
@@ -64,4 +65,17 @@ export function campaignPrefill(c: BoardCampaign, boardStores: BoardStore[], sto
     else out.noBenefit.push(app.name);
   }
   return out;
+}
+
+/**
+ * 캠페인 기간 → 입력 기간(datetime-local 값). now 는 같은 꼴(「YYYY-MM-DDTHH:mm」)의 지금.
+ * 시작일이 지났으면 지금부터 연다 — 지난 시각으로 열면 예약 안내가 헷갈린다. 날짜가 이상하거나 이미 끝났으면 null.
+ */
+export function campaignWindow(c: Pick<BoardCampaign, "start" | "end">, now: string): { start: string; end: string; fromNow: boolean } | null {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!day.test(c.start ?? "") || !day.test(c.end ?? "")) return null;
+  const end = `${c.end}T23:59`;
+  const fromNow = `${c.start}T00:00` < now;
+  const start = fromNow ? now : `${c.start}T00:00`;
+  return end > start ? { start, end, fromNow } : null;
 }
