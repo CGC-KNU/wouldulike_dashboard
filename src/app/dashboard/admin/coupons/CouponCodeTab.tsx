@@ -14,7 +14,7 @@
  *      매장을 이번 코드에서만 다른 내용으로 준다. 매장 한정쿠폰은 바뀌지 않고 다른 이벤트에도 안 섞인다(백엔드가 이 코드
  *      쿠폰 종류에만 적는다).
  *   2-2. 캠페인에서 불러오기 (1222) — 세틀라이트 Campaign 보드의 캠페인을 고르면 쿠폰 이름 = 캠페인명,
- *      참여 매장의 쿠폰 혜택 · 사용 조건 = 전용 혜택, 입력 기간 = 캠페인 기간으로 채운다(@/lib/coupons/campaignPrefill).
+ *      참여 매장의 쿠폰 혜택 · 사용 조건 = 전용 혜택, 입력 기간 = 캠페인 기간, 지갑 분류 = 특별쿠폰으로 채운다(@/lib/coupons/campaignPrefill).
  *      보드는 읽기만 한다.
  *   4. 링크·QR (1216) — 목록의 코드마다 링크와 QR 이미지를 만든다(@/lib/coupons/codeLink).
  *      누르거나 찍으면 앱이 그 코드로 바로 받는다. 받는 규칙은 코드 그대로라 2차 비밀번호는 묻지 않는다.
@@ -604,7 +604,7 @@ function CampaignLoader({ value, onPick }: { value: string; onPick: (id: string,
   const list = ws ? pickableCampaigns(ws.campaigns) : [];
 
   return (
-    <Field label="캠페인에서 불러오기" hint="세틀라이트 Campaign 에 적은 캠페인명을 쿠폰 이름으로, 매장별 쿠폰 혜택 · 사용 조건을 아래 전용 혜택으로, 캠페인 기간을 입력 기간으로 채워요. 채운 뒤 고쳐도 돼요.">
+    <Field label="캠페인에서 불러오기" hint="세틀라이트 Campaign 에 적은 캠페인명을 쿠폰 이름으로, 매장별 쿠폰 혜택 · 사용 조건을 아래 전용 혜택으로, 캠페인 기간을 입력 기간으로 채우고, 지갑 분류는 특별쿠폰으로 바꿔요. 채운 뒤 고쳐도 돼요.">
       {err ? (
         <div className="flex items-center gap-2 text-[12.5px] text-red-600">{err}<Button size="sm" variant="ghost" onClick={() => void load()}>다시</Button></div>
       ) : (
@@ -705,6 +705,8 @@ export default function CouponCodeTab() {
     ];
     const p = campaignPrefill(c, ws.stores, stores, data?.limits.title_max ?? 50);
     setCampaignId(id);
+    // 캠페인 쿠폰은 학생회 쿠폰이 아니다 — 쿠폰함 「특별쿠폰」 묶음으로
+    setWallet("special");
     setTitle(p.title);
     const now = new Date();
     now.setSeconds(0, 0);
@@ -721,7 +723,7 @@ export default function CouponCodeTab() {
     if (p.missing.length) lines.push(`앱 제휴 매장에서 못 찾음 ${p.missing.length}곳: ${p.missing.join(", ")} — 아래 「매장 이름으로 찾아 넣기」로 직접 넣어 주세요.`);
     if (p.noBenefit.length) lines.push(`보드에 쿠폰 혜택이 비었고 평소 한정쿠폰도 없음 ${p.noBenefit.length}곳: ${p.noBenefit.join(", ")} — 넣으려면 아래에서 혜택을 적어 주세요.`);
     setCampaignNote({
-      head: `「${c.name}」(${periodLabel(c)})에서 전용 혜택 ${p.custom.length}곳${p.picked.length ? ` · 평소 한정쿠폰 ${p.picked.length}곳` : ""}을 채웠어요. ` +
+      head: `「${c.name}」(${periodLabel(c)})에서 전용 혜택 ${p.custom.length}곳${p.picked.length ? ` · 평소 한정쿠폰 ${p.picked.length}곳` : ""}을 채우고 지갑 분류를 특별쿠폰으로 바꿨어요. ` +
         (w ? `입력 기간은 ${w.fromNow ? "지금" : `${w.start.slice(5, 10).replace("-", "/")} 00:00`}부터 ${w.end.slice(5, 10).replace("-", "/")} 23:59까지예요.` : "입력 기간은 캠페인 날짜를 못 읽어 그대로 뒀어요."),
       lines,
     });
