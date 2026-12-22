@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { CODE_LINK_SOURCES, canLinkCode, couponCodeLink, couponCodeQrFileName, type CodeLinkSource } from "@/lib/coupons/codeLink";
+import PasswordDialog from "./PasswordDialog";
 import { campaignPrefill, campaignWindow, pickableCampaigns, type PrefillStore } from "@/lib/coupons/campaignPrefill";
 import { live, periodLabel, readWorkspace, type Workspace } from "../campaign/campaignApi";
 import { Button, Card, Chip, Empty, Field, Input, Notice, PageHeader, Segmented, Select, Skeleton, Table, Td, Th } from "../_shared/ui";
@@ -130,55 +131,6 @@ function fmtWhen(iso: string | null): string {
 
 async function readJson(res: Response): Promise<Record<string, unknown>> {
   return (await res.json().catch(() => ({}))) as Record<string, unknown>;
-}
-
-/* ─── 2차 비밀번호 창 ─── */
-function PasswordDialog({
-  title,
-  summary,
-  confirmLabel,
-  danger,
-  onCancel,
-  onConfirm,
-}: {
-  title: string;
-  summary: React.ReactNode;
-  confirmLabel: string;
-  danger?: boolean;
-  onCancel: () => void;
-  /** 실패하면 사람이 읽을 이유를 돌려준다 */
-  onConfirm: (password: string) => Promise<string | null>;
-}) {
-  const [pw, setPw] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-
-  const submit = async () => {
-    if (!pw) { setErr("2차 비밀번호를 입력해 주세요."); return; }
-    setBusy(true);
-    setErr("");
-    const fail = await onConfirm(pw);
-    setBusy(false);
-    if (fail) { setErr(fail); setPw(""); }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-        <h2 className="text-[16px] font-bold text-gray-900">{title}</h2>
-        <div className="mt-2 text-[13px] text-gray-600 leading-relaxed">{summary}</div>
-        <form className="mt-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-          <Field label="Houston 2차 비밀번호" error={err || undefined}>
-            <Input type="password" autoFocus autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} />
-          </Field>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>취소</Button>
-            <Button type="submit" variant={danger ? "danger" : "primary"} disabled={busy}>{busy ? "확인 중…" : confirmLabel}</Button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
 }
 
 /* ─── 링크·QR 창 ───

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { campaignPrefill, campaignWindow, pickableCampaigns, type PrefillStore } from "../src/lib/coupons/campaignPrefill";
+import { campaignCodes, campaignIssuePlan, campaignPrefill, campaignWindow, pickableCampaigns, type PrefillStore } from "../src/lib/coupons/campaignPrefill";
 import type { BoardCampaign, BoardStore } from "../src/app/dashboard/admin/campaign/campaignApi";
 
 const camp = (over: Partial<BoardCampaign>): BoardCampaign => ({
@@ -59,4 +59,42 @@ test("입력 기간 — 시작일 00:00 ~ 종료일 23:59, 이미 시작했으�
   assert.deepEqual(campaignWindow({ start: "2026-12-20", end: "2026-12-31" }, "2026-12-22T13:05"), { start: "2026-12-22T13:05", end: "2026-12-31T23:59", fromNow: true });
   assert.equal(campaignWindow({ start: "2026-12-01", end: "2026-12-10" }, "2026-12-22T13:05"), null);
   assert.equal(campaignWindow({ start: "", end: "2026-12-31" }, "2026-12-22T13:05"), null);
+});
+
+const LIM = { title_max: 50, benefit_title_max: 60, benefit_subtitle_max: 100, valid_days_max: 90 };
+
+test("캠페인 상세 예약 — 특별쿠폰 · 전부 지급 · 캠페인 매장만 · 캠페인 기간", () => {
+  const c = camp({ links: [{ storeId: "b1", coupon: "음료 무료", conditions: "포장 제외" }, { storeId: "b2", coupon: "" }] });
+  const plan = campaignIssuePlan(c, [bs("b1", "가게"), bs("b2", "한정있음")], [app(10, "가게"), app(11, "한정있음", "사이드 무료")], LIM, { now: "2026-12-23T10:00", validDays: 14 });
+  assert.equal(plan.problem, "");
+  assert.equal(plan.storeCount, 2);
+  assert.deepEqual(plan.body, {
+    wallet: "special", title: "겨울 방학 캠페인", select_count: 2, issue_all: true, valid_days: 14, max_entries: null,
+    start_at: "2026-12-24T00:00", end_at: "2026-12-31T23:59", restaurant_ids: [11], group_id: null, custom_only: false,
+    custom_benefits: [{ restaurant_id: 10, title: "음료 무료", subtitle: "포장 제외" }],
+  });
+});
+
+test("캠페인 상세 예약 — 전용 혜택만이면 custom_only, 줄 매장이 없거나 끝난 캠페인은 막는다", () => {
+  const only = campaignIssuePlan(camp({ links: [{ storeId: "b1", coupon: "A" }] }), [bs("b1", "가게")], [app(10, "가게")], LIM, { now: "2026-12-23T10:00", validDays: 14 });
+  assert.equal(only.body?.custom_only, true);
+  const none = campaignIssuePlan(camp({ links: [{ storeId: "b1", coupon: "" }] }), [bs("b1", "가게")], [app(10, "가게")], LIM, { now: "2026-12-23T10:00", validDays: 14 });
+  assert.match(none.problem, /매장이 없어요/);
+  assert.equal(none.body, null);
+  const ended = campaignIssuePlan(camp({ start: "2026-12-01", end: "2026-12-10", links: [{ storeId: "b1", coupon: "A" }] }), [bs("b1", "가게")], [app(10, "가게")], LIM, { now: "2026-12-23T10:00", validDays: 14 });
+  assert.match(ended.problem, /기간/);
+  const long = campaignIssuePlan(camp({ links: [{ storeId: "b1", coupon: "가".repeat(61) }] }), [bs("b1", "가게")], [app(10, "가게")], LIM, { now: "2026-12-23T10:00", validDays: 14 });
+  assert.match(long.problem, /60자/);
+});
+
+test("이 캠페인 코드 — 특별쿠폰이면서 쿠폰 이름이 캠페인명(잘린 이름)과 같은 것", () => {
+  const codes = [
+    { code: "A", title: "겨울 방학 캠페인", wallet: "special" },
+    { code: "B", title: "겨울 방학 캠페인", wallet: "student_council" },
+    { code: "C", title: "다른 캠페인", wallet: "special" },
+    { code: "D", title: "가".repeat(50), wallet: "special" },
+  ];
+  assert.deepEqual(campaignCodes(codes, camp({}), 50).map((x) => x.code), ["A"]);
+  assert.deepEqual(campaignCodes(codes, camp({ name: "가".repeat(60) }), 50).map((x) => x.code), ["D"]);
+  assert.deepEqual(campaignCodes(codes, camp({ name: " " }), 50), []);
 });

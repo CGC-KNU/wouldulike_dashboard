@@ -9,6 +9,7 @@ import {
 } from "./campaignApi";
 import { CampaignForm, CampaignDetail, StagePill } from "./CampaignPanels";
 import StoreDb from "./StoreDb";
+import { canIssueCouponCodes } from "@/lib/coupons/access";
 
 /**
  * Campaign — 아윤(Marketing Lead) 「연간 캠페인 보드」를 세틀라이트 화면으로(1213 민열님).
@@ -24,7 +25,7 @@ export const CAMPAIGN_BOARD_URL = "https://ayun-jeong.github.io/wouldulike-campa
 type View = "year" | "month" | "stores";
 type SatState = { stores: SatStore[]; available: boolean } | null;
 
-export default function CampaignBoard() {
+export default function CampaignBoard({ username }: { username?: string | null } = {}) {
   const [ws, setWs] = useState<Workspace | null>(null);
   const [err, setErr] = useState("");
   const [sat, setSat] = useState<SatState>(null);
@@ -188,6 +189,7 @@ export default function CampaignBoard() {
           onClose={() => setOpenId(null)}
           onEdit={() => setForm({ month: Number(opened.start.slice(5, 7)), edit: opened })}
           save={save}
+          canIssue={canIssueCouponCodes(username)}
         />
       )}
 
