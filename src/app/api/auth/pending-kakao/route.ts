@@ -11,5 +11,7 @@ import { cookies } from "next/headers";
 export async function GET() {
   const cookieStore = await cookies();
   const pending = cookieStore.get("pending_kakao_id")?.value;
-  return NextResponse.json({ ready: !!pending });
+  // 1222: 2단계는 앱 토큰(pending_staff_token)도 있어야 통과한다 — 그 전에 1단계를 지난 사람은 카카오부터 다시
+  const token = cookieStore.get("pending_staff_token")?.value;
+  return NextResponse.json({ ready: !!pending && !!token });
 }
