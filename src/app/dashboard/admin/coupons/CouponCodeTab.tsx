@@ -13,6 +13,8 @@
  *   2-1. 전용 혜택 (1221) — 매장마다 「이 코드에서만」 쓰는 혜택. 한정쿠폰이 없는 제휴 매장을 넣거나, 한정쿠폰이 있는
  *      매장을 이번 코드에서만 다른 내용으로 준다. 매장 한정쿠폰은 바뀌지 않고 다른 이벤트에도 안 섞인다(백엔드가 이 코드
  *      쿠폰 종류에만 적는다).
+ *   2-2. 캠페인에서 불러오기 (1222) — 세틀라이트 Campaign 보드의 캠페인을 고르면 쿠폰 이름 = 캠페인명,
+ *      참여 매장의 쿠폰 혜택 · 사용 조건 = 전용 혜택으로 채운다(@/lib/coupons/campaignPrefill). 보드는 읽기만 한다.
  *   4. 링크·QR (1216) — 목록의 코드마다 링크와 QR 이미지를 만든다(@/lib/coupons/codeLink).
  *      누르거나 찍으면 앱이 그 코드로 바로 받는다. 받는 규칙은 코드 그대로라 2차 비밀번호는 묻지 않는다.
  */
@@ -20,7 +22,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { CODE_LINK_SOURCES, canLinkCode, couponCodeLink, couponCodeQrFileName, type CodeLinkSource } from "@/lib/coupons/codeLink";
-import { Button, Card, Chip, Empty, Field, Input, Notice, PageHeader, Segmented, Skeleton, Table, Td, Th } from "../_shared/ui";
+import { campaignPrefill, pickableCampaigns, type PrefillStore } from "@/lib/coupons/campaignPrefill";
+import { live, periodLabel, readWorkspace, type Workspace } from "../campaign/campaignApi";
+import { Button, Card, Chip, Empty, Field, Input, Notice, PageHeader, Segmented, Select, Skeleton, Table, Td, Th } from "../_shared/ui";
 
 type Wallet = "student_council" | "special";
 type CodeState = "open" | "scheduled" | "closed";
@@ -586,6 +590,32 @@ function CustomBenefits({
   );
 }
 
+/* ─── 캠페인에서 불러오기 ───
+   세틀라이트 Campaign 보드(아윤 공유 DB)를 읽어 끝나지 않은 캠페인을 고르게 한다. 못 읽으면 이 칸만 안내하고 나머지는 그대로 쓴다. */
+function CampaignLoader({ value, onPick }: { value: string; onPick: (id: string, ws: Workspace) => void }) {
+  const [ws, setWs] = useState<Workspace | null>(null);
+  const [err, setErr] = useState("");
+  const load = useCallback(async () => {
+    setErr("");
+    try { setWs(live(await readWorkspace())); } catch { setErr("캠페인 보드를 불러오지 못했어요."); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const list = ws ? pickableCampaigns(ws.campaigns) : [];
+
+  return (
+    <Field label="캠페인에서 불러오기" hint="세틀라이트 Campaign 에 적은 캠페인명을 쿠폰 이름으로, 매장별 쿠폰 혜택 · 사용 조건을 아래 전용 혜택으로 채워요. 채운 뒤 고쳐도 돼요.">
+      {err ? (
+        <div className="flex items-center gap-2 text-[12.5px] text-red-600">{err}<Button size="sm" variant="ghost" onClick={() => void load()}>다시</Button></div>
+      ) : (
+        <Select aria-label="캠페인에서 불러오기" value={value} disabled={!ws} onChange={(e) => { if (ws && e.target.value) onPick(e.target.value, ws); }}>
+          <option value="">{!ws ? "불러오는 중…" : list.length ? "캠페인 고르기 (선택)" : "불러올 캠페인이 없어요"}</option>
+          {list.map((c) => <option key={c.id} value={c.id}>{c.name || "이름 없는 캠페인"} · {periodLabel(c)} · 매장 {c.links.length}곳</option>)}
+        </Select>
+      )}
+    </Field>
+  );
+}
+
 /* ─── 화면 ─── */
 export default function CouponCodeTab() {
   const [data, setData] = useState<ListResponse | null>(null);
@@ -611,6 +641,8 @@ export default function CouponCodeTab() {
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState<IssueCodeRow | null>(null);
   const [linking, setLinking] = useState<IssueCodeRow | null>(null);
+  const [campaignId, setCampaignId] = useState("");
+  const [campaignNote, setCampaignNote] = useState<{ head: string; lines: string[] } | null>(null);
 
   const load = useCallback(async () => {
     setLoadErr("");
@@ -662,6 +694,32 @@ export default function CouponCodeTab() {
   const subtitleMax = data?.limits.benefit_subtitle_max ?? 100;
   const storeName = (rid: number) =>
     pool.find((s) => s.restaurant_id === rid)?.name ?? others.find((s) => s.restaurant_id === rid)?.name ?? `매장 ${rid}`;
+
+  const fromCampaign = (id: string, ws: Workspace) => {
+    const c = ws.campaigns.find((x) => x.id === id);
+    if (!c) return;
+    const stores: PrefillStore[] = [
+      ...others.map((s) => ({ restaurant_id: s.restaurant_id, name: s.name, campus: s.campus, usual: null })),
+      ...pool.map((s) => ({ restaurant_id: s.restaurant_id, name: s.name, campus: s.campus, usual: { benefit: s.benefit, benefit_subtitle: s.benefit_subtitle } })),
+    ];
+    const p = campaignPrefill(c, ws.stores, stores, data?.limits.title_max ?? 50);
+    setCampaignId(id);
+    setTitle(p.title);
+    setCustom(p.custom);
+    // 캠페인 매장만 대상 — 혜택 칸이 빈 매장은 평소 한정쿠폰으로 넣는다
+    setScope("pick");
+    setPicked(new Set(p.picked));
+    setActiveGroupId(null);
+    setGroupNote("");
+    const lines: string[] = [];
+    if (p.titleCut) lines.push(`캠페인명이 길어 쿠폰 이름을 ${data?.limits.title_max ?? 50}자로 잘랐어요.`);
+    if (p.missing.length) lines.push(`앱 제휴 매장에서 못 찾음 ${p.missing.length}곳: ${p.missing.join(", ")} — 아래 「매장 이름으로 찾아 넣기」로 직접 넣어 주세요.`);
+    if (p.noBenefit.length) lines.push(`보드에 쿠폰 혜택이 비었고 평소 한정쿠폰도 없음 ${p.noBenefit.length}곳: ${p.noBenefit.join(", ")} — 넣으려면 아래에서 혜택을 적어 주세요.`);
+    setCampaignNote({
+      head: `「${c.name}」(${periodLabel(c)})에서 전용 혜택 ${p.custom.length}곳${p.picked.length ? ` · 평소 한정쿠폰 ${p.picked.length}곳` : ""}을 채웠어요. 입력 기간은 따로 정해 주세요.`,
+      lines,
+    });
+  };
 
   const validate = (): string => {
     if (!/^[A-Z0-9]{4,20}$/.test(normCode)) return "쿠폰 코드는 영문·숫자 4~20자로 써 주세요.";
@@ -727,6 +785,8 @@ export default function CouponCodeTab() {
     setCodeCheck(null);
     setMaxEntries("");
     setCustom([]);
+    setCampaignId("");
+    setCampaignNote(null);
     void load();
     return null;
   };
@@ -776,6 +836,13 @@ export default function CouponCodeTab() {
             {/* 2. 종류 */}
             <section className="grid gap-3">
               <p className="text-[13px] font-semibold text-gray-900">② 쿠폰 종류</p>
+              <CampaignLoader value={campaignId} onPick={fromCampaign} />
+              {campaignNote && (
+                <Notice tone={campaignNote.lines.length ? "amber" : "blue"} title="캠페인에서 불러왔어요">
+                  <p>{campaignNote.head}</p>
+                  {campaignNote.lines.map((t) => <p key={t} className="mt-1">{t}</p>)}
+                </Notice>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="지갑 분류" hint="쿠폰함에서 어느 묶음에 들어갈지">
                   <Segmented<Wallet>
