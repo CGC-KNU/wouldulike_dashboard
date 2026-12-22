@@ -6,6 +6,8 @@ export async function GET() {
   cookieStore.delete("access_token");
   cookieStore.delete("refresh_token");
   cookieStore.delete("pending_token");
+  cookieStore.delete("pending_kakao_id");
+  cookieStore.delete("pending_staff_token");
 
   return NextResponse.redirect(new URL("/login", process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"));
 }
