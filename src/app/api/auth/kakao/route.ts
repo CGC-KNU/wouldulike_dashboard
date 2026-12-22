@@ -105,6 +105,14 @@ export async function POST(req: NextRequest) {
       sameSite: "lax",
       maxAge: 60 * 15,
     });
+    // 2단계에서 백엔드가 신원을 이 앱 토큰으로 확인한다(1222) — 본문 kakao_id 만으로는 더 이상 로그인되지 않는다.
+    // 세션(access_token)이 아니다: 관문을 통과하기 전까지는 대시보드를 못 연다.
+    cookieStore.set("pending_staff_token", access, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 60 * 15,
+    });
     return NextResponse.json({
       success: false,
       requiresAdminAuth: true,
