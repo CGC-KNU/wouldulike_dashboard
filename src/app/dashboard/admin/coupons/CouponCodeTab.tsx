@@ -36,6 +36,8 @@ interface IssueCodeRow {
   wallet: Wallet;
   title: string;
   select_count: number;
+  /** 전부 지급 — 고르기 없이 코드 입력·링크·QR 순간 대상 매장 쿠폰을 다 준다(1222) */
+  issue_all?: boolean;
   max_entries: number | null;
   valid_days: number | null;
   start_at: string | null;
@@ -634,6 +636,8 @@ export default function CouponCodeTab() {
   const [groupNote, setGroupNote] = useState("");
   const [validDays, setValidDays] = useState("14");
   const [selectCount, setSelectCount] = useState("3");
+  const [mode, setMode] = useState<"pick" | "all">("pick");
+  const issueAll = mode === "all";
   const [maxEntries, setMaxEntries] = useState("");
   const [startAt, setStartAt] = useState(win.start);
   const [endAt, setEndAt] = useState(win.end);
@@ -690,7 +694,8 @@ export default function CouponCodeTab() {
   const customExtra = custom.filter((c) => !poolIds.has(c.restaurant_id)).length;
   const storeCount =
     scope === "all" ? pool.length + customExtra : new Set([...picked, ...custom.map((c) => c.restaurant_id)]).size;
-  const n = Number(selectCount) || 0;
+  // 전부 지급이면 받는 수 = 대상 매장 수
+  const n = issueAll ? storeCount : Number(selectCount) || 0;
   const titleMax = data?.limits.benefit_title_max ?? 60;
   const subtitleMax = data?.limits.benefit_subtitle_max ?? 100;
   const storeName = (rid: number) =>
@@ -715,6 +720,8 @@ export default function CouponCodeTab() {
     setCustom(p.custom);
     // 캠페인 매장만 대상 — 혜택 칸이 빈 매장은 평소 한정쿠폰으로 넣는다
     setScope("pick");
+    // 캠페인 쿠폰은 캠페인 매장 전부를 준다 — 고르기 없이(1222)
+    setMode("all");
     setPicked(new Set(p.picked));
     setActiveGroupId(null);
     setGroupNote("");
@@ -723,7 +730,7 @@ export default function CouponCodeTab() {
     if (p.missing.length) lines.push(`앱 제휴 매장에서 못 찾음 ${p.missing.length}곳: ${p.missing.join(", ")} — 아래 「매장 이름으로 찾아 넣기」로 직접 넣어 주세요.`);
     if (p.noBenefit.length) lines.push(`보드에 쿠폰 혜택이 비었고 평소 한정쿠폰도 없음 ${p.noBenefit.length}곳: ${p.noBenefit.join(", ")} — 넣으려면 아래에서 혜택을 적어 주세요.`);
     setCampaignNote({
-      head: `「${c.name}」(${periodLabel(c)})에서 전용 혜택 ${p.custom.length}곳${p.picked.length ? ` · 평소 한정쿠폰 ${p.picked.length}곳` : ""}을 채우고 지갑 분류를 특별쿠폰으로 바꿨어요. ` +
+      head: `「${c.name}」(${periodLabel(c)})에서 전용 혜택 ${p.custom.length}곳${p.picked.length ? ` · 평소 한정쿠폰 ${p.picked.length}곳` : ""}을 채우고 지갑 분류를 특별쿠폰, 받는 방식을 전부 지급으로 바꿨어요. ` +
         (w ? `입력 기간은 ${w.fromNow ? "지금" : `${w.start.slice(5, 10).replace("-", "/")} 00:00`}부터 ${w.end.slice(5, 10).replace("-", "/")} 23:59까지예요.` : "입력 기간은 캠페인 날짜를 못 읽어 그대로 뒀어요."),
       lines,
     });
@@ -733,11 +740,12 @@ export default function CouponCodeTab() {
     if (!/^[A-Z0-9]{4,20}$/.test(normCode)) return "쿠폰 코드는 영문·숫자 4~20자로 써 주세요.";
     if (codeCheck && codeCheck.code === normCode && !codeCheck.available) return codeCheck.reason;
     if (!title.trim()) return "쿠폰 이름을 입력해 주세요.";
-    if (n < 1 || n > (data?.limits.select_max ?? 10)) return `한 사람이 받는 쿠폰 수는 1~${data?.limits.select_max ?? 10} 사이로 정해 주세요.`;
+    if (!issueAll && (n < 1 || n > (data?.limits.select_max ?? 10))) return `한 사람이 받는 쿠폰 수는 1~${data?.limits.select_max ?? 10} 사이로 정해 주세요.`;
     const blank = custom.find((c) => !c.title.trim());
     if (blank) return `전용 혜택 내용을 적어 주세요(${storeName(blank.restaurant_id)}).`;
     if (custom.some((c) => c.title.trim().length > titleMax)) return `전용 혜택 내용은 ${titleMax}자 이내로 써 주세요.`;
     if (custom.some((c) => c.subtitle.trim().length > subtitleMax)) return `비고는 ${subtitleMax}자 이내로 써 주세요.`;
+    if (storeCount < 1) return "대상 매장을 하나 이상 골라 주세요.";
     if (storeCount < n) return `대상 매장(${storeCount}곳)이 한 사람이 받는 수(${n})보다 적어요.`;
     if (!startAt || !endAt || endAt <= startAt) return "입력 마감은 시작보다 늦어야 해요.";
     return "";
@@ -756,6 +764,7 @@ export default function CouponCodeTab() {
       wallet,
       title: title.trim(),
       select_count: n,
+      issue_all: issueAll,
       valid_days: Number(validDays) || 14,
       max_entries: maxEntries ? Number(maxEntries) : null,
       start_at: startAt,
@@ -787,7 +796,7 @@ export default function CouponCodeTab() {
     const scheduled = new Date(startAt).getTime() > Date.now();
     setDone(
       `${normCode} 코드를 ${scheduled ? `${startAt.replace("T", " ")}에 열리게 예약했어요` : "열었어요"}. ` +
-        `앱 「코드 입력」에 넣거나 링크·QR 로 들어오면 매장 ${n}곳을 골라 받아요. 링크·QR 은 아래 목록의 「링크·QR」에서 만들어요.`,
+        `앱 「코드 입력」에 넣거나 링크·QR 로 들어오면 ${issueAll ? `매장 ${n}곳 쿠폰을 한 번에 받아요` : `매장 ${n}곳을 골라 받아요`}. 링크·QR 은 아래 목록의 「링크·QR」에서 만들어요.`,
     );
     setCode("");
     setCodeCheck(null);
@@ -822,7 +831,7 @@ export default function CouponCodeTab() {
     <div className="max-w-5xl">
       <PageHeader
         title="쿠폰 코드 발급"
-        description="앱 「코드 입력」에 넣는 쿠폰 코드를 만듭니다. 코드를 넣은 사람은 한정쿠폰 매장 중 정한 수만큼 골라 받아요(KNUFINAL 과 같은 방식). 이번 코드에서만 쓰는 매장 혜택도 적어 넣을 수 있어요."
+        description="앱 「코드 입력」에 넣는 쿠폰 코드를 만듭니다. 코드를 넣은 사람은 대상 매장 중 정한 수만큼 골라 받거나, 고르기 없이 전부 한 번에 받아요(대학가 상관없이). 이번 코드에서만 쓰는 매장 혜택도 적어 넣을 수 있어요."
       />
 
       {loadErr && <div className="mb-4"><Notice tone="red" title="목록을 불러오지 못했어요">{loadErr}</Notice></div>}
@@ -873,7 +882,7 @@ export default function CouponCodeTab() {
                     <span className="text-[13px] text-gray-600">일</span>
                   </div>
                 </Field>
-                <Field label="대상 매장" hint="한정쿠폰이 등록된 매장만 고를 수 있어요. 다른 매장은 아래 「이번 코드 전용 혜택」으로 넣어요. 사용자는 자기 대학가 매장만 봐요.">
+                <Field label="대상 매장" hint="한정쿠폰이 등록된 매장만 고를 수 있어요. 다른 매장은 아래 「이번 코드 전용 혜택」으로 넣어요. 대학가와 상관없이 코드를 넣은 사람 모두에게 대상 매장이 다 보여요.">
                   <Segmented<"all" | "pick">
                     label="대상 매장"
                     value={scope}
@@ -909,12 +918,29 @@ export default function CouponCodeTab() {
 
             {/* 3. 개수 · 기간 */}
             <section className="grid gap-3">
-              <p className="text-[13px] font-semibold text-gray-900">③ 개수 · 입력 기간</p>
+              <p className="text-[13px] font-semibold text-gray-900">③ 받는 방식 · 입력 기간</p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="한 사람이 받는 쿠폰 수" required hint="코드를 넣은 사람이 고르는 매장 수(매장당 1장)">
-                  <div className="flex items-center gap-2">
-                    <div className="w-24 shrink-0"><Input type="number" min={1} max={data.limits.select_max} value={selectCount} onChange={(e) => setSelectCount(e.target.value)} /></div>
-                    <span className="text-[13px] text-gray-600">장</span>
+                <Field
+                  label="받는 방식"
+                  required
+                  hint={issueAll ? "코드를 넣거나 링크·QR 로 들어오면 고르기 없이 대상 매장 쿠폰을 매장당 1장씩 모두 받아요." : "코드를 넣은 사람이 대상 매장 중 정한 수만큼 골라 받아요(매장당 1장)."}
+                >
+                  <div className="grid gap-2">
+                    <Segmented<"pick" | "all">
+                      label="받는 방식"
+                      value={mode}
+                      onChange={setMode}
+                      options={[{ key: "pick", label: "매장 골라 받기" }, { key: "all", label: `전부 지급 (${storeCount}곳)` }]}
+                    />
+                    {!issueAll && (
+                      <div className="flex items-center gap-2">
+                        <div className="w-24 shrink-0"><Input type="number" min={1} max={data.limits.select_max} value={selectCount} onChange={(e) => setSelectCount(e.target.value)} aria-label="한 사람이 고르는 매장 수" /></div>
+                        <span className="text-[13px] text-gray-600">곳 고르기</span>
+                      </div>
+                    )}
+                    {!issueAll && storeCount > 0 && n >= storeCount && (
+                      <p className="text-[12px] text-amber-800">대상 매장 {storeCount}곳을 다 고르게 돼요 — 「전부 지급」이 더 간단해요.</p>
+                    )}
                   </div>
                 </Field>
                 <Field label="선착순 인원" hint="비우면 제한 없음. 동시에 몰리면 몇 명 넘칠 수 있어요.">
@@ -938,7 +964,8 @@ export default function CouponCodeTab() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4">
               <p className="text-[12.5px] text-gray-600">
                 <strong className="text-gray-900">{normCode || "코드"}</strong> 를 넣으면 {WALLET_LABEL[wallet]} 「{title || "쿠폰"}」을
-                매장 {storeCount}곳{custom.length ? `(전용 혜택 ${custom.length}곳 포함)` : ""} 중 <strong className="text-gray-900">{n || "?"}곳</strong> 골라 받아요 · 받은 날부터 {validDays || "?"}일
+                매장 {storeCount}곳{custom.length ? `(전용 혜택 ${custom.length}곳 포함)` : ""}{" "}
+                {issueAll ? <strong className="text-gray-900">전부 한 번에</strong> : <>중 <strong className="text-gray-900">{n || "?"}곳</strong> 골라</>} 받아요 · 받은 날부터 {validDays || "?"}일
                 {maxEntries ? ` · 선착순 ${maxEntries}명` : ""}
               </p>
               <Button type="submit" variant="primary">발급하기</Button>
@@ -948,7 +975,7 @@ export default function CouponCodeTab() {
       </Card>
 
       <div className="mt-5">
-        <Card title="쿠폰 코드 목록" description="골라 받기 코드 최근 50개. 받은 쿠폰 수에는 만료되어 지워진 쿠폰이 빠져요." flush>
+        <Card title="쿠폰 코드 목록" description="쿠폰 코드 최근 50개. 받은 쿠폰 수에는 만료되어 지워진 쿠폰이 빠져요." flush>
           {!data ? (
             <div className="p-4"><Skeleton rows={4} cols={6} /></div>
           ) : data.codes.length === 0 ? (
@@ -978,7 +1005,7 @@ export default function CouponCodeTab() {
                       {c.target && <span className="block text-[11.5px] text-gray-500">대상 · {c.target}</span>}
                     </Td>
                     <Td>
-                      {c.select_count}곳
+                      {c.issue_all ? `전부 지급 ${c.select_count}곳` : `${c.select_count}곳 고르기`}
                       {c.max_entries ? <span className="block text-[11.5px] text-gray-500">선착순 {c.max_entries}명</span> : null}
                     </Td>
                     <Td><span className="text-[12.5px] whitespace-nowrap">{fmtWhen(c.start_at)} ~ {fmtWhen(c.end_at)}</span></Td>
@@ -1008,7 +1035,7 @@ export default function CouponCodeTab() {
           confirmLabel="발급하기"
           summary={
             <>
-              {WALLET_LABEL[wallet]} 「{title.trim()}」 · 매장 {storeCount}곳{custom.length ? `(전용 혜택 ${custom.length}곳 포함)` : ""} 중 {n}곳 골라 받기 · 받은 날부터 {validDays}일
+              {WALLET_LABEL[wallet]} 「{title.trim()}」 · 매장 {storeCount}곳{custom.length ? `(전용 혜택 ${custom.length}곳 포함)` : ""} {issueAll ? "전부 지급" : `중 ${n}곳 골라 받기`} · 받은 날부터 {validDays}일
               {maxEntries ? ` · 선착순 ${maxEntries}명` : ""}
               <br />
               입력 {startAt.replace("T", " ")} ~ {endAt.replace("T", " ")}
