@@ -79,3 +79,79 @@ export function campaignWindow(c: Pick<BoardCampaign, "start" | "end">, now: str
   const start = fromNow ? now : `${c.start}T00:00`;
   return end > start ? { start, end, fromNow } : null;
 }
+
+/* ─────────────── 캠페인 상세에서 바로 예약 (1223) ───────────────
+   세틀라이트 Campaign 상세에서 코드만 적으면, 캠페인 시작에 맞춰 열리는 쿠폰 코드를 만든다.
+   규칙은 발급 창에서 캠페인을 불러왔을 때와 같다: 특별쿠폰 · 쿠폰 이름 = 캠페인명 · 전부 지급 · 캠페인 매장만 ·
+   입력 기간 = 캠페인 기간. 보드에는 아무것도 적지 않는다 — 어느 코드가 이 캠페인 것인지는 쿠폰 이름(= 캠페인명)으로 찾는다. */
+
+export interface CampaignIssuePlan {
+  prefill: CampaignPrefill;
+  window: { start: string; end: string; fromNow: boolean } | null;
+  storeCount: number;
+  /** 보낼 수 없으면 이유(코드 · 비밀번호 검사는 따로) */
+  problem: string;
+  body: {
+    wallet: "special";
+    title: string;
+    select_count: number;
+    issue_all: true;
+    valid_days: number;
+    max_entries: null;
+    start_at: string;
+    end_at: string;
+    restaurant_ids: number[];
+    group_id: null;
+    custom_only: boolean;
+    custom_benefits: { restaurant_id: number; title: string; subtitle: string }[];
+  } | null;
+}
+
+export function campaignIssuePlan(
+  c: BoardCampaign,
+  boardStores: BoardStore[],
+  stores: PrefillStore[],
+  limits: { title_max: number; benefit_title_max?: number; benefit_subtitle_max?: number; valid_days_max: number },
+  opts: { now: string; validDays: number },
+): CampaignIssuePlan {
+  const prefill = campaignPrefill(c, boardStores, stores, limits.title_max);
+  const window = campaignWindow(c, opts.now);
+  const storeCount = prefill.custom.length + prefill.picked.length;
+  const tMax = limits.benefit_title_max ?? 60;
+  const sMax = limits.benefit_subtitle_max ?? 100;
+  const name = (rid: number) => stores.find((s) => s.restaurant_id === rid)?.name ?? `매장 ${rid}`;
+  const long = prefill.custom.find((x) => x.title.length > tMax);
+  const longSub = prefill.custom.find((x) => x.subtitle.length > sMax);
+  const problem =
+    !prefill.title ? "캠페인명이 비어 있어요." :
+    !window ? "캠페인 기간이 지났거나 날짜를 못 읽었어요." :
+    storeCount === 0 ? "쿠폰을 줄 매장이 없어요. 참여 매장에 쿠폰 혜택을 적어 주세요." :
+    long ? `쿠폰 혜택은 ${tMax}자 이내로 써 주세요(${name(long.restaurant_id)}).` :
+    longSub ? `사용 조건은 ${sMax}자 이내로 써 주세요(${name(longSub.restaurant_id)}).` :
+    !(opts.validDays >= 1 && opts.validDays <= limits.valid_days_max) ? `사용 기간은 1~${limits.valid_days_max}일로 정해 주세요.` :
+    "";
+  return {
+    prefill, window, storeCount, problem,
+    body: problem || !window ? null : {
+      wallet: "special",
+      title: prefill.title,
+      select_count: storeCount,
+      issue_all: true,
+      valid_days: opts.validDays,
+      max_entries: null,
+      start_at: window.start,
+      end_at: window.end,
+      restaurant_ids: prefill.picked,
+      group_id: null,
+      // 한정쿠폰 매장을 하나도 안 넣으면 전용 혜택 매장만 대상이다(빈 목록은 「전체」라서 따로 알린다)
+      custom_only: prefill.picked.length === 0,
+      custom_benefits: prefill.custom,
+    },
+  };
+}
+
+/** 이 캠페인 코드 — 쿠폰 이름이 캠페인명(잘린 이름 포함)과 같은 특별쿠폰 코드. 최근 것 먼저(목록 순서 그대로) */
+export function campaignCodes<T extends { title: string; wallet: string }>(codes: T[], c: Pick<BoardCampaign, "name">, titleMax: number): T[] {
+  const t = (c.name ?? "").trim().slice(0, titleMax);
+  return t ? codes.filter((x) => x.wallet === "special" && x.title.trim() === t) : [];
+}

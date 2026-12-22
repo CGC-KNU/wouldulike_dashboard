@@ -7,6 +7,7 @@ import {
   BoardError, CAMPUSES, CATEGORIES, STAGES, applyChanges, areaFromCampus, autoStage, campusOf, categoryOf, contractEnded, newId, planLabel, stageOf, todayKst, tombstone,
   type BoardCampaign, type BoardLink, type BoardStore, type SatStore, type Stage, type Workspace,
 } from "./campaignApi";
+import CampaignCoupon from "./CampaignCoupon";
 
 type Save = (mutate: (w: Workspace) => void, done?: string) => Promise<boolean>;
 
@@ -115,9 +116,11 @@ export function CampaignForm({ year, month, edit, onClose, save, onSaved }: {
 
 /* ─────────────── 캠페인 상세 ─────────────── */
 
-export function CampaignDetail({ c, ws, sat, satOf, liveStores, onClose, onEdit, save }: {
+export function CampaignDetail({ c, ws, sat, satOf, liveStores, onClose, onEdit, save, canIssue = false }: {
   c: BoardCampaign; ws: Workspace; sat: { stores: SatStore[]; available: boolean } | null; satOf: Map<string, SatStore | null>;
   liveStores: BoardStore[]; onClose: () => void; onEdit: () => void; save: Save;
+  /** 쿠폰 코드 발급 권한(정한 5명) — 있으면 「쿠폰 코드」 칸을 그린다 */
+  canIssue?: boolean;
 }) {
   const today = todayKst();
   const stage = stageOf(c, today);
@@ -255,6 +258,8 @@ export function CampaignDetail({ c, ws, sat, satOf, liveStores, onClose, onEdit,
             </div>
           )}
         </PanelSection>
+
+        {canIssue && <CampaignCoupon c={c} ws={ws} flush={flush} />}
       </SlideOver>
       {picker && <StorePicker c={c} liveStores={liveStores} sat={sat} satOf={satOf} save={save} onClose={() => setPicker(false)} />}
       {confirm && <Confirm title={confirm.title} body={confirm.body} action={confirm.action} onCancel={() => setConfirm(null)} onOk={confirm.run} />}
