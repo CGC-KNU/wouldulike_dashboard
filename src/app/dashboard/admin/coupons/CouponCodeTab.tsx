@@ -16,6 +16,8 @@
  *   2-2. 캠페인에서 불러오기 (1222) — 세틀라이트 Campaign 보드의 캠페인을 고르면 쿠폰 이름 = 캠페인명,
  *      참여 매장의 쿠폰 혜택 · 사용 조건 = 전용 혜택, 입력 기간 = 캠페인 기간, 지갑 분류 = 특별쿠폰으로 채운다(@/lib/coupons/campaignPrefill).
  *      보드는 읽기만 한다.
+ *   5. 혜택 수정 (1223) — 목록에서 Houston 코드의 매장별 혜택을 고친다. 앞으로 받는 쿠폰 + 쿠폰함의 안 쓴 쿠폰이 바뀌고
+ *      쓴 쿠폰은 그대로(./CodeBenefitsDialog). 2차 비밀번호를 받는다.
  *   4. 링크·QR (1216) — 목록의 코드마다 링크와 QR 이미지를 만든다(@/lib/coupons/codeLink).
  *      누르거나 찍으면 앱이 그 코드로 바로 받는다. 받는 규칙은 코드 그대로라 2차 비밀번호는 묻지 않는다.
  */
@@ -24,6 +26,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { CODE_LINK_SOURCES, canLinkCode, couponCodeLink, couponCodeQrFileName, type CodeLinkSource } from "@/lib/coupons/codeLink";
 import PasswordDialog from "./PasswordDialog";
+import CodeBenefitsDialog from "./CodeBenefitsDialog";
 import { campaignPrefill, campaignWindow, pickableCampaigns, type PrefillStore } from "@/lib/coupons/campaignPrefill";
 import { live, periodLabel, readWorkspace, type Workspace } from "../campaign/campaignApi";
 import { Button, Card, Chip, Empty, Field, Input, Notice, PageHeader, Segmented, Select, Skeleton, Table, Td, Th } from "../_shared/ui";
@@ -598,6 +601,8 @@ export default function CouponCodeTab() {
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState<IssueCodeRow | null>(null);
   const [linking, setLinking] = useState<IssueCodeRow | null>(null);
+  const [editing, setEditing] = useState<IssueCodeRow | null>(null);
+  const [listNote, setListNote] = useState("");
   const [campaignId, setCampaignId] = useState("");
   const [campaignNote, setCampaignNote] = useState<{ head: string; lines: string[] } | null>(null);
 
@@ -928,6 +933,7 @@ export default function CouponCodeTab() {
 
       <div className="mt-5">
         <Card title="쿠폰 코드 목록" description="쿠폰 코드 최근 50개. 받은 쿠폰 수에는 만료되어 지워진 쿠폰이 빠져요." flush>
+          {listNote && <div className="p-4 pb-0"><Notice tone="blue" title="혜택 수정 완료">{listNote}</Notice></div>}
           {!data ? (
             <div className="p-4"><Skeleton rows={4} cols={6} /></div>
           ) : data.codes.length === 0 ? (
@@ -964,14 +970,18 @@ export default function CouponCodeTab() {
                     <Td><span className="tabular-nums">{c.entries}명 · {c.issued}장 · {c.redeemed}장</span></Td>
                     <Td><span className="text-[12.5px] text-gray-600">{c.via_aether ? c.created_by || "—" : "개발 명령"}</span></Td>
                     <Td>
-                      {c.state !== "closed" && (
-                        <div className="flex gap-1.5 whitespace-nowrap">
-                          {canLinkCode(c.code) && (
-                            <Button size="sm" variant="secondary" onClick={() => setLinking(c)}>링크·QR</Button>
-                          )}
+                      <div className="flex gap-1.5 whitespace-nowrap">
+                        {/* 닫힌 코드도 쿠폰함에 남은 쿠폰이 있어 혜택은 고칠 수 있다(1223) */}
+                        {c.via_aether && (
+                          <Button size="sm" variant="secondary" onClick={() => { setListNote(""); setEditing(c); }}>혜택 수정</Button>
+                        )}
+                        {c.state !== "closed" && canLinkCode(c.code) && (
+                          <Button size="sm" variant="secondary" onClick={() => setLinking(c)}>링크·QR</Button>
+                        )}
+                        {c.state !== "closed" && (
                           <Button size="sm" variant="secondary" onClick={() => setClosing(c)}>닫기</Button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </Td>
                   </tr>
                 ))}
@@ -995,6 +1005,15 @@ export default function CouponCodeTab() {
           }
           onCancel={() => setConfirming(false)}
           onConfirm={create}
+        />
+      )}
+      {editing && (
+        <CodeBenefitsDialog
+          code={editing.code}
+          titleMax={titleMax}
+          subtitleMax={subtitleMax}
+          onClose={() => setEditing(null)}
+          onSaved={(msg) => { setEditing(null); setListNote(msg); void load(); }}
         />
       )}
       {linking && (
