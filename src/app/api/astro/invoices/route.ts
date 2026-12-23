@@ -4,7 +4,7 @@ import { readDraft, writeDraft } from "@/lib/draft/store";
 import { seedInvoices, seedIssuer, seedStoreOps } from "@/lib/draft/seed";
 import { fetchBackendJson } from "@/lib/draft/toolProxy";
 import { isPreview, previewRestaurants } from "@/lib/draft/previewStores";
-import { emptyStoreOps, invoiceCovers, isPaidTier, isVacationMonth, openMonths, periodRangeLabel, planBilling, resumePeriod, type BackendRestaurant, type IssuerSettings, type StoreOps, type TaxInvoice } from "@/lib/draft/types";
+import { chargeableMonths, emptyStoreOps, invoiceCovers, invoiceMonths, isPaidTier, isVacationMonth, openMonths, periodRangeLabel, planBilling, resumePeriod, type BackendRestaurant, type IssuerSettings, type StoreOps, type TaxInvoice } from "@/lib/draft/types";
 import { notifyPartnerOps } from "@/lib/slack";
 import { remoteGet, remoteSend } from "@/lib/draft/remote";
 
@@ -78,6 +78,10 @@ export async function POST(req: NextRequest) {
   if (paid_on !== undefined && only !== null) {
     const target = forced !== null && forced > 1 ? resumePeriod(period) : period; // 방학에 받은 학기 선납은 3월 것이다
     const found = existing.find((i) => i.restaurant_id === only && invoiceCovers(i, target) && !["CANCELED", "REJECTED"].includes(i.status));
+    // 여러 달 선납 입금을 한 달짜리 기존 건에 찍으면 나머지 달이 사라진다 — 기간이 같을 때만 그 건을 쓴다
+    if (found && forced !== null && forced > 1 && (found.period !== target || invoiceMonths(found) !== chargeableMonths(target, forced))) {
+      return NextResponse.json({ detail: `${periodRangeLabel(found.period, invoiceMonths(found))} 청구가 이미 있어 선납과 기간이 다릅니다. 세금계산서 탭에서 그 건을 먼저 정리하세요.` }, { status: 409 });
+    }
     if (found) {
       if (found.paid_at) return NextResponse.json({ detail: "이미 입금 확인된 건입니다." }, { status: 409 });
       if (onBackend) {
