@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { IconArrowBackUp, IconCheck, IconCopy, IconExternalLink, IconFileInvoice, IconMessage2, IconPlus } from "@tabler/icons-react";
-import { TAX_STATUS_LABEL, billingMonthsOf, invoiceCovers, isBillingMonth, isPaidTier, type StoreRow, type TaxInvoice } from "@/lib/draft/types";
+import { TAX_STATUS_LABEL, VACATION_LABEL, billingMonthsAt, invoiceCovers, isBillingMonth, isPaidTier, isVacationMonth, resumePeriod, type StoreRow, type TaxInvoice } from "@/lib/draft/types";
 import { Button, Card, Chip, DefList, DraftBadge, Empty, Field, Input, Notice, PageHeader, Select, Skeleton, SlideOver, StepTiles, Table, Td, Th, focusRing, rowClickable, periodLocal, todayLocal, type ChipTone } from "../_shared/ui";
 import MessageComposer from "./MessageComposer";
 import type { MsgContext } from "@/lib/draft/message";
@@ -21,7 +21,7 @@ const won = (n: number) => `${n.toLocaleString()}원`;
 const thisPeriod = () => periodLocal();
 const label = (p: string) => `${p.slice(0, 4)}년 ${Number(p.slice(5))}월`;
 
-type Row = { store: StoreRow; inv: TaxInvoice | null; bucket: "none" | "pending" | "issued" | "paid" | "skip" };
+type Row = { store: StoreRow; inv: TaxInvoice | null; bucket: "none" | "pending" | "issued" | "paid" | "vacation" | "skip" };
 
 export default function BillingBoard({ actor, onGo }: { actor: string; onGo?: (tab: string) => void }) {
   const [stores, setStores] = useState<StoreRow[]>([]);
@@ -59,7 +59,7 @@ export default function BillingBoard({ actor, onGo }: { actor: string; onGo?: (t
     const base: Row[] = paid.map((store) => {
       const inv = invoices.find((i) => i.restaurant_id === store.restaurant_id && invoiceCovers(i, period) && !["CANCELED", "REJECTED"].includes(i.status)) ?? null;
       const fee = store.ops?.monthly_fee ?? null;
-      const bucket: Row["bucket"] = !fee || store.ops?.pay_cycle === "LUMP" || (!inv && !isBillingMonth(store.ops, period)) ? "skip" : !inv ? "none" : inv.paid_at ? "paid" : inv.status === "ISSUED" ? "issued" : "pending";
+      const bucket: Row["bucket"] = !fee || store.ops?.pay_cycle === "LUMP" ? "skip" : !inv && isVacationMonth(period) ? "vacation" : !inv && !isBillingMonth(store.ops, period) ? "skip" : !inv ? "none" : inv.paid_at ? "paid" : inv.status === "ISSUED" ? "issued" : "pending";
       return { store, inv, bucket };
     });
     // 매장 목록에 없는 청구 건 — 이름은 청구 건이 들고 있다
@@ -70,11 +70,11 @@ export default function BillingBoard({ actor, onGo }: { actor: string; onGo?: (t
         inv,
         bucket: (inv.paid_at ? "paid" : inv.status === "ISSUED" ? "issued" : "pending") as Row["bucket"],
       }));
-    const ORDER: Row["bucket"][] = ["none", "pending", "issued", "paid", "skip"];
+    const ORDER: Row["bucket"][] = ["none", "pending", "issued", "paid", "vacation", "skip"];
     return [...base, ...orphans].sort((a, b) => ORDER.indexOf(a.bucket) - ORDER.indexOf(b.bucket) || a.store.name.localeCompare(b.store.name, "ko"));
   }, [paid, invoices, period]);
-  const counts = useMemo(() => ({ none: rows.filter((r) => r.bucket === "none").length, pending: rows.filter((r) => r.bucket === "pending").length, issued: rows.filter((r) => r.bucket === "issued").length, paid: rows.filter((r) => r.bucket === "paid").length, skip: rows.filter((r) => r.bucket === "skip").length }), [rows]);
-  const sums = useMemo(() => ({ expected: rows.filter((r) => r.bucket !== "skip").reduce((a, r) => a + (r.inv?.total ?? (r.store.ops?.monthly_fee ?? 0) * billingMonthsOf(r.store.ops)), 0), paid: rows.filter((r) => r.bucket === "paid").reduce((a, r) => a + (r.inv?.total ?? 0), 0) }), [rows]);
+  const counts = useMemo(() => ({ none: rows.filter((r) => r.bucket === "none").length, pending: rows.filter((r) => r.bucket === "pending").length, issued: rows.filter((r) => r.bucket === "issued").length, paid: rows.filter((r) => r.bucket === "paid").length, vacation: rows.filter((r) => r.bucket === "vacation").length, skip: rows.filter((r) => r.bucket === "skip").length }), [rows]);
+  const sums = useMemo(() => ({ expected: rows.filter((r) => r.bucket !== "skip" && r.bucket !== "vacation").reduce((a, r) => a + (r.inv?.total ?? (r.store.ops?.monthly_fee ?? 0) * billingMonthsAt(r.store.ops, period)), 0), paid: rows.filter((r) => r.bucket === "paid").reduce((a, r) => a + (r.inv?.total ?? 0), 0) }), [rows]);
   const periods = useMemo(() => { const set = new Set([thisPeriod(), ...invoices.map((i) => i.period)]); const d = new Date(); for (let k = 1; k <= 2; k++) set.add(periodLocal(-k)); return [...set].sort().reverse(); }, [invoices]);
   const visible = bucket ? rows.filter((r) => r.bucket === bucket) : rows.filter((r) => r.bucket !== "skip");
   const openRow = useMemo(() => (open === null ? null : rows.find((r) => r.store.restaurant_id === open) ?? null), [open, rows]);
@@ -140,12 +140,12 @@ export default function BillingBoard({ actor, onGo }: { actor: string; onGo?: (t
   }
   async function copyReport() {
     const names = (b: Row["bucket"]) => rows.filter((r) => r.bucket === b).map((r) => r.store.name).join(", ") || "없음";
-    const text = [`[${label(period)} 입금 현황] 유료 ${paid.length}곳 · 입금 ${won(sums.paid)} / 청구 ${won(sums.expected)}`, `입금 확인 ${counts.paid}: ${names("paid")}`, `발행·입금 대기 ${counts.issued}: ${names("issued")}`, `품의·승인 중 ${counts.pending}: ${names("pending")}`, `청구 안 됨 ${counts.none}: ${names("none")}`].join("\n");
+    const text = [`[${label(period)} 입금 현황] 유료 ${paid.length}곳 · 입금 ${won(sums.paid)} / 청구 ${won(sums.expected)}`, `입금 확인 ${counts.paid}: ${names("paid")}`, `발행·입금 대기 ${counts.issued}: ${names("issued")}`, `품의·승인 중 ${counts.pending}: ${names("pending")}`, `청구 안 됨 ${counts.none}: ${names("none")}`, ...(counts.vacation ? [`방학 구독료 0원 ${counts.vacation}곳 · 3월 재개`] : [])].join("\n");
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch { /* 무시 */ }
   }
 
-  const TONE: Record<Row["bucket"], ChipTone> = { none: "red", pending: "amber", issued: "blue", paid: "green", skip: "gray" };
-  const LABEL: Record<Row["bucket"], string> = { none: "청구 안 됨", pending: "품의 · 승인", issued: "발행 · 입금 대기", paid: "입금 확인", skip: "해당 없음" };
+  const TONE: Record<Row["bucket"], ChipTone> = { none: "red", pending: "amber", issued: "blue", paid: "green", vacation: "gray", skip: "gray" };
+  const LABEL: Record<Row["bucket"], string> = { none: "청구 안 됨", pending: "품의 · 승인", issued: "발행 · 입금 대기", paid: "입금 확인", vacation: VACATION_LABEL, skip: "해당 없음" };
 
   return (
     <>
@@ -179,7 +179,7 @@ export default function BillingBoard({ actor, onGo }: { actor: string; onGo?: (t
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] gap-4 items-start">
-        <Card flush title={`${label(period)} · ${visible.length}곳`} description={counts.skip ? `일시납·이용료 미입력 ${counts.skip}곳은 뺐습니다.` : undefined}>
+        <Card flush title={`${label(period)} · ${visible.length}곳`} description={[counts.vacation ? `방학 구독료 0원 ${counts.vacation}곳은 청구하지 않습니다. 3월에 다시 시작합니다.` : null, counts.skip ? `일시납·이용료 미입력 ${counts.skip}곳은 뺐습니다.` : null].filter(Boolean).join(" ") || undefined}>
           {loading ? <Skeleton rows={6} cols={5} /> : rows.length === 0 ? (
             storeSource === "unavailable"
               ? <Empty title="매장 목록을 못 읽었습니다" detail="비어 있는 것이 아니라 못 읽은 것입니다. 파트너 매장 탭도 같은 목록을 씁니다 — 거기서도 0곳이면 백엔드 연결 문제입니다." />
@@ -191,7 +191,7 @@ export default function BillingBoard({ actor, onGo }: { actor: string; onGo?: (t
                 {visible.map(({ store, inv, bucket: b }) => (
                   <tr key={store.restaurant_id} className={rowClickable} onClick={() => setOpen(store.restaurant_id)}>
                     <Td><span className="font-semibold text-gray-900 whitespace-nowrap">{store.name}</span><span className="block text-[11px] text-gray-400 whitespace-nowrap">{(store as StoreRow & { missing?: boolean }).missing ? "매장 목록에서 못 찾음 · 청구 건 기준" : `${store.tier ?? "플랜 미지정"}${store.ops?.pay_cycle === "MONTHLY" ? " · 월납" : ""}${store.ops?.district ? ` · ${store.ops.district}` : ""}`}</span></Td>
-                    <Td align="right" numeric className="font-semibold text-gray-900">{won(inv?.total ?? store.ops?.monthly_fee ?? 0)}</Td>
+                    <Td align="right" numeric className="font-semibold text-gray-900">{won(inv?.total ?? (b === "vacation" ? 0 : store.ops?.monthly_fee ?? 0))}</Td>
                     <Td><Chip tone={TONE[b]} dot={b === "none"}>{LABEL[b]}</Chip>{inv && <span className="block text-[11px] text-gray-400 mt-0.5">{TAX_STATUS_LABEL[inv.status]}{inv.nts_no ? ` · ${inv.nts_no}` : ""}</span>}</Td>
                     <Td className="text-[12px] text-gray-600">{inv?.paid_at ? inv.paid_at.slice(5, 10).replace("-", "/") : "-"}</Td>
                     <Td align="right">
@@ -209,7 +209,7 @@ export default function BillingBoard({ actor, onGo }: { actor: string; onGo?: (t
                           </button>
                         )}
                         <button type="button" aria-label={`${store.name} 문자 보내기`} title="문자 보내기"
-                          onClick={() => setSms({ ctx: { name: store.name, targetType: "store", targetId: String(store.restaurant_id), owner: store.ops?.owner_name, phone: store.ops?.owner_phone, fee: inv?.total ?? store.ops?.monthly_fee ?? null, period, sender: actor }, overdue: b !== "paid" && b !== "none" })}
+                          onClick={() => setSms({ ctx: { name: store.name, targetType: "store", targetId: String(store.restaurant_id), owner: store.ops?.owner_name, phone: store.ops?.owner_phone, fee: inv?.total ?? store.ops?.monthly_fee ?? null, period: b === "vacation" ? resumePeriod(period) : period, sender: actor }, overdue: b !== "paid" && b !== "none" && b !== "vacation" })}
                           className={`w-8 h-8 rounded-lg text-gray-400 hover:text-navy hover:bg-navy/[0.06] flex items-center justify-center ${focusRing}`}>
                           <IconMessage2 size={16} aria-hidden="true" />
                         </button>
@@ -253,7 +253,7 @@ export default function BillingBoard({ actor, onGo }: { actor: string; onGo?: (t
           onGenerate={() => generateOne(openRow.store)}
           onTax={() => { setOpen(null); onGo?.("astro-tax"); }}
           onStore={() => { setOpen(null); onGo?.(`astro-ops?open=${openRow.store.restaurant_id}`); }}
-          onSms={() => setSms({ ctx: { name: openRow.store.name, targetType: "store", targetId: String(openRow.store.restaurant_id), owner: openRow.store.ops?.owner_name, phone: openRow.store.ops?.owner_phone, fee: openRow.inv?.total ?? openRow.store.ops?.monthly_fee ?? null, period, sender: actor }, overdue: openRow.bucket !== "paid" && openRow.bucket !== "none" })}
+          onSms={() => setSms({ ctx: { name: openRow.store.name, targetType: "store", targetId: String(openRow.store.restaurant_id), owner: openRow.store.ops?.owner_name, phone: openRow.store.ops?.owner_phone, fee: openRow.inv?.total ?? openRow.store.ops?.monthly_fee ?? null, period: openRow.bucket === "vacation" ? resumePeriod(period) : period, sender: actor }, overdue: openRow.bucket !== "paid" && openRow.bucket !== "none" && openRow.bucket !== "vacation" })}
         />
       )}
     </>
@@ -277,9 +277,9 @@ function PaymentPanel({
   const { store, inv, bucket: b } = row;
   const [at, setAt] = useState(todayLocal());
   /** 금액을 모르면 아무것도 찍을 수 없다. 0원짜리 청구를 만들어 두면 나중에 더 헷갈린다. */
-  const canPay = Boolean(inv) || Boolean(store.ops?.monthly_fee && store.ops.pay_cycle !== "LUMP");
-  const TONE: Record<Row["bucket"], ChipTone> = { none: "red", pending: "amber", issued: "blue", paid: "green", skip: "gray" };
-  const LABEL: Record<Row["bucket"], string> = { none: "청구 안 됨", pending: "품의 · 승인", issued: "발행 · 입금 대기", paid: "입금 확인", skip: "해당 없음" };
+  const canPay = b !== "vacation" && (Boolean(inv) || Boolean(store.ops?.monthly_fee && store.ops.pay_cycle !== "LUMP"));
+  const TONE: Record<Row["bucket"], ChipTone> = { none: "red", pending: "amber", issued: "blue", paid: "green", vacation: "gray", skip: "gray" };
+  const LABEL: Record<Row["bucket"], string> = { none: "청구 안 됨", pending: "품의 · 승인", issued: "발행 · 입금 대기", paid: "입금 확인", vacation: VACATION_LABEL, skip: "해당 없음" };
 
   return (
     <SlideOver open onClose={onClose} title={store.name} subtitle={`${label(period)} 입금`}
@@ -293,7 +293,7 @@ function PaymentPanel({
         </>
       }>
       <DefList items={[
-        { label: "금액", value: <span className="tabular-nums font-semibold">{won(inv?.total ?? store.ops?.monthly_fee ?? 0)}</span> },
+        { label: "금액", value: <span className="tabular-nums font-semibold">{won(inv?.total ?? (b === "vacation" ? 0 : store.ops?.monthly_fee ?? 0))}</span> },
         { label: "플랜 · 납부", value: `${store.tier ?? "플랜 미지정"}${store.ops?.pay_cycle === "MONTHLY" ? " · 월납" : store.ops?.pay_cycle === "LUMP" ? " · 일시납" : ""}` },
         { label: "계산서", value: inv ? `${TAX_STATUS_LABEL[inv.status]}${inv.nts_no ? ` · ${inv.nts_no}` : ""}` : "아직 없음" },
         { label: "입금일", value: inv?.paid_at ? inv.paid_at.slice(0, 10) : "-" },
@@ -312,7 +312,13 @@ function PaymentPanel({
         </Notice>
       )}
 
-      {!canPay && (
+      {b === "vacation" && (
+        <Notice tone="blue" title="방학 구독료 0원입니다">
+          1월과 2월은 청구하지 않고 {label(resumePeriod(period))}에 다시 시작합니다. 학기 선납을 미리 받으려면 세금계산서 탭에서 여러 달 묶음을 고르세요. 3월부터 끊습니다.
+        </Notice>
+      )}
+
+      {!canPay && b !== "vacation" && (
         <Notice tone="amber" title="월 이용료가 비어 있습니다">
           금액을 모르면 청구도 입금도 찍을 수 없습니다. 파트너 매장 상세에서 <b>월 이용료</b>와 <b>납부 방식</b>을 먼저 채우세요.
         </Notice>

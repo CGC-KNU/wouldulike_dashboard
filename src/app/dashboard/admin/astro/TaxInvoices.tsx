@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { IconAlertTriangle, IconCertificate, IconCheck, IconExternalLink, IconFileInvoice, IconPlus, IconRefresh, IconSearch, IconSettings, IconX } from "@tabler/icons-react";
-import { TAX_STATUS_LABEL, type IssuerSettings, type TaxInvoice, type TaxInvoiceStatus } from "@/lib/draft/types";
+import { TAX_STATUS_LABEL, chargeableMonths, isVacationMonth, periodRangeLabel, resumePeriod, type IssuerSettings, type TaxInvoice, type TaxInvoiceStatus } from "@/lib/draft/types";
 import { Button, Card, Chip, DraftBadge, Empty, Field, FilterPills, Input, Notice, PageHeader, PanelSection, Select, Skeleton, SlideOver, StepTiles, Stepper, Table, Td, Textarea, Th, agoLabel, periodLocal, rowClickable, type ChipTone } from "../_shared/ui";
 
 /**
@@ -114,6 +114,11 @@ export default function TaxInvoices({ actor, isAdmin, onGo }: { actor: string; i
     return true;
   }, [actor]);
 
+  // 방학(1·2월)은 구독료 0원 — 묶음은 방학 앞에서 자르고, 방학에 고른 묶음은 학기 선납이라 3월부터 끊는다
+  const bundleN = bundle ? Number(bundle) : 1;
+  const from = bundleN > 1 ? resumePeriod(period) : period;
+  const months = chargeableMonths(from, bundleN);
+  const onBreak = isVacationMonth(period) && bundleN === 1;
   async function generate() {
     if (busy) return;
     setBusy(true); setMsg(null);
@@ -121,7 +126,8 @@ export default function TaxInvoices({ actor, isAdmin, onGo }: { actor: string; i
       const res = await fetch("/api/astro/invoices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ period, requested_by: actor, ...(bundle ? { months: Number(bundle) } : {}) }) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setMsg(d.detail); return; }
-      setMsg(`${period}${bundle ? ` 부터 ${bundle}개월분` : ""} 품의 ${d.created}건 생성${d.skipped?.length ? ` · 건너뜀 ${d.skipped.length}건 (${d.skipped.join(", ")})` : ""}`);
+      setMsg(`${bundleN > 1 ? periodRangeLabel(from, months) : period} 품의 ${d.created}건 생성${d.skipped?.length ? ` · 건너뜀 ${d.skipped.length}건 (${d.skipped.join(", ")})` : ""}`);
+      if (d.created) setPeriod(from); // 방학에 만든 학기 선납은 3월 것이라 그 달로 옮겨 보여 준다
       load();
     } finally { setBusy(false); }
   }
@@ -155,7 +161,7 @@ export default function TaxInvoices({ actor, isAdmin, onGo }: { actor: string; i
               <option value="">매장 설정대로</option>
               {[1, 2, 3, 6, 12].map((n) => <option key={n} value={n}>{n === 1 ? "1개월(매월)" : `${n}개월분 묶음`}</option>)}
             </Select>
-            <Button variant="primary" icon={<IconPlus />} onClick={generate} disabled={busy}>{busy ? "생성 중…" : bundle && bundle !== "1" ? `${Number(period.slice(5))}월부터 ${bundle}개월분 생성` : `${Number(period.slice(5))}월분 일괄 생성`}</Button>
+            <Button variant="primary" icon={<IconPlus />} onClick={generate} disabled={busy || onBreak} title={onBreak ? "방학 구독료 0원입니다. 학기 선납은 여러 달 묶음을 고르세요" : undefined}>{busy ? "생성 중…" : onBreak ? "방학, 3월 재개" : bundleN > 1 ? `${Number(from.slice(5))}월부터 ${months}개월분 생성` : `${Number(period.slice(5))}월분 일괄 생성`}</Button>
           </>
         }
       >
@@ -209,7 +215,8 @@ export default function TaxInvoices({ actor, isAdmin, onGo }: { actor: string; i
         {loading ? (
           <Skeleton rows={6} cols={6} />
         ) : inPeriod.length === 0 ? (
-          <Empty title={`${Number(period.slice(5))}월분 계산서가 아직 없습니다`} detail="'일괄 생성'을 누르면 유료(월납) 매장마다 월 이용료로 품의가 만들어집니다. 월 이용료가 비어 있는 매장은 건너뜁니다." action={<Button variant="primary" icon={<IconPlus />} onClick={generate} disabled={busy}>일괄 생성</Button>} />
+          onBreak ? <Empty title="방학 구독료 0원입니다" detail="1월과 2월은 청구하지 않고 3월에 다시 시작합니다. 학기 선납을 미리 받으려면 위에서 여러 달 묶음을 고르세요. 3월부터 끊습니다." />
+          : <Empty title={`${Number(period.slice(5))}월분 계산서가 아직 없습니다`} detail="'일괄 생성'을 누르면 유료(월납) 매장마다 월 이용료로 품의가 만들어집니다. 월 이용료가 비어 있는 매장은 건너뜁니다." action={<Button variant="primary" icon={<IconPlus />} onClick={generate} disabled={busy}>일괄 생성</Button>} />
         ) : visible.length === 0 ? (
           <Empty title="이 조건에 해당하는 건이 없습니다" />
         ) : (

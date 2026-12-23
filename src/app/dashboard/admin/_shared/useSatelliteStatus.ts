@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { periodLocal } from "./ui";
 import { fetchJson } from "./fetchJson";
 import { missingAppWarnNow } from "../probe/kit";
-import { LEAD_OPEN_STAGES } from "@/lib/draft/types";
+import { LEAD_OPEN_STAGES, isUnpaidStore, type TaxInvoice } from "@/lib/draft/types";
 import { activityText } from "@/lib/draft/activityText";
 import { SPOT_CONTRACTED, SPOT_STAGES as SPOT_ORDER } from "@/lib/draft/spot";
 
@@ -50,8 +50,7 @@ export function useSatelliteStatus(enabled = true): SatelliteStatus | null {
         if (stores?.stores) {
           const all = (stores.stores as S[]).filter((s) => s.is_affiliate && !s.ops?.is_test);
           const paid = all.filter((s) => s.tier === "BOOST" || s.tier === "CONTENT");
-          const paidIds = new Set(((inv?.invoices ?? []) as { restaurant_id: number; paid_at: string | null; status: string }[]).filter((i) => i.paid_at && !["CANCELED", "REJECTED"].includes(i.status)).map((i) => i.restaurant_id));
-          const unpaid = paid.filter((s) => s.ops?.billing !== "EXEMPT" && (s.ops?.pay_cycle === "LUMP" ? s.ops?.billing !== "PAID" : !paidIds.has(s.restaurant_id))).length;
+          const unpaid = paid.filter((s) => isUnpaidStore(s, (inv?.invoices ?? []) as TaxInvoice[], period)).length;
           const recent = [...all].sort((a, b) => (b.ops?.contract_signed_on ?? b.ops?.updated_at ?? "").localeCompare(a.ops?.contract_signed_on ?? a.ops?.updated_at ?? "")).slice(0, 5).map((s) => ({ id: s.restaurant_id, name: s.name, tier: s.tier, campus: s.ops?.campus ?? null, signed: s.ops?.contract_signed_on ?? null, updated: s.ops?.updated_at ?? null }));
           // 캠퍼스별 유료/무료 — 상권마다 어디까지 왔는지가 총량 하나보다 많은 걸 말한다
           const campuses = [...new Set(all.map((s) => s.ops?.campus ?? "경북대"))];

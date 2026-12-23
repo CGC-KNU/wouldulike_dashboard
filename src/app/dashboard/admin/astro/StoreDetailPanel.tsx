@@ -16,6 +16,7 @@ import {
   type TaxInvoice,
   CAMPUSES,
   TAX_STATUS_LABEL,
+  VACATION_LABEL, isVacationMonth, resumePeriod,
 } from "@/lib/draft/types";
 import { Button, Chip, Field, Input, PanelSection, Select, SlideOver, Stepper, Textarea, agoLabel, Skeleton, periodLocal, todayLocal } from "../_shared/ui";
 import { defaultMonthlyFee, feeHint } from "@/lib/draft/pricing";
@@ -182,7 +183,7 @@ export default function StoreDetailPanel({ row, invoice = null, actor, campusOpt
         <>
           {/* 월납 + 이번 달 청구가 있으면 계산서 건에 입금을 찍는다 — 매장 현황·입금 현황·런처가 전부 그 건을 본다 */}
           {paid && invoice && !invoice.paid_at && onMarkPaid && <Button variant="primary" icon={<IconCheck />} onClick={() => onMarkPaid(invoice)}>{invoice.period.slice(5).replace(/^0/, "")}월 입금 확인</Button>}
-          {paid && (!invoice || o.pay_cycle === "LUMP") && o.billing !== "PAID" && <Button variant="primary" icon={<IconCheck />} onClick={() => onPatch(id, { billing: "PAID", invoice: "ISSUED" })}>{o.pay_cycle === "LUMP" ? "일시납 입금 확인" : "입금 확인 처리"}</Button>}
+          {paid && (o.pay_cycle === "LUMP" || (!invoice && !isVacationMonth(periodLocal()))) && o.billing !== "PAID" && <Button variant="primary" icon={<IconCheck />} onClick={() => onPatch(id, { billing: "PAID", invoice: "ISSUED" })}>{o.pay_cycle === "LUMP" ? "일시납 입금 확인" : "입금 확인 처리"}</Button>}
           {/* 계약 전에도 보여야 한다 — 온보딩이 곧 계약이다 */}
           <OnboardLink rid={id} name={row.name} campus={o.campus ?? "경북대"} tier={row.tier} fee={o.monthly_fee} ownerPhone={o.owner_phone} />
           {/* 적어 둔 게 있을 때만 켜진다 — 꺼져 있으면 보낼 게 없다는 뜻이다 (민열님 0915) */}
@@ -216,7 +217,7 @@ export default function StoreDetailPanel({ row, invoice = null, actor, campusOpt
             {paid && o.pay_cycle !== "LUMP" && (
               <p className="text-[12px] text-gray-600 mt-1.5 flex items-center gap-1.5">
                 <IconCash size={13} className="text-gray-400" aria-hidden="true" />
-                이번 달 청구: {invoice ? <>{TAX_STATUS_LABEL[invoice.status]}{invoice.paid_at ? ` · 입금 ${invoice.paid_at.slice(5, 10).replace("-", "/")}` : ""} · {invoice.total.toLocaleString()}원</> : <span className="text-red-600 font-semibold">아직 청구 안 됨</span>}
+                이번 달 청구: {invoice ? <>{TAX_STATUS_LABEL[invoice.status]}{invoice.paid_at ? ` · 입금 ${invoice.paid_at.slice(5, 10).replace("-", "/")}` : ""} · {invoice.total.toLocaleString()}원</> : isVacationMonth(periodLocal()) ? <span className="font-semibold">0원 · {VACATION_LABEL}</span> : <span className="text-red-600 font-semibold">아직 청구 안 됨</span>}
                 {onGo && <button type="button" onClick={() => onGo("astro-billing")} className="text-navy font-medium hover:underline">월별 보기</button>}
               </p>
             )}
@@ -386,7 +387,7 @@ export default function StoreDetailPanel({ row, invoice = null, actor, campusOpt
           initialKind="onboarding"
           ctx={{
             name: row.name, targetType: "store", targetId: String(id),
-            owner: o.owner_name, phone: o.owner_phone, fee: o.monthly_fee, period: periodLocal(), sender: actor,
+            owner: o.owner_name, phone: o.owner_phone, fee: o.monthly_fee, period: resumePeriod(periodLocal()), sender: actor,
             plan: row.tier, couponBasic: o.coupon_basic, couponLimited: o.coupon_limited,
             stampCount: o.stamp_count, stampReward: o.stamp_reward,
             semester: "26-2학기",

@@ -1,4 +1,4 @@
-import { invoiceCovers, isBillingMonth, isPaidTier, type Campus, type Lead, type StoreRow, type TaxInvoice } from "./types";
+import { invoiceCovers, isBillingMonth, isPaidTier, isVacationMonth, type Campus, type Lead, type StoreRow, type TaxInvoice } from "./types";
 import { defaultMonthlyFee } from "./pricing";
 
 /**
@@ -119,6 +119,8 @@ export function buildBlockers(
       } else if (o?.pay_cycle !== "LUMP" && isBillingMonth(o, period) && !billedThisPeriod.has(s.restaurant_id)) {
         out.push({ id: `bill:${s.restaurant_id}`, kind: "money", rank: 1, name: s.name, note: campus,
           why: `${Number(period.slice(5))}월 청구가 아직 만들어지지 않았습니다.`, action: money });
+      } else if (o?.pay_cycle !== "LUMP" && isVacationMonth(period) && !billedThisPeriod.has(s.restaurant_id)) {
+        // 방학 구독료 0원 — 만들 청구도 받을 돈도 없다. 이미 만든 계산서가 덮는 달이면 아래 규칙을 그대로 탄다.
       } else if (o?.pay_cycle !== "LUMP" && !paidThisPeriod.has(s.restaurant_id)) {
         out.push({ id: `pay:${s.restaurant_id}`, kind: "money", rank: 2, name: s.name, note: campus,
           why: `${Number(period.slice(5))}월 입금이 아직입니다.`, action: money });

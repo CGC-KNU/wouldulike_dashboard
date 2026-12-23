@@ -107,3 +107,11 @@ test("매장 이름은 그 매장을 고치는 자리로 간다 — 혜택은 �
   assert.equal(r.issues.find((i) => i.rule === "LEAD_STALE")!.restaurant_id, undefined);
   assert.equal(at("LEAD_STALE"), null);
 });
+
+test("방학(1·2월)에는 청구가 없는 유료 매장을 입금 미확인으로 올리지 않는다 — 대기·무응답은 그대로", () => {
+  const at = (iso: string, o: Partial<StoreOps>) => rules(run({ now: Date.parse(iso), restaurants: [store(1, { tier: "BOOST" })], benefits: [benefit(1)], ops: [ops(1, { pay_cycle: "MONTHLY", invoice: "NONE", ...o })] }));
+  assert.deepEqual(at("2026-12-20T00:00:00Z", { billing: "UNKNOWN" }), ["PAID_TIER_UNSETTLED"]);
+  assert.deepEqual(at("2026-12-31T15:30:00Z", { billing: "UNKNOWN" }), []); // 한국 시간 1/1
+  assert.deepEqual(at("2027-01-10T00:00:00Z", { billing: "PENDING" }), ["PAID_TIER_UNSETTLED"]);
+  assert.deepEqual(at("2027-03-02T00:00:00Z", { billing: "UNKNOWN" }), ["PAID_TIER_UNSETTLED"]);
+});

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { IconChevronLeft, IconChevronRight, IconFileDownload, IconMessage2, IconPlus, IconSearch } from "@tabler/icons-react";
 import type { Lead, StoreRow, TaxInvoice } from "@/lib/draft/types";
-import { billingMonthsOf, invoiceCovers, invoiceMonths, isBillingMonth, isPaidTier, periodRangeLabel } from "@/lib/draft/types";
+import { billingMonthsAt, invoiceCovers, invoiceMonths, isBillingMonth, isPaidTier, isVacationMonth, periodRangeLabel } from "@/lib/draft/types";
 import type { MsgContext } from "@/lib/draft/message";
 import { Input, focusRing, todayLocal } from "../_shared/ui";
 import MessageComposer from "./MessageComposer";
@@ -32,7 +32,7 @@ import { daysInMonth, spanLabel, type CampaignWeek } from "@/lib/draft/campaigns
 export type CalKind =
   | "contacted" | "meeting" | "due"
   | "quote" | "returned" | "signed" | "contract" | "contract_end"
-  | "payment" | "paid" | "issued" | "requested" | "approved"
+  | "payment" | "vacation" | "paid" | "issued" | "requested" | "approved"
   | "spot_meeting" | "spot_shoot" | "spot_plan" | "spot_due" | "spot_done"
   | "mileage_2x" | "coupon_week";
 
@@ -62,6 +62,7 @@ const KIND: Record<CalKind, { label: string; dot: string; chip: string; bar: str
   contract:     { label: "계약 시작",    dot: "bg-emerald-500",   chip: "bg-emerald-50 text-emerald-800", bar: "border-l-emerald-500", from: "매장" },
   contract_end: { label: "계약 종료",    dot: "bg-rose-500",      chip: "bg-rose-50 text-rose-800",      bar: "border-l-rose-500",    from: "매장" },
   payment:      { label: "입금 예정",    dot: "bg-periwinkle",    chip: "bg-periwinkle/15 text-navy",    bar: "border-l-periwinkle",  from: "매장" },
+  vacation:     { label: "방학 0원",    dot: "bg-sky-400",       chip: "bg-sky-50 text-sky-800",        bar: "border-l-sky-400",     from: "매장" },
   paid:         { label: "입금 완료",    dot: "bg-green-600",     chip: "bg-green-50 text-green-800",    bar: "border-l-green-600",   from: "청구" },
   issued:       { label: "계산서 발행",  dot: "bg-cyan-600",      chip: "bg-cyan-50 text-cyan-800",      bar: "border-l-cyan-600",    from: "청구" },
   requested:    { label: "계산서 품의",  dot: "bg-gray-300",      chip: "bg-gray-100 text-gray-600",     bar: "border-l-gray-300",    from: "청구" },
@@ -82,7 +83,7 @@ const ORDER: CalKind[] = [
   "meeting", "due", "contacted",
   "spot_meeting", "spot_plan", "spot_shoot", "spot_due", "spot_done",
   "quote", "returned", "signed", "contract", "contract_end",
-  "payment", "paid", "issued", "requested", "approved",
+  "payment", "vacation", "paid", "issued", "requested", "approved",
 ];
 /** 처음 열었을 때 켜 두는 것. 품의·승인은 하루 안에 지나가는 절차라 꺼 둔다 — 칩 하나로 켠다. */
 const DEFAULT_ON: CalKind[] = ORDER.filter((k) => k !== "requested" && k !== "approved");
@@ -131,6 +132,7 @@ export function buildEvents(
   }
 
   // ── 파트너 매장 — 견적 · 회수 · 체결 · 시작 · 종료 · 입금 예정
+  let onBreak = 0; // 방학이라 이번 달 구독료를 안 받는 유료 매장 수
   for (const s of stores) {
     if (!s.is_affiliate || s.ops?.is_test) continue;
     const o = s.ops;
@@ -142,7 +144,9 @@ export function buildEvents(
     const r = ymd(o?.contract_returned_at); if (r) out.push({ date: r, kind: "returned", label: s.name, campus: cp, sub: o?.contract_original ? `원본 ${o.contract_original}` : "계약서 회수", onClick: go });
     const sg = parseLoose(o?.contract_signed_on, y); if (sg) out.push({ date: sg, kind: "signed", label: s.name, campus: cp, sub: o?.contract_months ? `${o.contract_months}개월 계약` : "계약 체결", onClick: go });
     if (start) out.push({ date: start, kind: "contract", label: s.name, campus: cp, sub: "파트너 계약 시작", onClick: go, msg: base });
-    const end = parseLoose(o?.contract_ends_on, y); if (end) out.push({ date: end, kind: "contract_end", label: s.name, campus: cp, sub: "계약 종료 — 갱신 이야기를 꺼낼 때", onClick: go });
+    const end = parseLoose(o?.contract_ends_on, y);
+    // 유료 매장의 2월 종료일은 계약서 학기 끝이다 — 방학 0원이라 갱신이 아니라 3월 재개로 간다 (민열님 12/23)
+    if (end && !(isPaidTier(s.tier) && isVacationMonth(end.slice(0, 7)) && end.slice(5, 7) === "02")) out.push({ date: end, kind: "contract_end", label: s.name, campus: cp, sub: "계약 종료 — 갱신 이야기를 꺼낼 때", onClick: go });
 
     if (isPaidTier(s.tier) && o?.pay_cycle !== "LUMP" && o?.billing !== "EXEMPT") {
       const billingStart = o?.billing_start_period ?? (start ? start.slice(0, 7) : null);
@@ -150,15 +154,21 @@ export function buildEvents(
       // 이미 입금이 찍힌 달은 '예정'을 겹쳐 찍지 않는다 — 아래 '입금 완료'가 그 자리를 맡는다.
       const invThis = invoices.find((i) => i.restaurant_id === s.restaurant_id && invoiceCovers(i, ym) && !["CANCELED", "REJECTED"].includes(i.status));
       if (invThis?.paid_at) continue;
+      if (!invThis && isVacationMonth(ym)) { onBreak++; continue; }
       // 여러 달치 매장은 끊는 달에만 '입금 예정'을 찍는다 — 덮이는 달에 계산서가 있으면(미입금) 그 계산서 첫 달 것이 이미 떠 있다.
       if (!invThis && !isBillingMonth(o, ym)) continue;
       if (invThis && invThis.period !== ym) continue;
       const day = start ? Number(start.slice(8, 10)) : 1;
       const last = new Date(y, m, 0).getDate();
       const d = `${ym}-${String(Math.min(day, last)).padStart(2, "0")}`;
-      out.push({ date: d, kind: "payment", label: s.name, campus: cp, sub: o?.monthly_fee ? `${(o.monthly_fee * billingMonthsOf(o)).toLocaleString()}원${billingMonthsOf(o) > 1 ? ` (${billingMonthsOf(o)}개월분)` : ""}` : "월 이용료 미입력", onClick: go, msg: { ...base, dateLabel: `${Number(d.slice(5, 7))}/${Number(d.slice(8))}` } });
+      // 이미 만든 계산서가 있으면 그 금액이 정본이다
+      const n = invThis ? invoiceMonths(invThis) : billingMonthsAt(o, ym);
+      const amount = invThis?.total ?? (o?.monthly_fee ? o.monthly_fee * n : null);
+      out.push({ date: d, kind: "payment", label: s.name, campus: cp, sub: amount ? `${amount.toLocaleString()}원${n > 1 ? ` (${n}개월분)` : ""}` : "월 이용료 미입력", onClick: go, msg: { ...base, fee: amount ?? base.fee, dateLabel: `${Number(d.slice(5, 7))}/${Number(d.slice(8))}` } });
     }
   }
+
+  if (onBreak) out.push({ date: `${ym}-01`, kind: "vacation", label: "방학, 3월 재개", sub: `유료 ${onBreak}곳 구독료 0원` });
 
   // 계산서와 스팟은 캠퍼스를 스스로 갖고 있지 않다 — 그 매장에서 빌려 온다.
   const campusOf = new Map(stores.map((s) => [s.restaurant_id, s.ops?.campus ?? null]));
