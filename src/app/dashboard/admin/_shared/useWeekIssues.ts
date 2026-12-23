@@ -23,7 +23,7 @@ import { fetchJson } from "./fetchJson";
 /** 런처에 내보일 종류. 나머지(계산서 품의·승인 같은 절차)는 여기서 뺀다 — 주간 요약에 넣을 일이 아니다. */
 const SHOWN: CalKind[] = [
   "meeting", "spot_meeting", "spot_shoot", "due", "spot_due",
-  "contract", "contract_end", "payment", "signed", "spot_plan", "spot_done",
+  "contract", "contract_end", "payment", "vacation", "signed", "spot_plan", "spot_done",
 ];
 
 export interface WeekIssue {
@@ -139,6 +139,6 @@ export function useWeekIssues(enabled = true): WeekIssues {
 function goOf(kind: CalKind): string | undefined {
   if (kind === "meeting" || kind === "due") return "astro-leads";
   if (kind.startsWith("spot_")) return "astro-spots";
-  if (kind === "payment") return "astro-billing";
+  if (kind === "payment" || kind === "vacation") return "astro-billing";
   return "astro-ops";
 }

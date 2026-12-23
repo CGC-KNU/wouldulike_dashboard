@@ -1,6 +1,7 @@
 "use client";
 
 import { invoiceVisible } from "@/lib/owner/presentation";
+import { isPaidTier, isVacationMonth } from "@/lib/draft/types";
 import type { HomeMetrics } from "@/lib/owner/homeMetrics";
 import HomeMetricCards, { InstagramSummary } from "./HomeMetricCards";
 import Link from "next/link";
@@ -161,7 +162,7 @@ export default function PartnerHome({ data, ridParam, promo }: { data: PartnerHo
             <div className="flex items-baseline justify-between mb-2"><h2 className="text-[14px] font-bold text-gray-900">플랜 · 정산</h2><Link href={`/dashboard/owner/plan${ridParam}`} className="text-[12px] font-semibold text-navy hover:underline inline-flex items-center gap-0.5">자세히 <IconChevronRight size={13} aria-hidden="true" /></Link></div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12.5px]">
               <dt className="text-gray-500">플랜</dt><dd className="font-semibold text-gray-900">{TIER_NAME[tier] ?? tier}{billing.monthly_fee ? ` · 월 ${won(billing.monthly_fee)}` : ""}</dd>
-              <dt className="text-gray-500">{month}월 청구</dt><dd className="font-semibold text-gray-900">{billing.invoice && invoiceVisible(billing.invoice) ? <>{won(billing.invoice.total)} <span className={`ml-1 text-[11.5px] px-1.5 py-0.5 rounded-full ${billing.invoice.paid_at ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{billing.invoice.paid_at ? "입금 확인" : "입금 대기"}</span></> : <span className="text-gray-400 font-normal">아직 계산서가 발행되지 않았습니다</span>}</dd>
+              <dt className="text-gray-500">{month}월 청구</dt><dd className="font-semibold text-gray-900">{billing.invoice && invoiceVisible(billing.invoice) ? <>{won(billing.invoice.total)} <span className={`ml-1 text-[11.5px] px-1.5 py-0.5 rounded-full ${billing.invoice.paid_at ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{billing.invoice.paid_at ? "입금 확인" : "입금 대기"}</span></> : <span className="text-gray-400 font-normal">{isPaidTier(tier) && billing.pay_cycle !== "LUMP" && isVacationMonth(data.month) ? "방학 0원 · 3월 재개" : "아직 계산서가 발행되지 않았습니다"}</span>}</dd>
               {billing.pay_cycle && <><dt className="text-gray-500">납부</dt><dd className="font-semibold text-gray-900">{billing.pay_cycle === "LUMP" ? "일시납" : "월납 · 매월 1일"}</dd></>}
             </dl>
           </section>

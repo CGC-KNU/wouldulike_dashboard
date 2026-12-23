@@ -60,13 +60,41 @@ export function billingMonthsOf(o: { billing_months?: number | null } | null | u
   return n && n > 1 && n <= 12 ? n : 1;
 }
 /**
+ * 방학 구독료 0원 (민열님 12/23) — 2027년부터 1월·2월은 유료 매장도 구독료를 받지 않고 3월에 다시 시작한다.
+ * 매장에 적힌 월 이용료·플랜은 그대로 두고 **청구 규칙에서만** 뺀다. 이미 만든 계산서가 덮는 달은 그 계산서를 따른다.
+ * 백엔드 `astro/bot.py` 의 `is_vacation` 과 같은 규칙이다 — 한쪽만 고치지 않는다.
+ */
+const VACATION_FROM = "2027-01";
+export const VACATION_LABEL = "방학, 3월 재개";
+export function isVacationMonth(period: string): boolean {
+  return period >= VACATION_FROM && (period.endsWith("-01") || period.endsWith("-02"));
+}
+/** 방학 달이면 그해 3월, 아니면 그대로. */
+export function resumePeriod(period: string): string {
+  return isVacationMonth(period) ? `${period.slice(0, 4)}-03` : period;
+}
+/** period 부터 n개월로 끊을 때 실제로 받을 개월 수 — 방학 앞에서 자른다(10월부터 6개월이면 10·11·12월 3개월). */
+export function chargeableMonths(period: string, n: number): number {
+  let k = 0;
+  while (k < n && !isVacationMonth(addPeriod(period, k))) k++;
+  return k;
+}
+/** 이 매장이 period 에 끊는 계산서의 개월 수(매장의 계산서 주기 · 방학 반영). */
+export function billingMonthsAt(o: { billing_months?: number | null } | null | undefined, period: string): number {
+  return Math.max(1, chargeableMonths(period, billingMonthsOf(o)));
+}
+/**
  * 이 달이 그 매장의 계산서를 끊는 달인가. 청구 시작 월부터 billing_months 간격으로 센다.
  * 시작 월을 모르면 1월을 기준으로 삼는다(분기라면 1·4·7·10월).
+ * 방학 달에는 끊지 않고, 여러 달치 매장은 방학이 끝난 3월부터 간격을 다시 센다 — 안 그러면 3월분이 빠진다.
  */
 export function isBillingMonth(o: { billing_months?: number | null; billing_start_period?: string | null; contract_started_on?: string | null } | null | undefined, period: string): boolean {
+  if (isVacationMonth(period)) return false;
   const n = billingMonthsOf(o);
   if (n === 1) return true;
-  const anchor = o?.billing_start_period || (o?.contract_started_on ? o.contract_started_on.slice(0, 7) : `${period.slice(0, 4)}-01`);
+  let anchor = o?.billing_start_period || (o?.contract_started_on ? o.contract_started_on.slice(0, 7) : `${period.slice(0, 4)}-01`);
+  const march = `${period.slice(0, 4)}-03`;
+  if (isVacationMonth(addPeriod(march, -1)) && anchor < march && march <= period) anchor = march;
   return (((periodIndex(period) - periodIndex(anchor)) % n) + n) % n === 0;
 }
 /** 여러 달치 제목용: 1개월이면 "2026년 9월", 3개월이면 "2026년 9~11월", 해를 넘기면 "2026년 11월~2027년 1월". */
@@ -80,6 +108,29 @@ export function periodRangeLabel(period: string, months: number): string {
 
 export function isPaidTier(t: string | null | undefined): boolean {
   return t === "BOOST" || t === "CONTENT";
+}
+
+/**
+ * 이 청구 요청으로 만들 계산서의 첫 달과 개월 수. 만들지 않으면 이유를 돌려준다.
+ * forced = 사람이 고른 묶음(1~12개월). 방학 달에서 여러 달을 고르면 **학기 선납**이라 3월부터 끊는다.
+ */
+export function planBilling(o: Parameters<typeof isBillingMonth>[0], period: string, forced: number | null): { period: string; months: number } | { skip: "vacation" | "off_cycle" } {
+  if (isVacationMonth(period) && (forced === null || forced === 1)) return { skip: "vacation" };
+  if (forced === null) return isBillingMonth(o, period) ? { period, months: billingMonthsAt(o, period) } : { skip: "off_cycle" };
+  const from = resumePeriod(period);
+  return { period: from, months: chargeableMonths(from, forced) };
+}
+
+/**
+ * 유료 매장의 그 달 입금이 아직인가 — 영업 홈·Polaris·Satty 가 같은 숫자를 말하게 한곳에서 센다.
+ * 월납은 그 달을 덮는 계산서의 입금으로, 일시납은 매장 상태값으로 본다. 방학에 계산서가 없으면 받을 돈이 없다.
+ */
+export function isUnpaidStore(s: { restaurant_id: number; ops?: { billing?: string | null; pay_cycle?: string | null } | null }, invoices: { restaurant_id: number; period: string; months?: number | null; paid_at?: string | null; status: string }[], period: string): boolean {
+  if (s.ops?.billing === "EXEMPT") return false;
+  if (s.ops?.pay_cycle === "LUMP") return s.ops?.billing !== "PAID";
+  const inv = invoices.filter((i) => i.restaurant_id === s.restaurant_id && invoiceCovers(i, period) && !["CANCELED", "REJECTED"].includes(i.status));
+  if (inv.some((i) => i.paid_at)) return false;
+  return inv.length > 0 || !isVacationMonth(period);
 }
 
 /**

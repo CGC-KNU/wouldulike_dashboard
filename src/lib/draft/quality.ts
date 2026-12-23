@@ -1,4 +1,4 @@
-import type { BackendRestaurant, Lead, QualityIssue, QualitySeverity, StoreOps } from "./types";
+import { isVacationMonth, type BackendRestaurant, type Lead, type QualityIssue, type QualitySeverity, type StoreOps } from "./types";
 import { withoutTestStores } from "./storeMetrics";
 
 /**
@@ -45,6 +45,9 @@ export interface QualityResult {
 }
 
 const DAY = 86_400_000;
+
+/** 서버(UTC)에서 돌아도 한국 달로 본다. */
+const kstPeriod = (now: number) => new Date(now + 9 * 3_600_000).toISOString().slice(0, 7);
 
 function daysSince(iso: string | null, now: number): number | null {
   if (!iso) return null;
@@ -145,6 +148,8 @@ export function checkQuality({ restaurants: all, benefits, featured, ops: opsLis
           hint: "Astro → 매장 상세 → 이행 블록에서 첫 값을 넣으면 행이 생깁니다.",
           source: "astro_store_ops",
         }, r);
+      } else if (ops.billing === "UNKNOWN" && ops.invoice !== "NO_REPLY" && ops.pay_cycle !== "LUMP" && isVacationMonth(kstPeriod(now))) {
+        // 방학 구독료 0원 — 아직 아무 청구도 없는 매장은 받을 돈이 없다
       } else if (ops.billing !== "PAID" && ops.billing !== "EXEMPT") {
         pushStore({
           severity: ops.invoice === "NO_REPLY" ? "high" : "medium",

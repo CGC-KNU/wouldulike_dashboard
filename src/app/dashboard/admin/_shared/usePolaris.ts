@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { periodLocal } from "./ui";
 import { fetchJson } from "./fetchJson";
-import type { StoreRow, TaxInvoice, StoreMetric } from "@/lib/draft/types";
+import { isUnpaidStore, type StoreRow, type TaxInvoice, type StoreMetric } from "@/lib/draft/types";
 import type { PolarisInput } from "@/lib/polaris";
 
 /**
@@ -110,8 +110,7 @@ export function usePolaris(enabled = true): PolarisData {
       const campusMap = new Map<string, number>();
       for (const s of rows) { const c = s.ops?.campus ?? "경북대"; campusMap.set(c, (campusMap.get(c) ?? 0) + 1); }
 
-      const paidIds = new Set(thisInv.filter((i) => i.paid_at).map((i) => i.restaurant_id));
-      const unpaid = paidRows.filter((s) => s.ops?.billing !== "EXEMPT" && (s.ops?.pay_cycle === "LUMP" ? s.ops?.billing !== "PAID" : !paidIds.has(s.restaurant_id))).length;
+      const unpaid = paidRows.filter((s) => isUnpaidStore(s, thisInv, period)).length;
 
       setD((old) => ({
         ...old,
