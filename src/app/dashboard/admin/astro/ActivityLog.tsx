@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { IconMessage, IconPhone, IconBrandMessenger, IconUsers, IconMapPin } from "@tabler/icons-react";
 import type { Activity, ActivityKind } from "@/lib/draft/types";
+import { activityText } from "@/lib/draft/activityText";
 import { Button, Input, Textarea, agoLabel, focusRing } from "../_shared/ui";
 
 /**
@@ -143,7 +144,7 @@ export default function ActivityLog({
               <li key={a.id} className="flex items-start gap-2.5 px-3 py-2.5">
                 <Icon size={15} stroke={1.75} className="text-gray-400 mt-0.5 shrink-0" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] text-gray-800 leading-relaxed break-words">{a.body}</p>
+                  <p className="text-[13px] text-gray-800 leading-relaxed break-words">{activityText(a)}</p>
                   <p className="text-[11px] text-gray-400 mt-0.5">
                     {a.kind} · {a.author} · {agoLabel(a.created_at)}{a.minutes ? ` · ${a.minutes}분` : ""}
                   </p>

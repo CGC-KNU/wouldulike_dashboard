@@ -115,7 +115,7 @@ export function buildBlockers(
           why: "월 이용료가 비어 있어 청구를 만들 수 없습니다.", action: store });
       } else if (!o?.contract_started_on) {
         out.push({ id: `start:${s.restaurant_id}`, kind: "money", rank: 0, name: s.name, note: campus,
-          why: "계약 시작일이 없어 청구가 나가지 않습니다.", action: store });
+          why: "계약 시작일이 비어 있습니다. 청구를 만들기 전에 적어 주세요.", action: store });
       } else if (o?.pay_cycle !== "LUMP" && isBillingMonth(o, period) && !billedThisPeriod.has(s.restaurant_id)) {
         out.push({ id: `bill:${s.restaurant_id}`, kind: "money", rank: 1, name: s.name, note: campus,
           why: `${Number(period.slice(5))}월 청구가 아직 만들어지지 않았습니다.`, action: money });

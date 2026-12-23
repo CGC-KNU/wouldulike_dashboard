@@ -5,6 +5,7 @@ import { periodLocal } from "./ui";
 import { fetchJson } from "./fetchJson";
 import { missingAppWarnNow } from "../probe/kit";
 import { LEAD_OPEN_STAGES } from "@/lib/draft/types";
+import { activityText } from "@/lib/draft/activityText";
 import { SPOT_CONTRACTED, SPOT_STAGES as SPOT_ORDER } from "@/lib/draft/spot";
 
 /** 정가표 — 스팟 금액을 셀 때만 쓴다. 값을 적어 둔 건이면 그걸 우선한다(0원 = 무료도 적어 둔 값이다). */
@@ -119,7 +120,7 @@ export function useSatelliteStatus(enabled = true): SatelliteStatus | null {
             stages: SPOT_ORDER.map((st) => ({ stage: st, n: live.filter((x) => x.stage === st).length })),
           };
         }
-        if (acts?.activities) out.activities = (acts.activities as { id: string; body: string; kind: string; author: string; created_at: string }[]).slice(0, 6).map((a) => ({ id: a.id, body: a.body, kind: a.kind, author: a.author, at: a.created_at }));
+        if (acts?.activities) out.activities = (acts.activities as { id: string; body: string; kind: string; author: string; created_at: string }[]).slice(0, 6).map((a) => ({ id: a.id, body: activityText(a), kind: a.kind, author: a.author, at: a.created_at }));
         setSt(out);
       }
     );
