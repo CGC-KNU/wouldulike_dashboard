@@ -229,7 +229,7 @@ export default function Satty({ status, weekItems = 0, onGo, className = "", siz
   return (
     <div ref={ref} data-mood={petted ? "happy" : res.mood} data-pet={petted ? "1" : undefined}
       style={pos ? { left: pos.x, top: pos.y } : undefined}
-      className={`satty fixed z-30 select-none touch-none transition-[opacity,transform] duration-300 ${pos ? "" : size === "sm" ? "right-3 bottom-[96px] md:right-5 md:bottom-[34px]" : "right-3 bottom-[76px] md:right-6 md:bottom-6"} ${hidden ? "opacity-0 translate-y-3 pointer-events-none" : "opacity-100"} ${className}`}>
+      className={`satty fixed z-30 select-none touch-none transition-[opacity,transform] duration-300 ${pos ? "" : size === "sm" ? "right-3 bottom-[96px] md:right-5 md:bottom-[34px]" : "right-3 bottom-[88px] md:right-6 md:bottom-6"} ${hidden ? "opacity-0 translate-y-3 pointer-events-none" : "opacity-100"} ${className}`}>
       {say && (
         <div role="status" className="satty-bubble absolute bottom-full right-0 mb-1.5 max-[420px]:right-auto max-[420px]:left-0 w-max max-w-[min(250px,70vw)] rounded-[12px_12px_4px_12px] bg-navy text-white text-[11.5px] font-medium leading-snug px-2.5 py-1.5 shadow-[0_8px_20px_-12px_rgba(5,0,114,0.7)]">
           {say.text}

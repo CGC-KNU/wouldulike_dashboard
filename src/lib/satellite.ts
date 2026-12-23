@@ -56,7 +56,7 @@ export const TOOLS: Record<ToolKey, ToolMeta> = {
   },
   hubble: {
     key: "hubble",
-    name: "Hubble",
+    name: "Hubble V2",
     subtitle: "파트너 탐색",
     description: "전국 대학가 지도 · 정문 1km 매장 · 적합도 · 후보 추가",
     users: "민희 · 수연",
@@ -99,8 +99,8 @@ export const TOOLS: Record<ToolKey, ToolMeta> = {
   },
   aether: {
     key: "aether",
-    name: "Aether",
-    subtitle: "관리·운영",
+    name: "Houston",
+    subtitle: "관제·운영",
     description: "푸시알림 · 식당알림 · 재무 · 관리자 설정",
     users: "재민",
     slack: { channel: "code-119" },

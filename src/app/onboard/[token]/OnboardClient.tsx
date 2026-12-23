@@ -790,7 +790,7 @@ function Step4({ d, patch, s, bank, onBack, onNext }: { d: Draft; patch: (p: Par
  * 점주 대부분이 카톡 링크를 폰으로 연다 — 여기서 막히면 배송지를 못 적는다.
  * 스크립트는 이 버튼을 누를 때 처음 받는다(초기 로딩에 얹지 않는다).
  */
-const POSTCODE_SRC = "https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+const POSTCODE_SRC = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
 type PostcodeData = { zonecode: string; roadAddress: string; jibunAddress: string; buildingName?: string; apartment?: string };
 type DaumPostcode = { new (o: { oncomplete: (d: PostcodeData) => void; onclose?: () => void; width?: string; height?: string }): { embed: (el: HTMLElement) => void } };
 

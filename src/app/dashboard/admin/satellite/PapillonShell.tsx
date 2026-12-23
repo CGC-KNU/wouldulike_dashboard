@@ -13,6 +13,7 @@ import RefLab from "./RefLab";
 import SettingsScreen from "./SettingsScreen";
 import SponsorshipList from "./SponsorshipList";
 import TaggingConsole from "./TaggingConsole";
+import { fetchAdminMe } from "@/lib/adminMe";
 
 type Screen =
   | "calendar"
@@ -91,10 +92,7 @@ export default function PapillonShell({ onBack }: { onBack?: () => void } = {}) 
   const [me, setMe] = useState<Me | null>(null);
 
   useEffect(() => {
-    fetch("/api/dashboard/admin/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setMe(d))
-      .catch(() => setMe(null));
+    fetchAdminMe<Me>().then(setMe);
   }, []);
 
   const isLead = me?.satellite_role === "LEAD";

@@ -18,14 +18,16 @@ export function fillReportTemplate(r: StoreReport, opts: { beaconToken?: string;
   // 게시물 사진이 없으면 양식은 "게시물 이미지 / post.image" 자리표시를 크게 띄운다(자동화 점검용). 점주에게는 빈 칸이라 숨긴다.
   if (!(data.post as { image?: string }).image) html = html.replace("</head>", "<style>.post .shot{display:none}</style>\n</head>");
   // 열람 1회 — 같은 브라우저 세션에서 한 번. 크롤러는 JS 를 안 돌려 자동으로 빠진다(예전 ViewBeacon 과 같은 규칙).
-  if (opts.beaconToken && /^[0-9a-f]{40}$/.test(opts.beaconToken)) {
-    const t = opts.beaconToken;
-    html = html.replace(
-      "</body>",
-      `<script>try{var k="r-viewed-${t}";if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,"1");fetch("/api/r/${t}/view",{method:"POST",keepalive:true}).catch(function(){})}}catch(e){}</script>\n</body>`
-    );
-  }
-  return html;
+  return withBeacon(html, opts.beaconToken);
+}
+
+/** 열람 1회 비콘 — 게시물 리포트와 스팟 리포트(1210)가 같이 쓴다. 토큰 모양이 아니면 붙이지 않는다 */
+export function withBeacon(html: string, token?: string): string {
+  if (!token || !/^[0-9a-f]{40}$/.test(token)) return html;
+  return html.replace(
+    "</body>",
+    `<script>try{var k="r-viewed-${token}";if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,"1");fetch("/api/r/${token}/view",{method:"POST",keepalive:true}).catch(function(){})}}catch(e){}</script>\n</body>`
+  );
 }
 
 /**

@@ -628,6 +628,8 @@ export interface ReportData {
   series?: ({ day: number; measured_at: string } & Partial<Record<ReportMetricKey, number>>)[];
   previous?: ({ day: number; measured_at: string } & Partial<Record<ReportMetricKey, number>>) | null;
   benchmarks?: { window?: string; total_posts?: number; prev_dates?: string[] } & Partial<Record<ReportMetricKey, ReportBenchmark>>;
+  /** 측정일 우리 계정 팔로워 수 (백엔드 1210) — 스팟 리포트의 「팔로워 대비 도달」 분모. on = 그 기록의 날짜. 정기 리포트는 안 쓴다 */
+  account?: { followers: number; on: string } | null;
 }
 
 /**
@@ -679,6 +681,19 @@ export interface ReportSnapshot {
   report_data?: ReportData | null;
   /** 인스타 앱에서 손으로 옮긴 값 (1003) — 없으면 그 문장은 리포트에 안 나온다 */
   manual?: ReportManual | null;
+  /** 스팟 제작 리포트(kind "spot", 1210)만 — 어느 스팟 건의 며칠차인가, 14일차가 견줄 7일차 값. spotReport.ts */
+  spot?: SpotReportInfo | null;
+}
+
+/** 스팟 리포트가 굳히는 것 — 숫자는 report_data, 사람 값은 manual, 여기는 스팟 건 · 며칠차 · 7일차 비교값 */
+export interface SpotReportInfo {
+  job_id: string;
+  day: 7 | 14;
+  product: string | null;
+  /** 측정일 우리 계정 팔로워 수 — report_data.account 를 만들 때 굳힌 값 */
+  followers: { followers: number; on: string } | null;
+  /** 14일차만 — 7일차 리포트에 굳힌 팔로워 수와 손 입력값(없으면 7일차 리포트가 없던 것) */
+  d7?: { followers: { followers: number; on: string } | null; manual: ReportManual | null } | null;
 }
 
 export interface StoreReport {
@@ -686,7 +701,8 @@ export interface StoreReport {
   token: string | null; // 40자 hex — 링크 발급 때 생긴다. 재발급하면 바뀐다.
   restaurant_id: number | null; // null = 앱에 없는 협찬 매장(1001) — 이름은 snapshot.store.name 에만 있다
   plan_id: number;
-  kind: "post"; // 월간 리포트는 2차
+  /** post: 게시물 리포트(14일차) · spot: 스팟 제작 릴스 리포트(7일차 · 14일차, 1210 — spotReport.ts) */
+  kind: "post" | "spot";
   status: ReportStatus;
   title: string;
   summary: string; // 한 줄 요약 (편집 가능)

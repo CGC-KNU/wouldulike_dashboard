@@ -27,6 +27,7 @@ import { backendWithCronToken, checkCronToken, plausibleCronToken } from "@/lib/
  * GET /api/probe/app-report/cron?check=1&week=2026-09-27   GA4 가 그 주 끝까지 들어왔나만 — { ready, through, end }
  * GET /api/probe/app-report/cron?check=1&type=monthly&month=2026-09   월간은 말일까지 들어왔나
  * GET /api/probe/app-report/cron?format=data&week=…                 HTML 없이 숫자·퍼널·주의점만 — 슬랙에서 Probe 에게 물을 때(백엔드 probe/slack_brain.py)
+ * GET /api/probe/app-report/cron?format=summary&week=…              게시 본문 여섯 줄(값·전주 대비·집계 중)만, HTML 없이 — 같은 용도(1210)
  *
  * `check=1` 은 보고서를 만들지 않고 GA4 확정 테이블 목록만 본다(쿼리 한 번). 월요일 정오 워크플로가 일요일
  * 데이터가 올 때까지 15분마다 부른다 — 보고서를 매번 만들면 BigQuery 쿼리 스무 개씩이다.
@@ -121,6 +122,19 @@ export async function GET(req: Request) {
   const label = monthly ? `${+target.slice(0, 4)}년 ${+target.slice(5, 7)}월` : weekLabel(target);
   const ready = series.through !== null && series.through >= bucket.end;
   const lines = slackLines(series, ready);
+
+  // 슬랙에서 Probe 에게 「보고서 본문 숫자」를 물을 때 — 게시 본문 여섯 줄과 같은 값, HTML 없이
+  if (q.get("format") === "summary") {
+    return NextResponse.json(
+      {
+        type, label, range, ready, through: series.through, warnings: series.warnings,
+        events: eventLabel(eventsIn(series.events, bucket.start, bucket.end)),
+        lines,
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const html = renderKeyReport(series, "", {
     chip: `Probe · 최근 ${monthly ? `${SLACK_MONTHS}개월` : `${SLACK_WEEKS}주`}`,
     title: `앱 지표 ${monthly ? "월간" : "주간"} 보고서 · ${label}`,

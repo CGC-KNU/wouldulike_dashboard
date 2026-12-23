@@ -1,6 +1,7 @@
-import { fillReportTemplate, insertAfterBody } from "./reportTemplate";
-import { toTemplateData } from "./reportTemplateData";
+import { fillReportTemplate, insertAfterBody, withBeacon } from "./reportTemplate";
+import { toTemplateData, viaProxy } from "./reportTemplateData";
 import { downloadBar } from "./reportDownload";
+import { SPOT_BODY_TAG, SPOT_PNG_PAGES, spotFilename, spotReportHtml } from "./spotReport";
 import type { StoreReport } from "./types";
 
 /**
@@ -43,7 +44,7 @@ function headTags(r: StoreReport): string {
   return [
     `<meta name="robots" content="noindex,nofollow">`,
     `<meta property="og:type" content="article">`,
-    `<meta property="og:title" content="${esc(`${s.store.name} 인스타그램 홍보 성과`)}">`,
+    `<meta property="og:title" content="${esc(r.kind === "spot" ? `${s.store.name} 스팟 릴스 리포트` : `${s.store.name} 인스타그램 홍보 성과`)}">`,
     `<meta property="og:description" content="${esc(r.summary)}">`,
     `<meta property="og:image" content="${esc(img)}">`,
     `<meta name="description" content="${esc(r.summary)}">`,
@@ -52,6 +53,7 @@ function headTags(r: StoreReport): string {
 
 /** 담당자가 받는 파일 이름(확장자 없음) — 미리보기 띠의 PNG·HTML 저장과 PROBE 가 올리는 파일이 같다 */
 export function reportFilename(r: StoreReport): string {
+  if (r.kind === "spot") return spotFilename(r);
   const day = toTemplateData(r).report as { day: number | null; measured_at: string };
   return `${r.snapshot.store.name}_성과리포트${day.day != null ? `_${day.day}일차` : ""}_${day.measured_at.replace(/-/g, "")}`.replace(/[\\/:*?"<>|\s]+/g, "_");
 }
@@ -75,6 +77,7 @@ export const DOWNLOADABLE: StoreReport["status"][] = ["APPROVED", "LINKED", "SEN
  * 점주 링크는 열람 비콘 토큰을 넣는다.
  */
 export function reportPageHtml(r: StoreReport, opts: { origin: string; preview: boolean; beaconToken?: string }): string {
+  if (r.kind === "spot") return spotPageHtml(r, opts);
   let html = fillReportTemplate(r, { beaconToken: opts.preview ? undefined : opts.beaconToken, origin: opts.origin });
   html = html.replace("</head>", `${headTags(r)}\n</head>`);
   if (opts.preview) {
@@ -82,5 +85,15 @@ export function reportPageHtml(r: StoreReport, opts: { origin: string; preview: 
     const label = r.status === "SENT" ? "보냄" : canDownload ? "승인됨" : "승인 전";
     html = insertAfterBody(html, downloadBar({ filename: reportFilename(r), canDownload, statusLabel: label }));
   }
+  return html;
+}
+
+/** 스팟 제작 릴스 리포트(1210) — 다 그려진 HTML(spotReport.ts)에 비콘 · 미리보기 띠만 붙인다. 장 나누기는 스팟 구획으로 */
+function spotPageHtml(r: StoreReport, opts: { origin: string; preview: boolean; beaconToken?: string }): string {
+  let html = spotReportHtml(r, { img: (u) => viaProxy(u, opts.origin), headTags: headTags(r) });
+  if (!opts.preview) return withBeacon(html, opts.beaconToken);
+  const canDownload = DOWNLOADABLE.includes(r.status);
+  const label = r.status === "SENT" ? "보냄" : canDownload ? "승인됨" : "승인 전";
+  html = insertAfterBody(html, downloadBar({ filename: spotFilename(r), canDownload, statusLabel: label, pages: SPOT_PNG_PAGES }), SPOT_BODY_TAG);
   return html;
 }

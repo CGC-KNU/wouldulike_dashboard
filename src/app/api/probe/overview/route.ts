@@ -54,9 +54,19 @@ export async function GET() {
 }
 
 const build = singleFlight(async () => {
-  const backend = await fetchBackendJson<{ restaurants?: BackendRestaurant[]; truncated?: boolean }>(
-    "/api/dashboard/restaurants/"
-  );
+  // 다섯 갈래(매장 목록 · Astro 운영 · 지표 bulk · 지난달 스냅샷 · 혜택)는 서로를 기다릴 일이 없다 — 한꺼번에 보낸다.
+  // 차례로 부르던 때(1210 운영) 이 라우트가 ~2.1초였다. 다섯 다 실패해도 던지지 않고 null · 못 읽음을 준다.
+  const prevPeriod = previousPeriod();
+  const backendP = fetchBackendJson<{ restaurants?: BackendRestaurant[]; truncated?: boolean }>("/api/dashboard/restaurants/");
+  const opsP = remoteGet<{ ops: StoreOps[] }>("/api/astro/stores/ops/");
+  const metricsP = Promise.all([
+    fetchBackendJson<{ stats?: Record<string, StatsEnvelope["stats"]>; prev_same_days?: { stats?: Record<string, { coupon_redeemed?: number; stamp_earned?: number; voucher_redeemed?: number }> } }>("/api/dashboard/stats/bulk/", "prev_same_days=1"),
+    fetchBackendResult<SnapshotEnvelope>("/api/dashboard/admin/metric-snapshots/", `period=${prevPeriod}&restaurants=1`),
+    // 혜택 수 — 정합성 「유료인데 혜택 0건」 규칙이 세는 것과 같은 원본(restaurant-benefits)
+    fetchBackendJson<{ benefits?: { restaurant_id: number; kind: string; active?: boolean }[] } | { restaurant_id: number; kind: string; active?: boolean }[]>("/api/dashboard/restaurant-benefits/", "all=1"),
+  ]);
+
+  const backend = await backendP;
   /**
    * 0925: 매장 목록을 못 읽으면 `[]` 가 되어 모든 합계가 0 이 되고, 화면은
    * "제휴 매장 0곳 · 지표 못 읽음 0곳" 을 띄웠다 — 아무것도 못 읽은 그 순간에
@@ -66,7 +76,7 @@ const build = singleFlight(async () => {
   const allRestaurants = backend?.restaurants ?? (isPreview() ? previewRestaurants() : []);
 
   /** 캠퍼스는 Astro 운영 필드에 있다 — 읽는 길은 `/api/astro/stores` 와 같다(백엔드, 안 되면 초안). */
-  const opsRemote = await remoteGet<{ ops: StoreOps[] }>("/api/astro/stores/ops/");
+  const opsRemote = await opsP;
   const opsList = opsRemote.handled && opsRemote.ok ? (opsRemote.data?.ops ?? []) : readDraft<StoreOps[]>("astro_store_ops", seedStoreOps);
   const campusById = new Map(opsList.map((o) => [o.id, o.campus ?? null]));
   // Astro 「파트너 매장」과 같은 기준 — 테스트 매장은 처음부터 뺀다(1009). 몇 곳 뺐는지는 화면이 적는다
@@ -81,13 +91,7 @@ const build = singleFlight(async () => {
    * 이번 달 누계만 있으면 월초에는 모든 매장이 「조용함」인데, 지난달 숫자가 옆에 있으면 그게 달이 막 시작해서인지 보인다.
    * 404 는 그 달 스냅샷이 아직 없는 것(굳기 전) · 그 밖의 실패는 못 읽음 — 어느 쪽이든 지난달 줄은 비운다(0 이 아니다).
    */
-  const prevPeriod = previousPeriod();
-  const [bulk, snap, benefitsRes] = await Promise.all([
-    fetchBackendJson<{ stats?: Record<string, StatsEnvelope["stats"]>; prev_same_days?: { stats?: Record<string, { coupon_redeemed?: number; stamp_earned?: number; voucher_redeemed?: number }> } }>("/api/dashboard/stats/bulk/", "prev_same_days=1"),
-    fetchBackendResult<SnapshotEnvelope>("/api/dashboard/admin/metric-snapshots/", `period=${prevPeriod}&restaurants=1`),
-    // 혜택 수 — 정합성 「유료인데 혜택 0건」 규칙이 세는 것과 같은 원본(restaurant-benefits)
-    fetchBackendJson<{ benefits?: { restaurant_id: number; kind: string; active?: boolean }[] } | { restaurant_id: number; kind: string; active?: boolean }[]>("/api/dashboard/restaurant-benefits/", "all=1"),
-  ]);
+  const [bulk, snap, benefitsRes] = await metricsP;
   const bulkStats = bulk?.stats ?? null;
   const sameDays = bulk?.prev_same_days?.stats ?? null;
   /** 1022 백엔드가 배포됐나 — 새 칸이 한 줄이라도 있으면 그렇다. 안 됐으면 새 칸은 0 이 아니라 「집계 전」(undefined) */

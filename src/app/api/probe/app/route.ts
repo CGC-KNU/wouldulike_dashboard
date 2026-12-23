@@ -170,10 +170,13 @@ export async function GET() {
 
   // 백엔드 집계가 없거나 칸 하나가 실패하면 null 로 둔다 — 0 이 아니다.
   // 백엔드와 BigQuery 는 서로 기다리지 않는다 — 줄 세우면 잠든 백엔드를 깨우는 시간에 GA4 조회(로컬 약 10초)가 더해져
-  // 메인 Polaris 의 25초 제한을 넘긴다.
+  // 메인 Polaris 의 25초 제한을 넘긴다. 지난달 같은 날짜 · GA4 뒤따르는 칸도 처음에 같이 출발한다(1210 — 줄 서 있어 4초였다).
+  const ga4P = ga4();
+  const followP = ga4P.then(({ data }) => Promise.all([storeToCoupon(data), onboarding(data), wauAgo(data)]));
+  const prevSameP = usersPrevSameDays();
   const [stats, { data: g, error: gErr }] = await Promise.all([
     fetchBackendJson<{ stats?: Record<string, number | null>; since?: string; generated_at?: string; coupon_by_source?: Record<string, { issued: number; redeemed: number; expiring?: number; label?: string; via_code?: boolean }> | null }>("/api/dashboard/admin/app-stats/"),
-    ga4(),
+    ga4P,
   ]);
   const s = stats?.stats ?? null;
   const n = (k: string) => (s && typeof s[k] === "number" ? (s[k] as number) : null);
@@ -203,8 +206,8 @@ export async function GET() {
   const codeRedeemed = codeParts.reduce((a, [, v]) => a + v.redeemed, 0);
   const signupsTotal = n("signups_total");
   // 쓴 사람 — 지난달 **같은 날짜까지**와 견준다. 달 중순에 지난달 한 달 전체와 견주면 늘 줄어 보인다(1022)
-  const prevSame = await usersPrevSameDays();
-  const [s2c, ob, ago] = await Promise.all([storeToCoupon(g), onboarding(g), wauAgo(g)]);
+  const prevSame = await prevSameP;
+  const [s2c, ob, ago] = await followP;
 
   const groups: AppMetricGroup[] = [
     {

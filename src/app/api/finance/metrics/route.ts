@@ -35,6 +35,7 @@ export async function GET() {
   const doc = hub.handled && hub.ok ? hub.data?.data : null;
   if (doc?.items?.length) {
     const bySido: Record<string, number> = {};
+    // c.n = 정문 1km 식당(인허가)만 — 1214 모든 업종 수(nb)는 침투율 · TAM 분모에 쓰지 않는다
     for (const c of doc.items) bySido[c.sido] = (bySido[c.sido] ?? 0) + c.n;
     hubble = {
       campuses: Object.entries(SCHOOLS).map(([campus, school]) => ({ campus, n: doc.items.find((c) => c.name === school && c.branch === "본교")?.n ?? 0 })).filter((c) => c.n > 0),

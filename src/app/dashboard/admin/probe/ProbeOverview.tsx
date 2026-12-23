@@ -113,6 +113,19 @@ export default function ProbeOverview({ onGo }: { onGo?: (tab: string) => void }
   const load = (fresh = false) => {
     setLoading(true);
     setActivity(null);
+    // 표가 기다리는 것부터 부른다 — fetchJson 은 줄을 세우므로 부르는 순서가 나가는 순서다(1210)
+    fetchJson<OverviewPayload>("/api/probe/overview", { fresh })
+      .then((d) => {
+        if (!d) { setStores([]); setStoresUnreadable(true); return; }
+        setStores(d.stores ?? []);
+        setGeneratedAt(d.generated_at ?? "");
+        setSource(d.source ?? "");
+        setStoresUnreadable(Boolean(d.stores_unreadable));
+        setTestExcluded(Number(d.test_excluded) || 0);
+        setTruncated(Boolean(d.stores_truncated));
+        setPrevious(d.previous ?? null);
+      })
+      .finally(() => setLoading(false));
     fetchJson<{ ok?: boolean; window?: ActivityState["window"]; stores?: ActivityState["stores"]; error?: string; detail?: string }>("/api/probe/store-activity", { fresh })
       .then((d) => setActivity(d ? { ok: Boolean(d.ok), window: d.window ?? null, stores: d.stores ?? {}, error: d.error ?? d.detail } : { ok: false, window: null, stores: {}, error: "GA4 를 읽지 못했습니다" }));
     setVouchers(null);
@@ -128,18 +141,6 @@ export default function ProbeOverview({ onGo }: { onGo?: (tab: string) => void }
         }
         setVouchers(by);
       });
-    fetchJson<OverviewPayload>("/api/probe/overview", { fresh })
-      .then((d) => {
-        if (!d) { setStores([]); setStoresUnreadable(true); return; }
-        setStores(d.stores ?? []);
-        setGeneratedAt(d.generated_at ?? "");
-        setSource(d.source ?? "");
-        setStoresUnreadable(Boolean(d.stores_unreadable));
-        setTestExcluded(Number(d.test_excluded) || 0);
-        setTruncated(Boolean(d.stores_truncated));
-        setPrevious(d.previous ?? null);
-      })
-      .finally(() => setLoading(false));
   };
   useEffect(() => load(), []); // eslint-disable-line react-hooks/exhaustive-deps
 

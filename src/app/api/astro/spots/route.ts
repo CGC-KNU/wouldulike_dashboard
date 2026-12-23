@@ -57,6 +57,7 @@ export async function POST(req: NextRequest) {
     insta: body.insta ?? null,
     map_url: body.map_url ?? null,
     restaurant_id: body.restaurant_id ?? null,
+    plan_id: body.plan_id ?? null,
     meeting_at: body.meeting_at ?? null,
     shoot_at: body.shoot_at ?? null,
     due: body.due ?? null,

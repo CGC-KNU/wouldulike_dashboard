@@ -403,6 +403,8 @@ function SpotPanel({ spot, actor, partner, onClose, onPatch, onProduct, onDelete
         </div>
       </PanelSection>
 
+      <SpotReports spot={spot} onPatch={onPatch} />
+
       <div className="grid grid-cols-2 gap-3 pt-1">
         <Cell label="대표자" value={spot.owner_name} onCommit={set("owner_name")} />
         <Cell label="연락처" value={spot.contact} onCommit={set("contact")} />
@@ -413,6 +415,107 @@ function SpotPanel({ spot, actor, partner, onClose, onPatch, onProduct, onDelete
       <Cell label="다음 할 일" value={spot.next_action} onCommit={set("next_action")} placeholder="예: 촬영 콘티 확인" hint="표 앞면에 보입니다." />
       <Field label="메모"><Textarea rows={4} defaultValue={spot.memo ?? ""} onBlur={(e) => onPatch(spot.id, { memo: e.target.value.trim() || null })} /></Field>
     </SlideOver>
+  );
+}
+
+/* ═══════════ 게시 · 성과 리포트 (1210) ═══════════ */
+
+interface SpotReportRow {
+  id: string; status: string; day: 7 | 14 | null; title: string; created_at: string; created_by: string; approved_at: string | null; measured_at: string | null;
+  manual: { non_follower_pct: number | null; age: { p18_24: number; p25_34: number } | null };
+  missing: string[];
+}
+interface ReelCandidate { id: number; topic: string; scheduled_date: string; status: string }
+
+const REPORT_STATUS: Record<string, { label: string; tone: ChipTone }> = {
+  DRAFT: { label: "초안", tone: "amber" }, APPROVED: { label: "승인됨", tone: "blue" }, LINKED: { label: "링크 발급", tone: "blue" },
+  SENT: { label: "보냄", tone: "green" }, REVOKED: { label: "회수됨", tone: "gray" },
+};
+
+/**
+ * 스팟 릴스 리포트 (1210 민찬) — 「게시된 릴스」를 고르면 Probe 가 게시 7일차 · 14일차 숫자로 리포트를 만든다(자동 초안도 그날 생긴다).
+ * 사람이 넣는 건 인스타 앱의 「팔로워 아님」 · 18~34세 비중뿐이다 — 인스타 API 가 게시물 단위로 주지 않는다.
+ */
+function SpotReports({ spot, onPatch }: { spot: SpotJob; onPatch: (id: string, body: Partial<SpotJob>) => void }) {
+  const [rows, setRows] = useState<SpotReportRow[] | null>(null);
+  const [cands, setCands] = useState<ReelCandidate[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = useCallback((withCands = false) => {
+    fetch(`/api/probe/spot-reports?spot_id=${encodeURIComponent(spot.id)}${withCands ? "&candidates=1" : ""}`, { cache: "no-store" })
+      .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.detail ?? `읽지 못했습니다 (${r.status})`); return d; })
+      .then((d) => { setRows(d.reports ?? []); if (withCands) setCands(d.candidates ?? []); })
+      .catch((e: Error) => { setRows([]); if (withCands) setCands([]); setErr(e.message); });
+  }, [spot.id]);
+  useEffect(() => load(true), [load]);
+
+  async function call(key: string, url: string, init: RequestInit) {
+    setBusy(key); setErr(null);
+    try {
+      const r = await fetch(url, { ...init, headers: { "Content-Type": "application/json" } });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) setErr([d.detail ?? `실패했습니다 (${r.status})`, ...(d.problems ?? [])].join(" · "));
+      load();
+    } finally { setBusy(null); }
+  }
+
+  const live = (day: 7 | 14) => (rows ?? []).find((r) => r.day === day && r.status !== "REVOKED") ?? null;
+  const inList = cands?.some((c) => c.id === spot.plan_id);
+  return (
+    <PanelSection title="게시 · 성과 리포트 (7일차 · 14일차)">
+      <Field label="게시된 릴스" hint="Papillon 최근 3달 릴스 기획. 고르면 게시 7일차 · 14일차에 리포트 초안이 자동으로 생깁니다.">
+        <Select value={spot.plan_id === null ? "" : String(spot.plan_id)} disabled={cands === null}
+          onChange={(e) => onPatch(spot.id, { plan_id: e.target.value ? Number(e.target.value) : null })}>
+          <option value="">{cands === null ? "불러오는 중…" : "아직 안 골랐음"}</option>
+          {spot.plan_id !== null && cands !== null && !inList && <option value={spot.plan_id}>#{spot.plan_id} (최근 3달 밖 기획)</option>}
+          {(cands ?? []).map((c) => <option key={c.id} value={c.id}>{c.scheduled_date} · {c.topic}</option>)}
+        </Select>
+      </Field>
+      {err && <Notice tone="amber" title="리포트">{err}</Notice>}
+      {spot.plan_id !== null && ([7, 14] as const).map((day) => {
+        const r = live(day);
+        return (
+          <div key={day} className="rounded-lg border border-gray-200 p-3 mt-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[13px] font-bold text-gray-900">{day}일차</span>
+              {r ? <Chip tone={REPORT_STATUS[r.status]?.tone ?? "gray"}>{REPORT_STATUS[r.status]?.label ?? r.status}</Chip> : <Chip tone="gray">없음</Chip>}
+              {r?.measured_at && <span className="text-[12px] text-gray-500">{r.measured_at} 측정</span>}
+              <span className="ml-auto flex gap-1.5">
+                {!r && <Button size="sm" disabled={busy !== null} onClick={() => call(`make${day}`, "/api/probe/spot-reports", { method: "POST", body: JSON.stringify({ spot_id: spot.id, day }) })}>{busy === `make${day}` ? "만드는 중…" : "지금 만들기"}</Button>}
+                {r && <a href={`/r/preview-${encodeURIComponent(r.id)}`} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1 text-[12px] font-semibold text-indigo-700 px-2 py-1 rounded ${focusRing}`}>미리보기 <IconExternalLink size={13} /></a>}
+                {r?.status === "DRAFT" && <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => call(`refresh${day}`, `/api/probe/reports/${encodeURIComponent(r.id)}`, { method: "POST", body: JSON.stringify({ action: "refresh" }) })}>수치 다시 읽기</Button>}
+                {r?.status === "DRAFT" && <Button size="sm" variant="primary" disabled={busy !== null || r.missing.length > 0} onClick={() => call(`ok${day}`, `/api/probe/reports/${encodeURIComponent(r.id)}`, { method: "POST", body: JSON.stringify({ action: "finalize" }) })}>승인</Button>}
+              </span>
+            </div>
+            {r && r.missing.length > 0 && <p className="text-[12px] text-amber-700 mt-1.5">빠진 값: {r.missing.join(" · ")}</p>}
+            {r?.status === "DRAFT" && <SpotManual key={r.id} row={r} busy={busy !== null} onSave={(manual) => call(`manual${day}`, `/api/probe/reports/${encodeURIComponent(r.id)}`, { method: "PATCH", body: JSON.stringify({ manual }) })} />}
+          </div>
+        );
+      })}
+    </PanelSection>
+  );
+}
+
+/** 인스타 앱 인사이트에서 옮기는 세 숫자 — 비우면 리포트의 「누구에게 닿았나」 카드가 빠진다 */
+function SpotManual({ row, busy, onSave }: { row: SpotReportRow; busy: boolean; onSave: (m: { non_follower_pct: number | null; age: { p18_24: string; p25_34: string } | null }) => void }) {
+  const str = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
+  const [nf, setNf] = useState(str(row.manual.non_follower_pct));
+  const [a1, setA1] = useState(str(row.manual.age?.p18_24));
+  const [a2, setA2] = useState(str(row.manual.age?.p25_34));
+  const empty = !nf && !a1 && !a2;
+  return (
+    <div className="mt-2">
+      <div className="grid grid-cols-3 gap-2">
+        <Field label="팔로워 아님 (%)"><Input inputMode="decimal" value={nf} onChange={(e) => setNf(e.target.value)} placeholder="조회 기준" /></Field>
+        <Field label="18~24세 (%)"><Input inputMode="decimal" value={a1} onChange={(e) => setA1(e.target.value)} /></Field>
+        <Field label="25~34세 (%)"><Input inputMode="decimal" value={a2} onChange={(e) => setA2(e.target.value)} /></Field>
+      </div>
+      <div className="flex items-center gap-2 mt-1.5">
+        <span className="text-[12px] text-gray-500">{empty ? "비워 두면 「누구에게 닿았나」 카드가 빠집니다." : "인스타 앱 인사이트의 같은 날 값을 옮겨 적습니다."}</span>
+        <Button size="sm" className="ml-auto" disabled={busy}
+          onClick={() => onSave({ non_follower_pct: nf.trim() === "" ? null : Number(nf), age: a1.trim() === "" && a2.trim() === "" ? null : { p18_24: a1, p25_34: a2 } })}>값 저장</Button>
+      </div>
+    </div>
   );
 }
 

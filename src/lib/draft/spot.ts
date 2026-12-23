@@ -75,6 +75,8 @@ export interface SpotJob {
   insta: string | null;
   map_url: string | null;
   restaurant_id: number | null;
+  /** 게시된 릴스의 Papillon 기획 번호(1210) — 게시 단계에서 고른다. Probe 스팟 리포트(7일차 · 14일차)가 이 게시물 숫자를 읽는다 */
+  plan_id: number | null;
   meeting_at: string | null;
   shoot_at: string | null;
   due: string | null;
@@ -93,7 +95,7 @@ export interface SpotJob {
 
 export const SPOT_EDITABLE = [
   "name", "campus", "district", "category", "stage", "owner",
-  "product", "price", "owner_name", "contact", "insta", "map_url", "restaurant_id",
+  "product", "price", "owner_name", "contact", "insta", "map_url", "restaurant_id", "plan_id",
   "meeting_at", "shoot_at", "due", "delivered_at", "paid_at",
   "plan_sent_at", "plan_url", "next_action", "memo",
 ] as const;

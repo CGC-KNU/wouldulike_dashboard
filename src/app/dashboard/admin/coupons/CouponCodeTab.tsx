@@ -10,10 +10,26 @@
  *   2. 종류 · 개수 — 지갑 분류 · 쿠폰 이름 · 대상 매장 · 사용 기간 / 한 사람이 받는 수 · 선착순 인원
  *   3. 2차 비밀번호 — 발급 · 닫기 때 한 번 더 묻는다. 푸시알림 보내기와 같은 Aether 2차 비밀번호이고
  *      확인은 백엔드가 한다(이 저장소는 공개). 화면에서 바꾸지 않는다 — 서버 환경변수다.
+ *   2-1. 전용 혜택 (1221) — 매장마다 「이 코드에서만」 쓰는 혜택. 한정쿠폰이 없는 제휴 매장을 넣거나, 한정쿠폰이 있는
+ *      매장을 이번 코드에서만 다른 내용으로 준다. 매장 한정쿠폰은 바뀌지 않고 다른 이벤트에도 안 섞인다(백엔드가 이 코드
+ *      쿠폰 종류에만 적는다).
+ *   2-2. 캠페인에서 불러오기 (1222) — 세틀라이트 Campaign 보드의 캠페인을 고르면 쿠폰 이름 = 캠페인명,
+ *      참여 매장의 쿠폰 혜택 · 사용 조건 = 전용 혜택, 입력 기간 = 캠페인 기간, 지갑 분류 = 특별쿠폰으로 채운다(@/lib/coupons/campaignPrefill).
+ *      보드는 읽기만 한다.
+ *   5. 혜택 수정 (1223) — 목록에서 Houston 코드의 매장별 혜택을 고친다. 앞으로 받는 쿠폰 + 쿠폰함의 안 쓴 쿠폰이 바뀌고
+ *      쓴 쿠폰은 그대로(./CodeBenefitsDialog). 2차 비밀번호를 받는다.
+ *   4. 링크·QR (1216) — 목록의 코드마다 링크와 QR 이미지를 만든다(@/lib/coupons/codeLink).
+ *      누르거나 찍으면 앱이 그 코드로 바로 받는다. 받는 규칙은 코드 그대로라 2차 비밀번호는 묻지 않는다.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Button, Card, Chip, Empty, Field, Input, Notice, PageHeader, Segmented, Skeleton, Table, Td, Th } from "../_shared/ui";
+import QRCode from "qrcode";
+import { CODE_LINK_SOURCES, canLinkCode, couponCodeLink, couponCodeQrFileName, type CodeLinkSource } from "@/lib/coupons/codeLink";
+import PasswordDialog from "./PasswordDialog";
+import CodeBenefitsDialog from "./CodeBenefitsDialog";
+import { campaignPrefill, campaignWindow, pickableCampaigns, type PrefillStore } from "@/lib/coupons/campaignPrefill";
+import { live, periodLabel, readWorkspace, type Workspace } from "../campaign/campaignApi";
+import { Button, Card, Chip, Empty, Field, Input, Notice, PageHeader, Segmented, Select, Skeleton, Table, Td, Th } from "../_shared/ui";
 
 type Wallet = "student_council" | "special";
 type CodeState = "open" | "scheduled" | "closed";
@@ -24,6 +40,8 @@ interface IssueCodeRow {
   wallet: Wallet;
   title: string;
   select_count: number;
+  /** 전부 지급 — 고르기 없이 코드 입력·링크·QR 순간 대상 매장 쿠폰을 다 준다(1222) */
+  issue_all?: boolean;
   max_entries: number | null;
   valid_days: number | null;
   start_at: string | null;
@@ -43,6 +61,22 @@ interface PoolStore {
   campus: string;
   in_app: boolean;
   benefit: string;
+  benefit_subtitle?: string;
+}
+
+/** 한정쿠폰이 없는 제휴 매장 — 전용 혜택을 적어야 넣을 수 있다 */
+interface OtherStore {
+  restaurant_id: number;
+  name: string;
+  campus: string;
+  in_app: boolean;
+}
+
+/** 이 코드에서만 쓰는 매장 혜택 */
+interface CustomBenefit {
+  restaurant_id: number;
+  title: string;
+  subtitle: string;
 }
 
 interface StoreGroup {
@@ -56,9 +90,11 @@ interface StoreGroup {
 interface ListResponse {
   codes: IssueCodeRow[];
   pool: PoolStore[];
+  /** 백엔드가 아직 안 올라갔으면 없다 */
+  others?: OtherStore[];
   groups: StoreGroup[];
   wallets: { key: Wallet; label: string }[];
-  limits: { select_max: number; valid_days_max: number; title_max: number };
+  limits: { select_max: number; valid_days_max: number; title_max: number; benefit_title_max?: number; benefit_subtitle_max?: number };
 }
 
 const WALLET_LABEL: Record<Wallet, string> = { student_council: "학생회", special: "특별쿠폰" };
@@ -82,6 +118,13 @@ function defaultWindow(): { start: string; end: string } {
   return { start: localInput(start), end: localInput(end) };
 }
 
+/** 앱에 나오는 서버 문구와 같은 꼴: 「12월 20일 오전 10:00」(백엔드 _issue_window_when). */
+function fmtWhenKo(iso: string): string {
+  const d = new Date(iso);
+  const h = d.getHours();
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${h < 12 ? "오전" : "오후"} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 function fmtWhen(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -93,50 +136,106 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
   return (await res.json().catch(() => ({}))) as Record<string, unknown>;
 }
 
-/* ─── 2차 비밀번호 창 ─── */
-function PasswordDialog({
-  title,
-  summary,
-  confirmLabel,
-  danger,
-  onCancel,
-  onConfirm,
-}: {
-  title: string;
-  summary: React.ReactNode;
-  confirmLabel: string;
-  danger?: boolean;
-  onCancel: () => void;
-  /** 실패하면 사람이 읽을 이유를 돌려준다 */
-  onConfirm: (password: string) => Promise<string | null>;
-}) {
-  const [pw, setPw] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+/* ─── 링크·QR 창 ───
+   코드 하나로 링크와 QR 을 만든다. 둘은 주소 끝의 src 만 다르고 받는 쿠폰은 같다(누른 수만 GA4 에서 갈린다). */
+function CodeLinkDialog({ code, opensAt, onClose }: { code: string; opensAt: string | null; onClose: () => void }) {
+  const [src, setSrc] = useState<CodeLinkSource>("code_link");
+  const link = couponCodeLink(code, src);
+  const [qr, setQr] = useState("");
+  const [copied, setCopied] = useState(false);
 
-  const submit = async () => {
-    if (!pw) { setErr("2차 비밀번호를 입력해 주세요."); return; }
-    setBusy(true);
-    setErr("");
-    const fail = await onConfirm(pw);
-    setBusy(false);
-    if (fail) { setErr(fail); setPw(""); }
+  useEffect(() => {
+    let alive = true;
+    setQr("");
+    QRCode.toDataURL(link, { errorCorrectionLevel: "M", margin: 4, width: 1024 })
+      .then((url) => alive && setQr(url))
+      .catch(() => alive && setQr(""));
+    return () => { alive = false; };
+  }, [link]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      window.prompt("링크를 복사하세요", link);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-        <h2 className="text-[16px] font-bold text-gray-900">{title}</h2>
-        <div className="mt-2 text-[13px] text-gray-600 leading-relaxed">{summary}</div>
-        <form className="mt-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-          <Field label="Aether 2차 비밀번호" error={err || undefined}>
-            <Input type="password" autoFocus autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} />
-          </Field>
-          <div className="mt-4 flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>취소</Button>
-            <Button type="submit" variant={danger ? "danger" : "primary"} disabled={busy}>{busy ? "확인 중…" : confirmLabel}</Button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={`${code} 링크·QR`}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
+        <h2 className="text-[16px] font-bold text-gray-900"><span className="font-mono">{code}</span> 링크·QR</h2>
+        <p className="mt-1 text-[13px] text-gray-600 leading-relaxed">
+          링크를 누르거나 QR 을 찍으면 앱이 이 코드로 <b>바로</b> 쿠폰을 줘요(로그인 안 됐으면 로그인 뒤). 골라 받는 코드는 매장 고르기로 이어져요. 앱이 없으면 코드를 보여 주고 스토어로 보내요.
+        </p>
+
+        <div className="mt-4">
+          <Segmented<CodeLinkSource>
+            label="링크 또는 QR"
+            value={src}
+            onChange={(k) => { setSrc(k); setCopied(false); }}
+            options={CODE_LINK_SOURCES.map((s) => ({ key: s.key, label: s.label }))}
+          />
+          <p className="mt-1.5 text-[12px] text-gray-500">{CODE_LINK_SOURCES.find((s) => s.key === src)?.hint}</p>
+        </div>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-[176px_1fr] items-start">
+          <div className="aspect-square w-44 rounded-xl border border-black/[0.08] bg-white p-2 flex items-center justify-center">
+            {qr ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={qr} alt={`${code} QR`} className="w-full h-full object-contain" />
+            ) : (
+              <span className="text-[12px] text-gray-400">QR 만드는 중…</span>
+            )}
           </div>
-        </form>
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold text-gray-700">링크</p>
+            <p className="mt-1 rounded-lg bg-black/[0.035] px-3 py-2 font-mono text-[12px] text-gray-800 break-all">{link}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="primary" onClick={() => void copy()}>{copied ? "복사됨" : "링크 복사"}</Button>
+              <a
+                href={qr || undefined}
+                download={couponCodeQrFileName(code, src)}
+                aria-disabled={!qr}
+                className="inline-flex h-8 items-center rounded-lg bg-black/[0.05] px-3 text-[12.5px] font-semibold text-gray-800 hover:bg-black/[0.08]"
+              >
+                QR PNG 받기
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {opensAt && (
+          <div className="mt-4">
+            <Notice tone="blue" title={`예약 — ${fmtWhen(opensAt)}에 열려요`}>
+              링크·QR 은 지금 걸어 둬도 돼요. 그 전에 누르면 앱에 「{fmtWhenKo(opensAt)}부터 받을 수 있어요」가 나오고, 시간이 되면 같은 링크로 바로 받아요.
+            </Notice>
+          </div>
+        )}
+
+        <div className="mt-4">
+          <Notice tone="amber" title="걸기 전에">
+            <ul className="list-disc pl-4 space-y-1">
+              <li>바로 받기는 <b>다음 앱 출시부터</b>예요. 그 전 버전은 앱 첫 화면만 열리니, 링크·QR 옆에 코드 <b className="font-mono">{code}</b> 를 글자로도 적어 주세요.</li>
+              <li>링크·QR 을 가진 사람은 누구나 바로 받아요. 수를 막으려면 코드를 만들 때 선착순 인원을 정해 주세요.</li>
+              <li>매장 테이블 QR(방문 적립)과 섞이지 않게 모양·문구를 다르게 해 주세요.</li>
+              <li>올리기 전에 아이폰·안드로이드에서 한 번씩 눌러(스토리는 인스타 앱 안에서) 쿠폰이 바로 들어오는지 봐 주세요. 이미 받은 계정이면 「이미 받은 쿠폰」이라고 나와요.</li>
+            </ul>
+          </Notice>
+        </div>
+
+        <div className="mt-4 flex justify-end">
+          <Button type="button" variant="ghost" onClick={onClose}>닫기</Button>
+        </div>
       </div>
     </div>
   );
@@ -270,7 +369,11 @@ function StoreGroups({
 }
 
 /* ─── 대상 매장 고르기 ─── */
-function StorePicker({ pool, picked, onChange, top }: { pool: PoolStore[]; picked: Set<number>; onChange: (next: Set<number>) => void; top?: React.ReactNode }) {
+function StorePicker({ pool, picked, onChange, top, custom }: {
+  pool: PoolStore[]; picked: Set<number>; onChange: (next: Set<number>) => void; top?: React.ReactNode;
+  /** 전용 혜택을 적은 매장 — 고르지 않아도 대상에 들어간다 */
+  custom: Map<number, CustomBenefit>;
+}) {
   const [q, setQ] = useState("");
   const groups = useMemo(() => {
     const m = new Map<string, PoolStore[]>();
@@ -315,13 +418,18 @@ function StorePicker({ pool, picked, onChange, top }: { pool: PoolStore[]; picke
                 {stores.map((s) => (
                   <li key={s.restaurant_id}>
                     <label className="flex items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-black/[0.03] cursor-pointer">
-                      <input type="checkbox" className="mt-0.5" checked={picked.has(s.restaurant_id)} onChange={() => toggle(s.restaurant_id)} />
+                      <input type="checkbox" className="mt-0.5" checked={picked.has(s.restaurant_id) || custom.has(s.restaurant_id)}
+                        disabled={custom.has(s.restaurant_id)} onChange={() => toggle(s.restaurant_id)} />
                       <span className="min-w-0">
                         <span className="block text-[13px] text-gray-900 truncate">
                           {s.name}
                           {!s.in_app && <span className="ml-1 text-[11px] text-amber-700">(앱에 안 보임)</span>}
                         </span>
-                        <span className="block text-[11.5px] text-gray-500 truncate">{s.benefit}</span>
+                        {custom.has(s.restaurant_id) ? (
+                          <span className="block text-[11.5px] text-navy truncate">이번 코드: {custom.get(s.restaurant_id)?.title || "(내용 적는 중)"}</span>
+                        ) : (
+                          <span className="block text-[11.5px] text-gray-500 truncate">{s.benefit}</span>
+                        )}
                       </span>
                     </label>
                   </li>
@@ -333,6 +441,136 @@ function StorePicker({ pool, picked, onChange, top }: { pool: PoolStore[]; picke
         {groups.length === 0 && <p className="text-[12px] text-gray-500">맞는 매장이 없어요.</p>}
       </div>
     </div>
+  );
+}
+
+/* ─── 이번 코드 전용 혜택 ───
+   매장 이름으로 찾아 넣고 혜택 · 비고를 적는다. 한정쿠폰이 있는 매장은 평소 내용을 채워 두고 고치게 한다.
+   여기 넣은 매장은 대상 매장 고르기와 상관없이 늘 대상이다. */
+function CustomBenefits({
+  pool,
+  others,
+  rows,
+  onChange,
+  titleMax,
+  subtitleMax,
+}: {
+  pool: PoolStore[];
+  others: OtherStore[];
+  rows: CustomBenefit[];
+  onChange: (next: CustomBenefit[]) => void;
+  titleMax: number;
+  subtitleMax: number;
+}) {
+  const [q, setQ] = useState("");
+  const byId = useMemo(() => {
+    const m = new Map<number, { name: string; campus: string; in_app: boolean; usual: PoolStore | null }>();
+    for (const s of others) m.set(s.restaurant_id, { name: s.name, campus: s.campus, in_app: s.in_app, usual: null });
+    for (const s of pool) m.set(s.restaurant_id, { name: s.name, campus: s.campus, in_app: s.in_app, usual: s });
+    return m;
+  }, [pool, others]);
+  const added = useMemo(() => new Set(rows.map((r) => r.restaurant_id)), [rows]);
+  const matches = useMemo(() => {
+    const t = q.trim();
+    if (!t) return [];
+    return [...byId.entries()]
+      .filter(([rid, s]) => !added.has(rid) && s.name.includes(t))
+      .sort((a, b) => Number(!!a[1].usual) - Number(!!b[1].usual) || a[1].name.localeCompare(b[1].name, "ko"))
+      .slice(0, 8);
+  }, [q, byId, added]);
+
+  const add = (rid: number) => {
+    const usual = byId.get(rid)?.usual;
+    onChange([...rows, { restaurant_id: rid, title: usual?.benefit ?? "", subtitle: usual?.benefit_subtitle ?? "" }]);
+    setQ("");
+  };
+  const patchRow = (rid: number, p: Partial<CustomBenefit>) => onChange(rows.map((r) => (r.restaurant_id === rid ? { ...r, ...p } : r)));
+
+  return (
+    <div className="rounded-xl border border-black/[0.08] p-3">
+      <p className="text-[13px] font-semibold text-gray-900">이번 코드 전용 혜택 <span className="font-normal text-gray-500">· 선택</span></p>
+      <p className="mt-0.5 text-[12px] text-gray-600 leading-relaxed">
+        한정쿠폰이 없는 매장을 넣거나, 한정쿠폰이 있는 매장을 이번 코드에서만 다른 내용으로 줄 때 써요.
+        매장의 한정쿠폰은 바뀌지 않고, 다른 이벤트 · 매장 상세에도 안 나와요. 여기 넣은 매장은 늘 대상에 들어가요.
+      </p>
+
+      {rows.length > 0 && (
+        <ul className="mt-3 space-y-2">
+          {rows.map((r) => {
+            const s = byId.get(r.restaurant_id);
+            return (
+              <li key={r.restaurant_id} className="rounded-lg bg-black/[0.025] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="min-w-0 truncate text-[13px] font-semibold text-gray-900">
+                    {s?.name ?? `매장 ${r.restaurant_id}`}
+                    <span className="ml-1.5 text-[11.5px] font-normal text-gray-500">{s?.campus || "대학가 미정"}</span>
+                    {s && !s.in_app && <span className="ml-1 text-[11px] font-normal text-amber-700">(앱에 안 보임)</span>}
+                  </p>
+                  <button type="button" className="shrink-0 text-[12px] text-gray-500 hover:text-red-600"
+                    onClick={() => onChange(rows.filter((x) => x.restaurant_id !== r.restaurant_id))}>빼기</button>
+                </div>
+                <p className="mt-0.5 text-[11.5px] text-gray-500">
+                  {s?.usual ? `평소 한정쿠폰: ${s.usual.benefit}${s.usual.benefit_subtitle ? ` · ${s.usual.benefit_subtitle}` : ""}` : "한정쿠폰 없음 — 이번 코드에서만 받을 수 있어요"}
+                </p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr]">
+                  <Input aria-label="혜택" placeholder="혜택 (예: 사이드 메뉴 무료)" maxLength={titleMax} value={r.title}
+                    onChange={(e) => patchRow(r.restaurant_id, { title: e.target.value })} />
+                  <Input aria-label="비고" placeholder="비고 (예: 포장 제외) · 비워도 돼요" maxLength={subtitleMax} value={r.subtitle}
+                    onChange={(e) => patchRow(r.restaurant_id, { subtitle: e.target.value })} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="mt-3">
+        <Input placeholder="매장 이름으로 찾아 넣기" value={q} onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            // 이 칸도 쿠폰 만들기 <form> 안이라 Enter 가 발급으로 넘어가지 않게 막는다
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (matches[0]) add(matches[0][0]); }
+          }} />
+        {q.trim() && (
+          <ul className="mt-1 rounded-lg border border-black/[0.08] bg-white">
+            {matches.length === 0 && <li className="px-3 py-2 text-[12px] text-gray-500">맞는 제휴 매장이 없어요(이미 넣은 매장은 빠져요).</li>}
+            {matches.map(([rid, s]) => (
+              <li key={rid}>
+                <button type="button" onClick={() => add(rid)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-black/[0.03]">
+                  <span className="min-w-0 truncate text-[13px] text-gray-900">{s.name} <span className="text-[11.5px] text-gray-500">{s.campus || "대학가 미정"}</span></span>
+                  <span className={`shrink-0 text-[11.5px] ${s.usual ? "text-gray-500" : "text-navy"}`}>{s.usual ? "한정쿠폰 있음 · 내용 바꾸기" : "한정쿠폰 없음 · 넣기"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─── 캠페인에서 불러오기 ───
+   세틀라이트 Campaign 보드(아윤 공유 DB)를 읽어 끝나지 않은 캠페인을 고르게 한다. 못 읽으면 이 칸만 안내하고 나머지는 그대로 쓴다. */
+function CampaignLoader({ value, onPick }: { value: string; onPick: (id: string, ws: Workspace) => void }) {
+  const [ws, setWs] = useState<Workspace | null>(null);
+  const [err, setErr] = useState("");
+  const load = useCallback(async () => {
+    setErr("");
+    try { setWs(live(await readWorkspace())); } catch { setErr("캠페인 보드를 불러오지 못했어요."); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const list = ws ? pickableCampaigns(ws.campaigns) : [];
+
+  return (
+    <Field label="캠페인에서 불러오기" hint="세틀라이트 Campaign 에 적은 캠페인명을 쿠폰 이름으로, 매장별 쿠폰 혜택 · 사용 조건을 아래 전용 혜택으로, 캠페인 기간을 입력 기간으로 채우고, 지갑 분류는 특별쿠폰으로 바꿔요. 채운 뒤 고쳐도 돼요.">
+      {err ? (
+        <div className="flex items-center gap-2 text-[12.5px] text-red-600">{err}<Button size="sm" variant="ghost" onClick={() => void load()}>다시</Button></div>
+      ) : (
+        <Select aria-label="캠페인에서 불러오기" value={value} disabled={!ws} onChange={(e) => { if (ws && e.target.value) onPick(e.target.value, ws); }}>
+          <option value="">{!ws ? "불러오는 중…" : list.length ? "캠페인 고르기 (선택)" : "불러올 캠페인이 없어요"}</option>
+          {list.map((c) => <option key={c.id} value={c.id}>{c.name || "이름 없는 캠페인"} · {periodLabel(c)} · 매장 {c.links.length}곳</option>)}
+        </Select>
+      )}
+    </Field>
   );
 }
 
@@ -348,10 +586,13 @@ export default function CouponCodeTab() {
   const [title, setTitle] = useState("[학생회 전용 쿠폰 ✨]");
   const [scope, setScope] = useState<"all" | "pick">("all");
   const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [custom, setCustom] = useState<CustomBenefit[]>([]);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   const [groupNote, setGroupNote] = useState("");
   const [validDays, setValidDays] = useState("14");
   const [selectCount, setSelectCount] = useState("3");
+  const [mode, setMode] = useState<"pick" | "all">("pick");
+  const issueAll = mode === "all";
   const [maxEntries, setMaxEntries] = useState("");
   const [startAt, setStartAt] = useState(win.start);
   const [endAt, setEndAt] = useState(win.end);
@@ -359,6 +600,11 @@ export default function CouponCodeTab() {
   const [done, setDone] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState<IssueCodeRow | null>(null);
+  const [linking, setLinking] = useState<IssueCodeRow | null>(null);
+  const [editing, setEditing] = useState<IssueCodeRow | null>(null);
+  const [listNote, setListNote] = useState("");
+  const [campaignId, setCampaignId] = useState("");
+  const [campaignNote, setCampaignNote] = useState<{ head: string; lines: string[] } | null>(null);
 
   const load = useCallback(async () => {
     setLoadErr("");
@@ -400,14 +646,63 @@ export default function CouponCodeTab() {
     const dropped = g.restaurant_ids.length - ids.length;
     setGroupNote(dropped > 0 ? `「${g.name}」 중 ${dropped}곳은 지금 한정쿠폰이 없어 빠졌어요.` : "");
   };
-  const storeCount = scope === "all" ? pool.length : picked.size;
-  const n = Number(selectCount) || 0;
+  const others = data?.others ?? [];
+  const customMap = useMemo(() => new Map(custom.map((c) => [c.restaurant_id, c])), [custom]);
+  const customExtra = custom.filter((c) => !poolIds.has(c.restaurant_id)).length;
+  const storeCount =
+    scope === "all" ? pool.length + customExtra : new Set([...picked, ...custom.map((c) => c.restaurant_id)]).size;
+  // 전부 지급이면 받는 수 = 대상 매장 수
+  const n = issueAll ? storeCount : Number(selectCount) || 0;
+  const titleMax = data?.limits.benefit_title_max ?? 60;
+  const subtitleMax = data?.limits.benefit_subtitle_max ?? 100;
+  const storeName = (rid: number) =>
+    pool.find((s) => s.restaurant_id === rid)?.name ?? others.find((s) => s.restaurant_id === rid)?.name ?? `매장 ${rid}`;
+
+  const fromCampaign = (id: string, ws: Workspace) => {
+    const c = ws.campaigns.find((x) => x.id === id);
+    if (!c) return;
+    const stores: PrefillStore[] = [
+      ...others.map((s) => ({ restaurant_id: s.restaurant_id, name: s.name, campus: s.campus, usual: null })),
+      ...pool.map((s) => ({ restaurant_id: s.restaurant_id, name: s.name, campus: s.campus, usual: { benefit: s.benefit, benefit_subtitle: s.benefit_subtitle } })),
+    ];
+    const p = campaignPrefill(c, ws.stores, stores, data?.limits.title_max ?? 50);
+    setCampaignId(id);
+    // 캠페인 쿠폰은 학생회 쿠폰이 아니다 — 쿠폰함 「특별쿠폰」 묶음으로
+    setWallet("special");
+    setTitle(p.title);
+    const now = new Date();
+    now.setSeconds(0, 0);
+    const w = campaignWindow(c, localInput(now));
+    if (w) { setStartAt(w.start); setEndAt(w.end); }
+    setCustom(p.custom);
+    // 캠페인 매장만 대상 — 혜택 칸이 빈 매장은 평소 한정쿠폰으로 넣는다
+    setScope("pick");
+    // 캠페인 쿠폰은 캠페인 매장 전부를 준다 — 고르기 없이(1222)
+    setMode("all");
+    setPicked(new Set(p.picked));
+    setActiveGroupId(null);
+    setGroupNote("");
+    const lines: string[] = [];
+    if (p.titleCut) lines.push(`캠페인명이 길어 쿠폰 이름을 ${data?.limits.title_max ?? 50}자로 잘랐어요.`);
+    if (p.missing.length) lines.push(`앱 제휴 매장에서 못 찾음 ${p.missing.length}곳: ${p.missing.join(", ")} — 아래 「매장 이름으로 찾아 넣기」로 직접 넣어 주세요.`);
+    if (p.noBenefit.length) lines.push(`보드에 쿠폰 혜택이 비었고 평소 한정쿠폰도 없음 ${p.noBenefit.length}곳: ${p.noBenefit.join(", ")} — 넣으려면 아래에서 혜택을 적어 주세요.`);
+    setCampaignNote({
+      head: `「${c.name}」(${periodLabel(c)})에서 전용 혜택 ${p.custom.length}곳${p.picked.length ? ` · 평소 한정쿠폰 ${p.picked.length}곳` : ""}을 채우고 지갑 분류를 특별쿠폰, 받는 방식을 전부 지급으로 바꿨어요. ` +
+        (w ? `입력 기간은 ${w.fromNow ? "지금" : `${w.start.slice(5, 10).replace("-", "/")} 00:00`}부터 ${w.end.slice(5, 10).replace("-", "/")} 23:59까지예요.` : "입력 기간은 캠페인 날짜를 못 읽어 그대로 뒀어요."),
+      lines,
+    });
+  };
 
   const validate = (): string => {
     if (!/^[A-Z0-9]{4,20}$/.test(normCode)) return "쿠폰 코드는 영문·숫자 4~20자로 써 주세요.";
     if (codeCheck && codeCheck.code === normCode && !codeCheck.available) return codeCheck.reason;
     if (!title.trim()) return "쿠폰 이름을 입력해 주세요.";
-    if (n < 1 || n > (data?.limits.select_max ?? 10)) return `한 사람이 받는 쿠폰 수는 1~${data?.limits.select_max ?? 10} 사이로 정해 주세요.`;
+    if (!issueAll && (n < 1 || n > (data?.limits.select_max ?? 10))) return `한 사람이 받는 쿠폰 수는 1~${data?.limits.select_max ?? 10} 사이로 정해 주세요.`;
+    const blank = custom.find((c) => !c.title.trim());
+    if (blank) return `전용 혜택 내용을 적어 주세요(${storeName(blank.restaurant_id)}).`;
+    if (custom.some((c) => c.title.trim().length > titleMax)) return `전용 혜택 내용은 ${titleMax}자 이내로 써 주세요.`;
+    if (custom.some((c) => c.subtitle.trim().length > subtitleMax)) return `비고는 ${subtitleMax}자 이내로 써 주세요.`;
+    if (storeCount < 1) return "대상 매장을 하나 이상 골라 주세요.";
     if (storeCount < n) return `대상 매장(${storeCount}곳)이 한 사람이 받는 수(${n})보다 적어요.`;
     if (!startAt || !endAt || endAt <= startAt) return "입력 마감은 시작보다 늦어야 해요.";
     return "";
@@ -426,12 +721,16 @@ export default function CouponCodeTab() {
       wallet,
       title: title.trim(),
       select_count: n,
+      issue_all: issueAll,
       valid_days: Number(validDays) || 14,
       max_entries: maxEntries ? Number(maxEntries) : null,
       start_at: startAt,
       end_at: endAt,
       restaurant_ids: scope === "pick" ? [...picked] : [],
       group_id: scope === "pick" && activeGroup && !groupDirty ? activeGroup.id : null,
+      // 직접 고르기에서 한정쿠폰 매장을 하나도 안 고르면 전용 혜택 매장만 대상이다(빈 목록은 「전체」라서 따로 알린다)
+      custom_only: scope === "pick" && picked.size === 0 && custom.length > 0,
+      custom_benefits: custom.map((c) => ({ restaurant_id: c.restaurant_id, title: c.title.trim(), subtitle: c.subtitle.trim() })),
       password,
     };
     const res = await fetch("/api/dashboard/admin/issue-codes", {
@@ -451,10 +750,17 @@ export default function CouponCodeTab() {
       return reason;
     }
     setConfirming(false);
-    setDone(`${normCode} 코드를 열었어요. 앱 「코드 입력」에 넣으면 매장 ${n}곳을 골라 받아요.`);
+    const scheduled = new Date(startAt).getTime() > Date.now();
+    setDone(
+      `${normCode} 코드를 ${scheduled ? `${startAt.replace("T", " ")}에 열리게 예약했어요` : "열었어요"}. ` +
+        `앱 「코드 입력」에 넣거나 링크·QR 로 들어오면 ${issueAll ? `매장 ${n}곳 쿠폰을 한 번에 받아요` : `매장 ${n}곳을 골라 받아요`}. 링크·QR 은 아래 목록의 「링크·QR」에서 만들어요.`,
+    );
     setCode("");
     setCodeCheck(null);
     setMaxEntries("");
+    setCustom([]);
+    setCampaignId("");
+    setCampaignNote(null);
     void load();
     return null;
   };
@@ -482,12 +788,12 @@ export default function CouponCodeTab() {
     <div className="max-w-5xl">
       <PageHeader
         title="쿠폰 코드 발급"
-        description="앱 「코드 입력」에 넣는 쿠폰 코드를 만듭니다. 코드를 넣은 사람은 한정쿠폰 매장 중 정한 수만큼 골라 받아요(KNUFINAL 과 같은 방식)."
+        description="앱 「코드 입력」에 넣는 쿠폰 코드를 만듭니다. 코드를 넣은 사람은 대상 매장 중 정한 수만큼 골라 받거나, 고르기 없이 전부 한 번에 받아요(대학가 상관없이). 이번 코드에서만 쓰는 매장 혜택도 적어 넣을 수 있어요."
       />
 
       {loadErr && <div className="mb-4"><Notice tone="red" title="목록을 불러오지 못했어요">{loadErr}</Notice></div>}
 
-      <Card title="새 쿠폰 코드" description="발급할 때 Aether 2차 비밀번호(푸시알림 보내기와 같은 것)를 한 번 더 물어요.">
+      <Card title="새 쿠폰 코드" description="발급할 때 Houston 2차 비밀번호(푸시알림 보내기와 같은 것)를 한 번 더 물어요.">
         {!data ? (
           <Skeleton rows={4} cols={2} />
         ) : (
@@ -504,6 +810,13 @@ export default function CouponCodeTab() {
             {/* 2. 종류 */}
             <section className="grid gap-3">
               <p className="text-[13px] font-semibold text-gray-900">② 쿠폰 종류</p>
+              <CampaignLoader value={campaignId} onPick={fromCampaign} />
+              {campaignNote && (
+                <Notice tone={campaignNote.lines.length ? "amber" : "blue"} title="캠페인에서 불러왔어요">
+                  <p>{campaignNote.head}</p>
+                  {campaignNote.lines.map((t) => <p key={t} className="mt-1">{t}</p>)}
+                </Notice>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="지갑 분류" hint="쿠폰함에서 어느 묶음에 들어갈지">
                   <Segmented<Wallet>
@@ -526,7 +839,7 @@ export default function CouponCodeTab() {
                     <span className="text-[13px] text-gray-600">일</span>
                   </div>
                 </Field>
-                <Field label="대상 매장" hint="한정쿠폰이 등록된 매장만 고를 수 있어요. 사용자는 자기 대학가 매장만 봐요.">
+                <Field label="대상 매장" hint="한정쿠폰이 등록된 매장만 고를 수 있어요. 다른 매장은 아래 「이번 코드 전용 혜택」으로 넣어요. 대학가와 상관없이 코드를 넣은 사람 모두에게 대상 매장이 다 보여요.">
                   <Segmented<"all" | "pick">
                     label="대상 매장"
                     value={scope}
@@ -540,6 +853,7 @@ export default function CouponCodeTab() {
                   pool={pool}
                   picked={picked}
                   onChange={setPicked}
+                  custom={customMap}
                   top={
                     <>
                       <StoreGroups
@@ -556,16 +870,34 @@ export default function CouponCodeTab() {
                   }
                 />
               )}
+              <CustomBenefits pool={pool} others={others} rows={custom} onChange={setCustom} titleMax={titleMax} subtitleMax={subtitleMax} />
             </section>
 
             {/* 3. 개수 · 기간 */}
             <section className="grid gap-3">
-              <p className="text-[13px] font-semibold text-gray-900">③ 개수 · 입력 기간</p>
+              <p className="text-[13px] font-semibold text-gray-900">③ 받는 방식 · 입력 기간</p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="한 사람이 받는 쿠폰 수" required hint="코드를 넣은 사람이 고르는 매장 수(매장당 1장)">
-                  <div className="flex items-center gap-2">
-                    <div className="w-24 shrink-0"><Input type="number" min={1} max={data.limits.select_max} value={selectCount} onChange={(e) => setSelectCount(e.target.value)} /></div>
-                    <span className="text-[13px] text-gray-600">장</span>
+                <Field
+                  label="받는 방식"
+                  required
+                  hint={issueAll ? "코드를 넣거나 링크·QR 로 들어오면 고르기 없이 대상 매장 쿠폰을 매장당 1장씩 모두 받아요." : "코드를 넣은 사람이 대상 매장 중 정한 수만큼 골라 받아요(매장당 1장)."}
+                >
+                  <div className="grid gap-2">
+                    <Segmented<"pick" | "all">
+                      label="받는 방식"
+                      value={mode}
+                      onChange={setMode}
+                      options={[{ key: "pick", label: "매장 골라 받기" }, { key: "all", label: `전부 지급 (${storeCount}곳)` }]}
+                    />
+                    {!issueAll && (
+                      <div className="flex items-center gap-2">
+                        <div className="w-24 shrink-0"><Input type="number" min={1} max={data.limits.select_max} value={selectCount} onChange={(e) => setSelectCount(e.target.value)} aria-label="한 사람이 고르는 매장 수" /></div>
+                        <span className="text-[13px] text-gray-600">곳 고르기</span>
+                      </div>
+                    )}
+                    {!issueAll && storeCount > 0 && n >= storeCount && (
+                      <p className="text-[12px] text-amber-800">대상 매장 {storeCount}곳을 다 고르게 돼요 — 「전부 지급」이 더 간단해요.</p>
+                    )}
                   </div>
                 </Field>
                 <Field label="선착순 인원" hint="비우면 제한 없음. 동시에 몰리면 몇 명 넘칠 수 있어요.">
@@ -574,7 +906,7 @@ export default function CouponCodeTab() {
                     <span className="text-[13px] text-gray-600">명</span>
                   </div>
                 </Field>
-                <Field label="입력 시작" required>
+                <Field label="입력 시작" required hint="지금보다 뒤로 두면 그 시각에 열려요(예약). 링크·QR 은 미리 걸어 둬도 돼요.">
                   <Input type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
                 </Field>
                 <Field label="입력 마감" required>
@@ -589,7 +921,8 @@ export default function CouponCodeTab() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4">
               <p className="text-[12.5px] text-gray-600">
                 <strong className="text-gray-900">{normCode || "코드"}</strong> 를 넣으면 {WALLET_LABEL[wallet]} 「{title || "쿠폰"}」을
-                매장 {storeCount}곳 중 <strong className="text-gray-900">{n || "?"}곳</strong> 골라 받아요 · 받은 날부터 {validDays || "?"}일
+                매장 {storeCount}곳{custom.length ? `(전용 혜택 ${custom.length}곳 포함)` : ""}{" "}
+                {issueAll ? <strong className="text-gray-900">전부 한 번에</strong> : <>중 <strong className="text-gray-900">{n || "?"}곳</strong> 골라</>} 받아요 · 받은 날부터 {validDays || "?"}일
                 {maxEntries ? ` · 선착순 ${maxEntries}명` : ""}
               </p>
               <Button type="submit" variant="primary">발급하기</Button>
@@ -599,7 +932,8 @@ export default function CouponCodeTab() {
       </Card>
 
       <div className="mt-5">
-        <Card title="쿠폰 코드 목록" description="골라 받기 코드 최근 50개. 받은 쿠폰 수에는 만료되어 지워진 쿠폰이 빠져요." flush>
+        <Card title="쿠폰 코드 목록" description="쿠폰 코드 최근 50개. 받은 쿠폰 수에는 만료되어 지워진 쿠폰이 빠져요." flush>
+          {listNote && <div className="p-4 pb-0"><Notice tone="blue" title="혜택 수정 완료">{listNote}</Notice></div>}
           {!data ? (
             <div className="p-4"><Skeleton rows={4} cols={6} /></div>
           ) : data.codes.length === 0 ? (
@@ -629,16 +963,25 @@ export default function CouponCodeTab() {
                       {c.target && <span className="block text-[11.5px] text-gray-500">대상 · {c.target}</span>}
                     </Td>
                     <Td>
-                      {c.select_count}곳
+                      {c.issue_all ? `전부 지급 ${c.select_count}곳` : `${c.select_count}곳 고르기`}
                       {c.max_entries ? <span className="block text-[11.5px] text-gray-500">선착순 {c.max_entries}명</span> : null}
                     </Td>
                     <Td><span className="text-[12.5px] whitespace-nowrap">{fmtWhen(c.start_at)} ~ {fmtWhen(c.end_at)}</span></Td>
                     <Td><span className="tabular-nums">{c.entries}명 · {c.issued}장 · {c.redeemed}장</span></Td>
                     <Td><span className="text-[12.5px] text-gray-600">{c.via_aether ? c.created_by || "—" : "개발 명령"}</span></Td>
                     <Td>
-                      {c.state !== "closed" && (
-                        <Button size="sm" variant="secondary" onClick={() => setClosing(c)}>닫기</Button>
-                      )}
+                      <div className="flex gap-1.5 whitespace-nowrap">
+                        {/* 닫힌 코드도 쿠폰함에 남은 쿠폰이 있어 혜택은 고칠 수 있다(1223) */}
+                        {c.via_aether && (
+                          <Button size="sm" variant="secondary" onClick={() => { setListNote(""); setEditing(c); }}>혜택 수정</Button>
+                        )}
+                        {c.state !== "closed" && canLinkCode(c.code) && (
+                          <Button size="sm" variant="secondary" onClick={() => setLinking(c)}>링크·QR</Button>
+                        )}
+                        {c.state !== "closed" && (
+                          <Button size="sm" variant="secondary" onClick={() => setClosing(c)}>닫기</Button>
+                        )}
+                      </div>
                     </Td>
                   </tr>
                 ))}
@@ -654,7 +997,7 @@ export default function CouponCodeTab() {
           confirmLabel="발급하기"
           summary={
             <>
-              {WALLET_LABEL[wallet]} 「{title.trim()}」 · 매장 {storeCount}곳 중 {n}곳 골라 받기 · 받은 날부터 {validDays}일
+              {WALLET_LABEL[wallet]} 「{title.trim()}」 · 매장 {storeCount}곳{custom.length ? `(전용 혜택 ${custom.length}곳 포함)` : ""} {issueAll ? "전부 지급" : `중 ${n}곳 골라 받기`} · 받은 날부터 {validDays}일
               {maxEntries ? ` · 선착순 ${maxEntries}명` : ""}
               <br />
               입력 {startAt.replace("T", " ")} ~ {endAt.replace("T", " ")}
@@ -662,6 +1005,22 @@ export default function CouponCodeTab() {
           }
           onCancel={() => setConfirming(false)}
           onConfirm={create}
+        />
+      )}
+      {editing && (
+        <CodeBenefitsDialog
+          code={editing.code}
+          titleMax={titleMax}
+          subtitleMax={subtitleMax}
+          onClose={() => setEditing(null)}
+          onSaved={(msg) => { setEditing(null); setListNote(msg); void load(); }}
+        />
+      )}
+      {linking && (
+        <CodeLinkDialog
+          code={linking.code}
+          opensAt={linking.state === "scheduled" ? linking.start_at : null}
+          onClose={() => setLinking(null)}
         />
       )}
       {closing && (

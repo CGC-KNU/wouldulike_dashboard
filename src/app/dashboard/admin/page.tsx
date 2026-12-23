@@ -10,9 +10,10 @@ import FinanceExpense from "./finance/FinanceExpense";
 import CouponCodeTab from "./coupons/CouponCodeTab";
 import { canViewFinance } from "@/lib/finance/access";
 import { canIssueCouponCodes } from "@/lib/coupons/access";
-import ToolShell, { Dock } from "./_shared/ToolShell";
+import ToolShell from "./_shared/ToolShell";
 import AstroHome from "./astro/AstroHome";
 import BenefitApprovals from "./astro/BenefitApprovals";
+import CommunicationScreen from "@/components/communication/CommunicationScreen";
 import CalendarPage from "./astro/CalendarPage";
 import SpotBoard from "./astro/SpotBoard";
 import ProbeHome from "./probe/ProbeHome";
@@ -24,6 +25,8 @@ import CastorHome from "./castor/CastorHome";
 import Atlas from "./atlas/Atlas";
 import Playroom from "./playroom/Playroom";
 import Hub from "./hub/Hub";
+import CampaignBoard from "./campaign/CampaignBoard";
+import Cocoon from "./cocoon/Cocoon";
 import DriveScreen from "./DriveScreen";
 import ImageUploader from "@/components/ImageUploader";
 import { BenefitCatalogSection, BenefitGlance, StampRuleSection } from "@/components/CouponCatalog";
@@ -41,6 +44,7 @@ import MileageOps from "./probe/MileageOps";
 import SurveyOps from "./probe/SurveyOps";
 import SignupInflow from "./probe/SignupInflow";
 import QrPath from "./probe/QrPath";
+import AppErrors from "./probe/AppErrors";
 import Reports from "./probe/Reports";
 import CastorMap from "./castor/CastorMap";
 import dynamic from "next/dynamic";
@@ -58,14 +62,15 @@ import "./castor/castor.css";
 import Launcher from "./_shared/Launcher";
 import CommandPalette from "./_shared/CommandPalette";
 import AppRail from "./_shared/AppRail";
+import AppBar from "./_shared/AppBar";
 import HeaderTools from "./_shared/HeaderTools";
-import { TOOLS, slackUrl, type ToolKey } from "@/lib/satellite";
 import { useSatelliteStatus, navBadges } from "./_shared/useSatelliteStatus";
 import ProbeSubTabs from "./probe/ProbeSubTabs";
 import { probeGroupOf, probeGroups } from "./probe/nav";
 import { useWeekIssues } from "./_shared/useWeekIssues";
 import Satty from "./_shared/Satty";
 import { Spinner } from "@/app/dashboard/admin/_shared/ui";
+import { fetchAdminMe } from "@/lib/adminMe";
 
 /* ─── 타입 ─── */
 interface Restaurant {
@@ -104,6 +109,7 @@ type Tab =
   | "astro-leads"
   | "astro-contracts"
   | "astro-benefits"
+  | "astro-notices"
   | "astro-billing"
   | "astro-docs"
   | "astro-tax"
@@ -116,6 +122,7 @@ type Tab =
   | "probe-web"
   | "probe-signups"
   | "probe-qr"
+  | "probe-errors"
   | "probe-quality"
   | "probe-reports"
   | "probe-mileage"
@@ -139,7 +146,9 @@ type Tab =
   | "atlas-tools"
   | "atlas-history"
   | "playroom"
-  | "hub";
+  | "hub"
+  | "campaign"
+  | "cocoon";
 
 type Department = "SUPERADMIN" | "ADMIN" | "MARKETING" | "SALES";
 type SatelliteRole = "LEAD" | "MEMBER";
@@ -1459,10 +1468,7 @@ function AdminAccountsSection() {
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    fetch("/api/dashboard/admin/me")
-      .then((r) => r.json())
-      .then((d) => setIsSuperadmin(!!d.is_superadmin))
-      .catch(() => setIsSuperadmin(false));
+    fetchAdminMe<AdminMe>().then((d) => setIsSuperadmin(!!d?.is_superadmin));
   }, []);
 
   const loadAccounts = useCallback(async () => {
@@ -2217,6 +2223,7 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   { key: "astro-leads", label: "파트너 후보", icon: "◇", allow: (me) => me.permissions.can_restaurants },
   { key: "astro-contracts", label: "파트너 계약", icon: "✎", allow: (me) => me.permissions.can_restaurants },
   { key: "astro-benefits", label: "혜택 신청", icon: "◈", allow: (me) => me.permissions.can_restaurants },
+  { key: "astro-notices", label: "파트너 안내·문의", icon: "◈", allow: (me) => me.permissions.can_restaurants },
   { key: "astro-billing", label: "입금 현황", icon: "₩", allow: (me) => me.permissions.can_restaurants },
   { key: "astro-tax", label: "세금계산서", icon: "▥", allow: (me) => me.permissions.can_restaurants },
   { key: "astro-quotes", label: "견적서", icon: "▧", allow: (me) => me.permissions.can_restaurants },
@@ -2231,6 +2238,7 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   { key: "probe-web", label: "웹 지표", icon: "◎", allow: (me) => me.permissions.can_restaurants },
   { key: "probe-signups", label: "신규 유입", icon: "+", allow: (me) => me.permissions.can_restaurants },
   { key: "probe-qr", label: "매장 QR", icon: "▣", allow: (me) => me.permissions.can_restaurants },
+  { key: "probe-errors", label: "앱 에러", icon: "!", allow: (me) => me.permissions.can_restaurants },
   { key: "probe-quality", label: "정합성 점검", icon: "!", allow: (me) => me.permissions.can_restaurants },
   { key: "probe-reports", label: "매장 리포트", icon: "▤", allow: (me) => me.permissions.can_restaurants },
   { key: "probe-mileage", label: "마일리지 추첨", icon: "◍", allow: (me) => me.permissions.can_restaurants },
@@ -2262,7 +2270,11 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   // 놀이방은 업무 탭이 아니다 — 사이드바에도 명령 팔레트에도 두지 않고 런처에서만 들어간다
   { key: "playroom", label: "세티랑 놀기", icon: "◍", allow: () => true },
   // 허브(1209) — 혜택 모음. 데이터는 아직 민열님 맥의 hub 서버에만 있어 다른 사람에겐 「연결되지 않음」으로 보인다
-  { key: "hub", label: "허브", icon: "◎", allow: () => true },
+  { key: "hub", label: "Hub", icon: "◎", allow: () => true },
+  // 캠페인(1213) — 아윤의 연간 캠페인 보드. 캠페인 일정 · 매장 · 혜택의 정본
+  { key: "campaign", label: "Campaign", icon: "◇", allow: () => true },
+  // Cocoon(1223) — 카드뉴스 만들기. 캠페인 보드와 매장 정보를 읽기만 한다
+  { key: "cocoon", label: "Cocoon", icon: "◠", allow: () => true },
 ];
 
 /**
@@ -2275,7 +2287,7 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
  * 다운로드 받을 수 있게"). 목록 맨 끝에 추가해 선택 화면에서 맨 우측(그리드가 꽉 차면
  * 다음 줄 첫 칸)에 나온다.
  */
-type Product = "papillon" | "astro" | "hubble" | "aether" | "probe" | "castor" | "atlas" | "orbit" | "polaris" | "drive" | "playroom" | "hub";
+type Product = "papillon" | "astro" | "hubble" | "aether" | "probe" | "castor" | "atlas" | "orbit" | "polaris" | "drive" | "playroom" | "hub" | "campaign" | "cocoon";
 
 /**
  * Astro 사이드바 묶음 (민열님 0928). 순서는 요청 그대로:
@@ -2338,12 +2350,12 @@ const PRODUCTS: {
     description: "파트너 매장 · 파트너 후보 · 입금 · 계산서",
     /* 0913 민열님: 식당 관리에서 하던 일(사진·플랜·PIN·제휴·포스터/QR)이 파트너 매장 상세로 옮겨져
        탭을 없앤다. 데이터 풀은 그대로 백엔드 매장 레코드다 — 화면만 하나로 합쳤다. */
-    tabs: ["astro-home", "astro-calendar", "astro-ops", "astro-spots", "astro-leads", "astro-contracts", "astro-benefits", "astro-billing", "astro-tax", "astro-quotes", "astro-docs"],
+    tabs: ["astro-home", "astro-calendar", "astro-ops", "astro-spots", "astro-leads", "astro-contracts", "astro-benefits", "astro-notices", "astro-billing", "astro-tax", "astro-quotes", "astro-docs"],
     ready: true,
   },
   {
     key: "hubble",
-    name: "Hubble",
+    name: "Hubble V2",
     subtitle: "파트너 탐색",
     description: "전국 대학가 지도 · 정문 1km 매장 · 적합도 · 후보 추가",
     tabs: ["hubble-map", "hubble-watch"],
@@ -2351,8 +2363,8 @@ const PRODUCTS: {
   },
   {
     key: "aether",
-    name: "Aether",
-    subtitle: "관리 및 운영",
+    name: "Houston",
+    subtitle: "관제 · 운영",
     description: "푸시알림 · 식당알림 · 쿠폰 코드 발급 · 재무 · 관리자 설정",
     tabs: ["notifications", "restaurant-notifications", "coupon-codes", "finance-overview", "finance-glossary", "finance-income", "finance-expense", "settings"],
     ready: true,
@@ -2362,7 +2374,7 @@ const PRODUCTS: {
     name: "Probe",
     subtitle: "지표 · 데이터 분석",
     description: "매장 지표·리포트 · 앱·웹 사용자 · 인스타 · 마일리지·설문 · 정합성",
-    tabs: ["probe-home", "probe-reports", "probe-mileage", "probe-surveys", "probe-quality", "probe-metrics", "probe-live", "probe-app", "probe-web", "probe-signups", "probe-qr", "probe-insta"],
+    tabs: ["probe-home", "probe-reports", "probe-mileage", "probe-surveys", "probe-quality", "probe-metrics", "probe-live", "probe-app", "probe-web", "probe-signups", "probe-errors", "probe-qr", "probe-insta"],
     ready: true,
   },
   {
@@ -2399,10 +2411,26 @@ const PRODUCTS: {
   },
   {
     key: "hub",
-    name: "허브",
+    name: "Hub",
     subtitle: "혜택 모음",
     description: "대학생 · 20대 혜택 — 학생회 제휴 · 브랜드 이벤트 · 대구 상권 · 청년 정책",
     tabs: ["hub"],
+    ready: true,
+  },
+  {
+    key: "campaign",
+    name: "Campaign",
+    subtitle: "연간 캠페인 보드",
+    description: "캠페인 일정 · 콘셉트 · 참여 매장 · 혜택 — 담당 아윤",
+    tabs: ["campaign"],
+    ready: true,
+  },
+  {
+    key: "cocoon",
+    name: "Cocoon",
+    subtitle: "카드뉴스 만들기",
+    description: "캠페인 · 혜택 · 매장 소개 카드와 캡션 — 캠페인을 고르면 매장과 쿠폰이 채워짐",
+    tabs: ["cocoon"],
     ready: true,
   },
   {
@@ -2452,9 +2480,10 @@ export default function AdminHomePage() {
   const [castorScreen, setCastorScreen] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/dashboard/admin/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: AdminMe | null) => {
+    // AdminHeader 와 같은 요청을 같이 기다린다(lib/adminMe) — 받은 객체는 나눠 쓰므로 고치기 전에 복사한다
+    fetchAdminMe<AdminMe>()
+      .then((got) => {
+        const d = got ? { ...got } : null;
         if (!d) {
           // 신원을 못 읽으면 최소 권한으로 취급한다
           setMe(FALLBACK_ME);
@@ -2470,19 +2499,25 @@ export default function AdminHomePage() {
           };
         }
         setMe(d);
-      })
-      .catch(() => setMe(FALLBACK_ME));
+      });
   }, []);
 
   // 권한이 정해지면 기본 제품/탭 결정 — ?tab= 이 있으면 그쪽을 우선하고,
   // 그 탭을 산하로 둔 제품으로 바로 들어간다. 접근 가능한 실제 제품(Probe 제외)이
   // 하나뿐이면 선택 화면 없이 바로 그 제품으로 들어간다 (예: 마케팅팀 → Papillon).
   const bootstrapped = useRef(false);
+  /**
+   * 처음 들어갈 곳을 정했는가(1210). 정하기 전에는 런처를 그리지 않는다 — `?tab=probe-metrics` 로 바로 들어와도
+   * me 를 읽은 직후 한 번은 제품이 비어 런처가 붙었고, 그 사이 런처의 무거운 요청(마케팅 요약 14.8초 등)이 나가
+   * fetchJson 의 동시 3자리를 붙잡았다. 그 뒤에 들어간 화면의 요청이 9초씩 줄을 섰다.
+   */
+  const [entryDecided, setEntryDecided] = useState(false);
   useEffect(() => {
     if (!me || selectedProduct) return;
     // 처음 들어올 때만 주소로 자동 입장한다. 사용자가 런처로 나온 뒤에는 다시 끌고 들어가지 않는다.
     if (bootstrapped.current) return;
     bootstrapped.current = true;
+    setEntryDecided(true);
     const allowed = TABS.filter((t) => t.allow(me));
     const rawTab = new URL(window.location.href).searchParams.get("tab");
     // 0913: 홍보 인사이트가 매장 리포트로 합쳐졌다 — 옛 링크(슬랙 알림 등)는 그대로 살려 둔다
@@ -2532,6 +2567,7 @@ export default function AdminHomePage() {
 
   /** 런처로 나가기. **주소의 ?tab 을 반드시 지운다** — 안 지우면 아래 효과가 곧바로 그 툴로 다시 들어간다(0914 버그). */
   function backToProducts() {
+    setEntryDecided(true);
     syncUrl(null);
     setSelectedProduct(null);
     setActiveTab(null);
@@ -2542,6 +2578,7 @@ export default function AdminHomePage() {
     const onPop = () => {
       const tab = new URL(window.location.href).searchParams.get("tab") as Tab | null;
       const owner = tab ? PRODUCTS.find((p) => p.tabs.includes(tab)) : null;
+      setEntryDecided(true);
       if (owner && tab) { setSelectedProduct(owner.key); setActiveTab(tab); }
       else { setSelectedProduct(null); setActiveTab(null); }
     };
@@ -2578,7 +2615,7 @@ export default function AdminHomePage() {
     document.title = `Satellite | ${here ?? "메인"}`;
   }, [selectedProduct]);
 
-  if (!me) {
+  if (!me || (!selectedProduct && !entryDecided)) {
     return (
       <div className="px-4 pt-4 pb-20 max-w-2xl mx-auto">
         <div className="h-9 bg-gray-100 rounded-2xl animate-pulse mb-5" />
@@ -2615,37 +2652,31 @@ export default function AdminHomePage() {
   if (activeTab === "playroom") return <Playroom onBack={backToProducts} />;
 
   /* ─── 왼쪽 앱 레일 (1121 민열님: 슬랙처럼 왼쪽에) — lg 이상에서만 보인다. 메인 · 툴 어디서든 같은 자리 ─── */
-  const railItems = availableProducts.filter((p) => p.ready && p.key !== "orbit" && p.key !== "atlas").map((p) => ({ key: p.key, name: p.name })); // Drive 는 레일 앱들 맨 아래(AppRail ORDER 마지막)
+  const railItems = availableProducts.filter((p) => p.ready).map((p) => ({ key: p.key, name: p.name })); // 무엇을 · 어떤 순서로 보일지는 apps.tsx
   const railBadge = (k: string) => (k === "astro" ? (satStatus?.billing?.unpaid ?? 0) + (satStatus?.leads?.stale ?? 0)
     : k === "probe" && satStatus?.probe ? satStatus.probe.due + satStatus.probe.held : 0);
-  const libraCtx = {
-    channelUrl: slackUrl(TOOLS[(selectedProduct ?? "libra") as ToolKey] ?? TOOLS.libra),
-    channel: (TOOLS[(selectedProduct ?? "libra") as ToolKey] ?? TOOLS.libra).slack.channel,
-    context: selectedProduct ? `${PRODUCTS.find((p) => p.key === selectedProduct)?.name ?? ""} · ${TABS.find((x) => x.key === activeTab)?.label ?? ""}` : "메인",
-  };
-  /** 위쪽 줄 가운데(‹ › · 검색 · 리브라) + 검색 창 — 메인 · 툴 공통 (1121) */
+  /** 위쪽 줄 가운데(‹ › · 검색) + 검색 창 — 메인 · 툴 공통 (1121) */
   const palette = <CommandPalette tabs={PRODUCTS.flatMap((p) => p.tabs.map((t) => ({ key: t, label: TABS.find((x) => x.key === t)?.label ?? t, product: p.name }))).filter((t) => visibleTabs.some((v) => v.key === t.key))} go={go} />;
-  const headerTools = <HeaderTools libra={libraCtx} />;
+  const headerTools = <HeaderTools />;
   const rail = availableProducts.length > 1 ? (
+    <>
     <AppRail items={railItems} active={selectedProduct} onHome={backToProducts} onSelect={(k) => selectProduct(k as Product)} badge={railBadge}
       user={{ name: me.display_name || me.username, title: me.title, role: me.department_label }} />
+      <AppBar items={railItems} active={selectedProduct} onHome={backToProducts} onSelect={(k) => selectProduct(k as Product)} badge={railBadge} />
+    </>
   ) : null;
 
   /* ─── 제품 선택 화면 (대시보드 진입점) — 런처 ─── */
   if (!selectedProduct) {
     return (
-      <div className={rail ? "lg:pl-[64px]" : ""}>
+      <div className={rail ? "md:pl-[64px]" : ""}>
         {rail}
         {palette}
         {headerTools}
         <Launcher
-          available={availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub").map((p) => p.key as ToolKey)}
-          extras={availableProducts.filter((p) => p.ready && (p.key === "hub" || p.key === "drive")).map((p) => ({ key: p.key, name: p.name, subtitle: p.subtitle, description: p.description }))}
           userName={me.display_name || me.username}
           username={me.username}
           userTitle={me.title}
-          onSelect={(key) => selectProduct(key as Product)}
-          onPlayroom={() => selectProduct("playroom")}
           status={satStatus}
           onGo={go}
         />
@@ -2664,12 +2695,12 @@ export default function AdminHomePage() {
   const showProductPicker = availableProducts.length > 1;
 
   return (
-    <div className={rail ? "lg:pl-[64px]" : ""}>
+    <div className={rail ? "md:pl-[64px]" : ""}>
     {rail}
     {palette}
     {headerTools}
     <div className="px-4 pt-4 pb-20 max-w-6xl mx-auto">
-      <div className={`flex items-center justify-between mb-3 px-1 ${rail ? "lg:hidden" : ""}`}>
+      <div className={`flex items-center justify-between mb-3 px-1 ${rail ? "hidden" : ""}`}>
         {showProductPicker ? (
           <button
             onClick={backToProducts}
@@ -2699,7 +2730,7 @@ export default function AdminHomePage() {
       </div>
 
       {showProductPicker && (
-        <p className={`text-[10px] font-semibold text-periwinkle uppercase tracking-widest mb-1 px-1 ${rail ? "lg:hidden" : ""}`}>
+        <p className={`text-[10px] font-semibold text-periwinkle uppercase tracking-widest mb-1 px-1 ${rail ? "md:hidden" : ""}`}>
           {productMeta.name} · {productMeta.subtitle}
         </p>
       )}
@@ -2712,12 +2743,24 @@ export default function AdminHomePage() {
       {/* Polaris 방향 지도 — 툴 사이드바 없이 레일 · 위쪽 줄 사이 전체 화면 (민열님 1122) */}
       {/* 허브(1209) — 시안대로 레일 · 위쪽 줄 사이 전체 화면 */}
       {selectedProduct === "hub" && activeTab === "hub" && (
-        <div className="fixed inset-x-0 lg:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
+        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
           <Hub />
         </div>
       )}
+      {/* 캠페인(1213) — 허브처럼 레일 · 위쪽 줄 사이 전체 화면. 아윤 보드를 세틀라이트 화면으로 다시 그린다(같은 데이터) */}
+      {selectedProduct === "campaign" && activeTab === "campaign" && (
+        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
+          <CampaignBoard username={me.username} />
+        </div>
+      )}
+      {/* Cocoon(1223) — 캠페인처럼 레일 · 위쪽 줄 사이 전체 화면 */}
+      {selectedProduct === "cocoon" && activeTab === "cocoon" && (
+        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
+          <Cocoon />
+        </div>
+      )}
       {selectedProduct === "polaris" && activeTab === "polaris-map" && (
-        <div className="fixed inset-x-0 lg:left-[64px] top-11 bottom-0 z-20 bg-[#f7f5ee]">
+        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-[76px] md:bottom-0 z-20 bg-[#f7f5ee]">
           <PolarisMap full />
         </div>
       )}
@@ -2726,22 +2769,6 @@ export default function AdminHomePage() {
 
       {/* Satty 축소판 — 툴 안에서도 같이 산다. 도크 옆(폰에서는 도크 위)에 36px. 런처와 같은 기분 규칙 (민열님 0919). */}
       {showProductPicker && <Satty size="sm" status={satStatus} weekItems={weekIssues.items.length} onGo={go} />}
-
-      {/* 0913 민열님: 파피용·에테르에서도 하단 도크가 떠야 한다. 셸(화면 생김새)은 그대로 두고
-          떠 있는 도크만 따로 얹는다 — ToolShell 을 쓰는 Astro·Probe·Castor 는 셸 안에서 이미 그린다. */}
-      {showProductPicker && (selectedProduct === "papillon" || selectedProduct === "aether") && (
-        <Dock
-          tools={availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub").map((p) => ({ key: p.key, name: p.name }))}
-          active={selectedProduct}
-          onSwitch={(key) => selectProduct(key as Product)}
-          onHome={backToProducts}
-          libra={{
-            channelUrl: slackUrl(TOOLS[selectedProduct as ToolKey] ?? TOOLS.libra),
-            channel: (TOOLS[selectedProduct as ToolKey] ?? TOOLS.libra).slack.channel,
-            context: `${productMeta.name} · ${productTabs.find((t) => t.key === activeTab)?.label ?? ""}`,
-          }}
-        />
-      )}
 
       {activeTab && activeTab !== "satellite" && selectedProduct === "aether" && (
         <ProductShell
@@ -2774,16 +2801,6 @@ export default function AdminHomePage() {
           onBack={showProductPicker ? backToProducts : undefined}
           badges={navBadges(satStatus)}
           user={{ name: me.display_name || me.username, role: me.department_label }}
-          /* 도크는 ToolShell 을 쓰는 Astro·Probe·Castor·Atlas 안에서만. Papillon·Aether 화면은 그대로 둔다(0913 재민님 복원 존중). */
-          dock={showProductPicker ? {
-            /* 0913 민열님: 도크에 Papillon·Aether 도 뜨게. 도크는 '툴 갈아타기'용이라 세틀라이트 다섯이 다 있어야 한다.
-               (Drive 는 세틀라이트 툴이 아니라 런처에서만 연다.) 눌러서 넘어간 화면은 각자의 셸을 그대로 쓴다. */
-            tools: availableProducts.filter((p) => p.ready && p.key !== "drive" && p.key !== "playroom" && p.key !== "hub").map((p) => ({ key: p.key, name: p.name })),
-            active: selectedProduct,
-            onSwitch: (key) => selectProduct(key as Product),
-            onHome: backToProducts,
-            libra: { channelUrl: slackUrl(TOOLS[selectedProduct as ToolKey] ?? TOOLS.libra), channel: (TOOLS[selectedProduct as ToolKey] ?? TOOLS.libra).slack.channel, context: `${productMeta.name} · ${productTabs.find((t) => t.key === activeTab)?.label ?? ""}` },
-          } : undefined}
         >
           {/* Astro: 영업 */}
           {activeTab === "restaurants" && <RestaurantsTab />}
@@ -2797,6 +2814,7 @@ export default function AdminHomePage() {
           {activeTab === "astro-leads" && <LeadPipeline actor={actorName} onGo={go} />}
           {activeTab === "astro-contracts" && <ContractBoard actor={actorName} onGo={go} />}
           {activeTab === "astro-benefits" && <BenefitApprovals onGo={go} />}
+          {activeTab === "astro-notices" && <CommunicationScreen admin />}
           {activeTab === "astro-billing" && <BillingBoard actor={actorName} onGo={go} />}
 
           {/* Probe: 지표·데이터. 정합성 점검의 '고치러 가기'는 다른 제품의 탭으로도 뛴다. */}
@@ -2814,6 +2832,7 @@ export default function AdminHomePage() {
           {activeTab === "probe-web" && <WebMetrics />}
           {activeTab === "probe-signups" && <SignupInflow />}
           {activeTab === "probe-qr" && <QrPath />}
+          {activeTab === "probe-errors" && <AppErrors />}
           {activeTab === "probe-quality" && (
             <DataQuality onGo={go} actor={actorName} />
           )}
