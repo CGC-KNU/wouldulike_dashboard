@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { IconArrowRight, IconBrandSlack, IconExternalLink } from "@tabler/icons-react";
-import { LEAD_OPEN_STAGES, isPaidTier, type Activity, type Lead, type StoreRow, type TaxInvoice } from "@/lib/draft/types";
+import { LEAD_OPEN_STAGES, invoiceCovers, isPaidTier, type Activity, type Lead, type StoreRow, type TaxInvoice } from "@/lib/draft/types";
 import { BLOCKER_KIND_LABEL, buildBlockers, monthlyFromPlan, type BlockerKind } from "@/lib/draft/blockers";
+import { activityText } from "@/lib/draft/activityText";
 import { TOOLS, slackUrl } from "@/lib/satellite";
 import { Button, Card, Chip, Empty, Kpi, PageHeader, Skeleton, agoLabel, daysSince, focusRing, todayLocal, type ChipTone, periodLocal } from "../_shared/ui";
 import CampusMark from "./CampusMark";
@@ -54,7 +55,7 @@ export default function AstroHome({ onGo }: { onGo: (tab: string) => void }) {
   const loading = !stores || !leads;
   const paid = useMemo(() => (stores ?? []).filter((s) => s.is_affiliate && isPaidTier(s.tier) && !s.ops?.is_test), [stores]);
   // 매장 현황·입금 현황과 같은 기준: 월납은 이번 달 계산서 입금, 일시납만 매장 상태값
-  const paidIds = new Set((invoices ?? []).filter((i) => i.paid_at && !["CANCELED", "REJECTED"].includes(i.status)).map((i) => i.restaurant_id));
+  const paidIds = new Set((invoices ?? []).filter((i) => i.paid_at && invoiceCovers(i, periodLocal()) && !["CANCELED", "REJECTED"].includes(i.status)).map((i) => i.restaurant_id));
   const unpaid = paid.filter((s) => s.ops?.billing !== "EXEMPT" && (s.ops?.pay_cycle === "LUMP" ? s.ops?.billing !== "PAID" : !paidIds.has(s.restaurant_id)));
   const noReply = paid.filter((s) => s.ops?.invoice === "NO_REPLY");
   // 계약 완료는 후보에서 뺀다 — 칸반(LeadPipeline)과 같은 기준이어야 두 화면의 '진행 중'이 맞는다.
@@ -271,7 +272,7 @@ export default function AstroHome({ onGo }: { onGo: (tab: string) => void }) {
               <ul className="divide-y divide-gray-100">
                 {acts.slice(0, 6).map((a) => (
                   <li key={a.id} className="py-2">
-                    <p className="text-[13px] text-gray-800 line-clamp-2">{a.body}</p>
+                    <p className="text-[13px] text-gray-800 line-clamp-2">{activityText(a)}</p>
                     <p className="text-[11px] text-gray-400 mt-0.5">{a.kind} · {a.author} · {agoLabel(a.created_at)}</p>
                   </li>
                 ))}
