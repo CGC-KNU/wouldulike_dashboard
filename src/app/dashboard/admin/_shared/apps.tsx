@@ -7,7 +7,7 @@ import { IconFolder, IconMoodSmile, IconStar } from "@tabler/icons-react";
  */
 
 /** 홈 바로 아래 — 흰 바탕 남색 선 아이콘(1209 · 1213 · 1214) */
-export const TOP_APPS = ["hub", "campaign", "hubble"];
+export const TOP_APPS = ["hub", "campaign", "hubble", "cocoon"];
 /** 일 순서 — 영업 · 마케팅이 위, 개발이 아래. Polaris 방향 지도(1122) · Drive 는 맨 아래(1123) */
 export const WORK_APPS = ["astro", "papillon", "probe", "aether", "castor", "polaris", "playroom", "drive"];
 
