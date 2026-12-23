@@ -4,7 +4,7 @@ import { readDraft, writeDraft } from "@/lib/draft/store";
 import { seedInvoices, seedIssuer, seedStoreOps } from "@/lib/draft/seed";
 import { fetchBackendJson } from "@/lib/draft/toolProxy";
 import { isPreview, previewRestaurants } from "@/lib/draft/previewStores";
-import { addPeriod, emptyStoreOps, invoiceCovers, isPaidTier, isVacationMonth, periodRangeLabel, planBilling, resumePeriod, type BackendRestaurant, type IssuerSettings, type StoreOps, type TaxInvoice } from "@/lib/draft/types";
+import { emptyStoreOps, invoiceCovers, isPaidTier, isVacationMonth, openMonths, periodRangeLabel, planBilling, resumePeriod, type BackendRestaurant, type IssuerSettings, type StoreOps, type TaxInvoice } from "@/lib/draft/types";
 import { notifyPartnerOps } from "@/lib/slack";
 import { remoteGet, remoteSend } from "@/lib/draft/remote";
 
@@ -71,14 +71,13 @@ export async function POST(req: NextRequest) {
   const onBackend = remoteList.handled && remoteList.ok;
   const existing = onBackend ? (remoteList.data?.invoices ?? []) : readDraft<TaxInvoice[]>(KEY, seedInvoices);
   const live = existing.filter((i) => i.status !== "CANCELED" && i.status !== "REJECTED");
-  // 그 매장에서 [from, from+n) 중 한 달이라도 이미 덮인 계산서가 있으면 새로 만들지 않는다.
-  const hasOverlap = (rid: number, from: string, n: number) => live.some((i) => i.restaurant_id === rid && Array.from({ length: n }, (_, k) => addPeriod(from, k)).some((p) => invoiceCovers(i, p)));
 
   const actor = await actorName();
 
   // 이미 그 달 청구가 있는 매장에 입금만 찍으러 온 경우 — 새로 만들지 않고 그 건을 쓴다.
   if (paid_on !== undefined && only !== null) {
-    const found = existing.find((i) => i.restaurant_id === only && invoiceCovers(i, period) && !["CANCELED", "REJECTED"].includes(i.status));
+    const target = forced !== null && forced > 1 ? resumePeriod(period) : period; // 방학에 받은 학기 선납은 3월 것이다
+    const found = existing.find((i) => i.restaurant_id === only && invoiceCovers(i, target) && !["CANCELED", "REJECTED"].includes(i.status));
     if (found) {
       if (found.paid_at) return NextResponse.json({ detail: "이미 입금 확인된 건입니다." }, { status: 409 });
       if (onBackend) {
@@ -119,8 +118,10 @@ export async function POST(req: NextRequest) {
     if (start && ("skip" in plan ? period : plan.period) < start) { skipped.push(`${s.name} (${Number(start.slice(5))}월부터)`); continue; }
     // 여러 달치 매장은 끊는 달이 아니면 만들지 않는다 (앞 계산서가 이 달을 이미 덮고 있거나, 아직 차례가 아님)
     if ("skip" in plan) continue;
-    const { period: from, months: n } = plan;
-    if (hasOverlap(s.restaurant_id, from, n)) continue;
+    // 이미 덮인 달은 다시 만들지 않는다. 뒤쪽 달만 겹치면 그 앞까지만 끊는다(통째로 건너뛰면 첫 달이 빠진다).
+    const from = plan.period;
+    const n = openMonths(live.filter((i) => i.restaurant_id === s.restaurant_id), from, plan.months, forced !== null);
+    if (n === 0) continue;
     // 월 이용료는 VAT 포함(시트 열 이름). 공급가 = 합계 / 1.1, 세액 = 나머지.
     const total = fee * n;
     const supply = Math.round(total / 1.1);

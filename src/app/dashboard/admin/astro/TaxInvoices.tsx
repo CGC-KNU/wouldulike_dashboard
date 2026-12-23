@@ -127,6 +127,7 @@ export default function TaxInvoices({ actor, isAdmin, onGo }: { actor: string; i
       const d = await res.json().catch(() => ({}));
       if (!res.ok) { setMsg(d.detail); return; }
       setMsg(`${bundleN > 1 ? periodRangeLabel(from, months) : period} 품의 ${d.created}건 생성${d.skipped?.length ? ` · 건너뜀 ${d.skipped.length}건 (${d.skipped.join(", ")})` : ""}`);
+      if (d.created) setPeriod(from); // 방학에 만든 학기 선납은 3월 것이라 그 달로 옮겨 보여 준다
       load();
     } finally { setBusy(false); }
   }

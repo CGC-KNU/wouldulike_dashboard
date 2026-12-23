@@ -122,6 +122,16 @@ export function planBilling(o: Parameters<typeof isBillingMonth>[0], period: str
 }
 
 /**
+ * 이미 있는 계산서와 겹치지 않게 자른 개월 수. 첫 달이 이미 덮였으면 0.
+ * 사람이 고른 묶음(exact)은 자르지 않는다 — 한 달이라도 겹치면 0 이다.
+ */
+export function openMonths(live: { period: string; months?: number | null }[], from: string, n: number, exact: boolean): number {
+  let k = 0;
+  while (k < n && !live.some((i) => invoiceCovers(i, addPeriod(from, k)))) k++;
+  return exact && k < n ? 0 : k;
+}
+
+/**
  * 유료 매장의 그 달 입금이 아직인가 — 영업 홈·Polaris·Satty 가 같은 숫자를 말하게 한곳에서 센다.
  * 월납은 그 달을 덮는 계산서의 입금으로, 일시납은 매장 상태값으로 본다. 방학에 계산서가 없으면 받을 돈이 없다.
  */

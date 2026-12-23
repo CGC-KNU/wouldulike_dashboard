@@ -161,7 +161,10 @@ export function buildEvents(
       const day = start ? Number(start.slice(8, 10)) : 1;
       const last = new Date(y, m, 0).getDate();
       const d = `${ym}-${String(Math.min(day, last)).padStart(2, "0")}`;
-      out.push({ date: d, kind: "payment", label: s.name, campus: cp, sub: o?.monthly_fee ? `${(o.monthly_fee * billingMonthsAt(o, ym)).toLocaleString()}원${billingMonthsAt(o, ym) > 1 ? ` (${billingMonthsAt(o, ym)}개월분)` : ""}` : "월 이용료 미입력", onClick: go, msg: { ...base, dateLabel: `${Number(d.slice(5, 7))}/${Number(d.slice(8))}` } });
+      // 이미 만든 계산서가 있으면 그 금액이 정본이다
+      const n = invThis ? invoiceMonths(invThis) : billingMonthsAt(o, ym);
+      const amount = invThis?.total ?? (o?.monthly_fee ? o.monthly_fee * n : null);
+      out.push({ date: d, kind: "payment", label: s.name, campus: cp, sub: amount ? `${amount.toLocaleString()}원${n > 1 ? ` (${n}개월분)` : ""}` : "월 이용료 미입력", onClick: go, msg: { ...base, fee: amount ?? base.fee, dateLabel: `${Number(d.slice(5, 7))}/${Number(d.slice(8))}` } });
     }
   }
 

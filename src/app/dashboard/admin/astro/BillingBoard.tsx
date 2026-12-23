@@ -209,7 +209,7 @@ export default function BillingBoard({ actor, onGo }: { actor: string; onGo?: (t
                           </button>
                         )}
                         <button type="button" aria-label={`${store.name} 문자 보내기`} title="문자 보내기"
-                          onClick={() => setSms({ ctx: { name: store.name, targetType: "store", targetId: String(store.restaurant_id), owner: store.ops?.owner_name, phone: store.ops?.owner_phone, fee: inv?.total ?? store.ops?.monthly_fee ?? null, period, sender: actor }, overdue: b !== "paid" && b !== "none" && b !== "vacation" })}
+                          onClick={() => setSms({ ctx: { name: store.name, targetType: "store", targetId: String(store.restaurant_id), owner: store.ops?.owner_name, phone: store.ops?.owner_phone, fee: inv?.total ?? store.ops?.monthly_fee ?? null, period: b === "vacation" ? resumePeriod(period) : period, sender: actor }, overdue: b !== "paid" && b !== "none" && b !== "vacation" })}
                           className={`w-8 h-8 rounded-lg text-gray-400 hover:text-navy hover:bg-navy/[0.06] flex items-center justify-center ${focusRing}`}>
                           <IconMessage2 size={16} aria-hidden="true" />
                         </button>
@@ -253,7 +253,7 @@ export default function BillingBoard({ actor, onGo }: { actor: string; onGo?: (t
           onGenerate={() => generateOne(openRow.store)}
           onTax={() => { setOpen(null); onGo?.("astro-tax"); }}
           onStore={() => { setOpen(null); onGo?.(`astro-ops?open=${openRow.store.restaurant_id}`); }}
-          onSms={() => setSms({ ctx: { name: openRow.store.name, targetType: "store", targetId: String(openRow.store.restaurant_id), owner: openRow.store.ops?.owner_name, phone: openRow.store.ops?.owner_phone, fee: openRow.inv?.total ?? openRow.store.ops?.monthly_fee ?? null, period, sender: actor }, overdue: openRow.bucket !== "paid" && openRow.bucket !== "none" && openRow.bucket !== "vacation" })}
+          onSms={() => setSms({ ctx: { name: openRow.store.name, targetType: "store", targetId: String(openRow.store.restaurant_id), owner: openRow.store.ops?.owner_name, phone: openRow.store.ops?.owner_phone, fee: openRow.inv?.total ?? openRow.store.ops?.monthly_fee ?? null, period: openRow.bucket === "vacation" ? resumePeriod(period) : period, sender: actor }, overdue: openRow.bucket !== "paid" && openRow.bucket !== "none" && openRow.bucket !== "vacation" })}
         />
       )}
     </>

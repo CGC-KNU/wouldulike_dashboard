@@ -16,7 +16,7 @@ import {
   type TaxInvoice,
   CAMPUSES,
   TAX_STATUS_LABEL,
-  VACATION_LABEL, isVacationMonth,
+  VACATION_LABEL, isVacationMonth, resumePeriod,
 } from "@/lib/draft/types";
 import { Button, Chip, Field, Input, PanelSection, Select, SlideOver, Stepper, Textarea, agoLabel, Skeleton, periodLocal, todayLocal } from "../_shared/ui";
 import { defaultMonthlyFee, feeHint } from "@/lib/draft/pricing";
@@ -387,7 +387,7 @@ export default function StoreDetailPanel({ row, invoice = null, actor, campusOpt
           initialKind="onboarding"
           ctx={{
             name: row.name, targetType: "store", targetId: String(id),
-            owner: o.owner_name, phone: o.owner_phone, fee: o.monthly_fee, period: periodLocal(), sender: actor,
+            owner: o.owner_name, phone: o.owner_phone, fee: o.monthly_fee, period: resumePeriod(periodLocal()), sender: actor,
             plan: row.tier, couponBasic: o.coupon_basic, couponLimited: o.coupon_limited,
             stampCount: o.stamp_count, stampReward: o.stamp_reward,
             semester: "26-2학기",

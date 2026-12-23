@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chargeableMonths, isBillingMonth, isUnpaidStore, isVacationMonth, planBilling, resumePeriod, type StoreRow, type TaxInvoice } from "../src/lib/draft/types";
+import { chargeableMonths, isBillingMonth, isUnpaidStore, isVacationMonth, openMonths, planBilling, resumePeriod, type StoreRow, type TaxInvoice } from "../src/lib/draft/types";
 import { buildBlockers } from "../src/lib/draft/blockers";
 import { buildEvents } from "../src/app/dashboard/admin/astro/Calendar";
 
@@ -75,4 +75,17 @@ test("일정: 방학은 입금 예정·2월 종료 대신 한 줄, 3월은 입�
   assert.ok(kinds([store({ contract_ends_on: "2027-01-20" })], "2027-01").includes("contract_end"));
   // 이미 만든 계산서가 있으면 입금 예정으로 남는다
   assert.deepEqual(kinds([store()], "2027-01", [inv()]), ["payment"]);
+});
+
+test("겹치는 계산서: 뒤쪽 달만 덮였으면 3월은 살린다, 고른 묶음은 겹치면 안 만든다", () => {
+  const april = [{ period: "2027-04", months: 1 }];
+  assert.equal(openMonths(april, "2027-03", 3, false), 1);
+  assert.equal(openMonths(april, "2027-03", 3, true), 0);
+  assert.equal(openMonths([{ period: "2027-03", months: 4 }], "2027-03", 1, false), 0);
+  assert.equal(openMonths([], "2027-03", 4, true), 4);
+});
+
+test("일정: 이미 만든 계산서가 있으면 그 금액을 보인다", () => {
+  const e = events([store()], "2026-12", [inv({ period: "2026-12", months: 4, total: 40000 })]).find((x) => x.kind === "payment");
+  assert.match(e?.sub ?? "", /^40,000원 \(4개월분\)$/);
 });
