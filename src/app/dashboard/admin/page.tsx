@@ -26,6 +26,7 @@ import Atlas from "./atlas/Atlas";
 import Playroom from "./playroom/Playroom";
 import Hub from "./hub/Hub";
 import CampaignBoard from "./campaign/CampaignBoard";
+import Cocoon from "./cocoon/Cocoon";
 import DriveScreen from "./DriveScreen";
 import ImageUploader from "@/components/ImageUploader";
 import { BenefitCatalogSection, BenefitGlance, StampRuleSection } from "@/components/CouponCatalog";
@@ -146,7 +147,8 @@ type Tab =
   | "atlas-history"
   | "playroom"
   | "hub"
-  | "campaign";
+  | "campaign"
+  | "cocoon";
 
 type Department = "SUPERADMIN" | "ADMIN" | "MARKETING" | "SALES";
 type SatelliteRole = "LEAD" | "MEMBER";
@@ -2271,6 +2273,8 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   { key: "hub", label: "Hub", icon: "◎", allow: () => true },
   // 캠페인(1213) — 아윤의 연간 캠페인 보드. 캠페인 일정 · 매장 · 혜택의 정본
   { key: "campaign", label: "Campaign", icon: "◇", allow: () => true },
+  // Cocoon(1223) — 카드뉴스 만들기. 캠페인 보드와 매장 정보를 읽기만 한다
+  { key: "cocoon", label: "Cocoon", icon: "◠", allow: () => true },
 ];
 
 /**
@@ -2283,7 +2287,7 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
  * 다운로드 받을 수 있게"). 목록 맨 끝에 추가해 선택 화면에서 맨 우측(그리드가 꽉 차면
  * 다음 줄 첫 칸)에 나온다.
  */
-type Product = "papillon" | "astro" | "hubble" | "aether" | "probe" | "castor" | "atlas" | "orbit" | "polaris" | "drive" | "playroom" | "hub" | "campaign";
+type Product = "papillon" | "astro" | "hubble" | "aether" | "probe" | "castor" | "atlas" | "orbit" | "polaris" | "drive" | "playroom" | "hub" | "campaign" | "cocoon";
 
 /**
  * Astro 사이드바 묶음 (민열님 0928). 순서는 요청 그대로:
@@ -2419,6 +2423,14 @@ const PRODUCTS: {
     subtitle: "연간 캠페인 보드",
     description: "캠페인 일정 · 콘셉트 · 참여 매장 · 혜택 — 담당 아윤",
     tabs: ["campaign"],
+    ready: true,
+  },
+  {
+    key: "cocoon",
+    name: "Cocoon",
+    subtitle: "카드뉴스 만들기",
+    description: "캠페인 · 혜택 · 매장 소개 카드와 캡션 — 캠페인을 고르면 매장과 쿠폰이 채워짐",
+    tabs: ["cocoon"],
     ready: true,
   },
   {
@@ -2739,6 +2751,12 @@ export default function AdminHomePage() {
       {selectedProduct === "campaign" && activeTab === "campaign" && (
         <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
           <CampaignBoard username={me.username} />
+        </div>
+      )}
+      {/* Cocoon(1223) — 캠페인처럼 레일 · 위쪽 줄 사이 전체 화면 */}
+      {selectedProduct === "cocoon" && activeTab === "cocoon" && (
+        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
+          <Cocoon />
         </div>
       )}
       {selectedProduct === "polaris" && activeTab === "polaris-map" && (
