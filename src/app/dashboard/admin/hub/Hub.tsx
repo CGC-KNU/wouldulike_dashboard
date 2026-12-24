@@ -395,7 +395,7 @@ export default function Hub() {
               다모아
             </button>
           </div>
-          {survey ? <SurveyStats /> : damoa ? <Damoa items={items ?? []} syncedAt={feed.synced_at} today={today} /> : (<>
+          {survey ? <SurveyStats /> : damoa ? <Damoa /> : (<>
           <ScopeBar cov={cov} path={path} total={rootCount} unitList={unitList} schoolName={schoolName}
             student={student} onStudent={(v) => { setStudent(v); setLvF("all"); }} onPath={goPath}
             nationalOn={isRoot && lvF === "nation"} onNational={() => { goPath(ROOT); setLvF("nation"); }} />
