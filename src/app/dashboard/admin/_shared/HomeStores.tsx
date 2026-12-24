@@ -1,18 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { IconArrowRight } from "@tabler/icons-react";
 import { BLOCKER_KIND_LABEL, type Blocker } from "@/lib/draft/blockers";
 import type { StoreMetric, StoreRow } from "@/lib/draft/types";
 import { focusRing } from "./ui";
 import StoreBenefitModal from "./StoreBenefitModal";
+import { useLast } from "./useLast";
 
 /**
  * 메인 「파트너 매장」 칸 (1121 민열님 2차: "덜 직관적 — 매장별 쿠폰 · 스탬프 처리량이 바로 보이게, 상권(대학)별 탭").
  *
  * 매장 한 곳 = 한 줄. 이번 달 쿠폰 · 스탬프 · 재방문(Probe 매장 지표)과 그 매장에 걸린 할 일 하나(영업 홈 「지금 막힌 것」)를 같이 둔다.
  * 후보(아직 매장이 아닌 곳)의 막힌 일은 매장 줄에 섞지 않고 맨 아래 한 줄로만.
- * 지표를 못 읽은 매장은 0 이 아니라 「—」.
+ * 지표를 못 읽은 매장은 0 이 아니라 「—」. 새 값을 읽는 동안에는 지난번에 본 값을 옅게 먼저 보여 준다(1224).
+ * 할 일은 위 「오늘 할 일」에서 묶어 처리한다 — 여기 줄에는 작은 표시만 남긴다. 빨강은 돈이 멈춘 점 하나뿐(1224).
  */
 
 const CAMPUS_ORDER = ["경북대", "영남대", "계명대"];
@@ -26,8 +27,13 @@ interface Row {
   todo?: Blocker; todoCount: number;
 }
 
-export default function HomeStores({ stores, metrics, blockers, leadStale, meetings, onGo, actor, onStoresChanged }: {
-  stores: StoreRow[] | null; metrics: StoreMetric[] | null | undefined; blockers: Blocker[];
+/** 지난 값으로 남기는 것 — 이름과 숫자만 */
+type LastRow = Omit<Row, "todo" | "todoCount">;
+
+export default function HomeStores({ user, stores, metrics, blockers, leadStale, meetings, onGo, actor, onStoresChanged }: {
+  user: string;
+  /** undefined = 읽는 중, null = 못 읽음 */
+  stores: StoreRow[] | null | undefined; metrics: StoreMetric[] | null | undefined; blockers: Blocker[];
   leadStale?: number; meetings?: number; onGo: (t: string) => void;
   /** 쿠폰 · 스탬프 팝업에서 영업 기록을 저장할 때 「누가」 */
   actor: string; onStoresChanged?: () => void;
@@ -39,7 +45,7 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
   /** 유료 · 무료 거르기 (1208) */
   const [tier, setTier] = useState<Tier>("all");
 
-  const rows = useMemo<Row[]>(() => {
+  const liveRows = useMemo<Row[]>(() => {
     if (!stores) return [];
     const m = new Map((metrics ?? []).map((x) => [x.restaurant_id, x]));
     const todos = new Map<number, Blocker[]>();
@@ -62,6 +68,19 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
       };
     });
   }, [stores, metrics, blockers]);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const keep = useMemo(() => (stores && metrics ? liveRows.map(({ todo, todoCount, ...r }) => r as LastRow) : undefined), [stores, metrics, liveRows]);
+  const last = useLast<{ rows?: LastRow[] }>(user, "stores", { rows: keep }, { monthly: true });
+  /** 매장 목록이나 지표 가운데 하나라도 아직이면 숫자는 지난 값이다 */
+  const old = last.stale.has("rows");
+  const rows = useMemo<Row[]>(() => {
+    if (!old) return liveRows;
+    const before = last.value.rows ?? [];
+    if (!stores) return before.map((r) => ({ ...r, todoCount: 0 }));
+    const m = new Map(before.map((r) => [r.id, r]));
+    return liveRows.map((r) => { const b = m.get(r.id); return r.coupon === undefined && b ? { ...r, coupon: b.coupon, stamp: b.stamp, revisit: b.revisit, prevUse: b.prevUse } : r; });
+  }, [old, last, liveRows, stores]);
+  const dim = old ? "opacity-55" : "";
 
   const campuses = useMemo(() => {
     const names = [...new Set(rows.map((r) => r.campus))].sort((a, b) => (CAMPUS_ORDER.indexOf(a) + 1 || 99) - (CAMPUS_ORDER.indexOf(b) + 1 || 99));
@@ -77,7 +96,7 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
   const known = here.some((r) => r.coupon !== undefined);
   const todoN = here.filter((r) => r.todo).length;
 
-  if (!stores) return <p className="text-[13px] text-gray-500 py-8 text-center">매장을 읽는 중…</p>;
+  if (!stores && !rows.length) return <p className="text-[13px] text-gray-500 py-8 text-center">{stores === null ? "매장을 읽지 못했습니다. 새로 고쳐 주세요." : "매장을 읽는 중…"}</p>;
 
   return (
     <div>
@@ -97,10 +116,10 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
 
       {/* 이 상권 합계 */}
       <div className="mt-2.5 grid grid-cols-4 gap-2">
-        <Sum label="매장" value={here.length} sub={tier === "all" ? `유료 ${here.filter((r) => r.paid).length} · 무료 ${here.filter((r) => !r.paid).length}` : tier === "paid" ? "유료만" : "무료만"} />
-        <Sum label="쿠폰 사용" value={known ? sum("coupon") : undefined} sub="이번 달" />
-        <Sum label="스탬프 적립" value={known ? sum("stamp") : undefined} sub="이번 달" />
-        <Sum label="할 일 있는 매장" value={todoN} alert sub={todoN ? "아래 빨간 줄" : "없음"} />
+        <Sum label="매장" value={here.length} dim={!stores} sub={tier === "all" ? `유료 ${here.filter((r) => r.paid).length} · 무료 ${here.filter((r) => !r.paid).length}` : tier === "paid" ? "유료만" : "무료만"} />
+        <Sum label="쿠폰 사용" value={known ? sum("coupon") : undefined} dim={old} sub="이번 달" />
+        <Sum label="스탬프 적립" value={known ? sum("stamp") : undefined} dim={old} sub="이번 달" />
+        <Sum label="할 일 있는 매장" value={stores ? todoN : undefined} sub={!stores ? "읽는 중" : todoN ? "위에서 묶어 처리" : "없음"} />
       </div>
 
       {/* 매장 줄 */}
@@ -126,7 +145,7 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
         </div>
       </div>
       <p className="mt-1 text-[11px] text-gray-400">매장 이름을 누르면 쿠폰 · 스탬프를 보고 바로 고칠 수 있습니다.</p>
-      <div className="mt-1.5 -mx-1 max-h-[24rem] overflow-y-auto">
+      <div className="mt-1.5 max-h-[24rem] overflow-y-auto rounded-[12px] bg-white px-1.5">
         <table className="w-full text-[12.5px]">
           <thead className="sticky top-0 bg-white z-[1]">
             <tr className="text-[11px] text-gray-500">
@@ -141,26 +160,27 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
             {sorted.map((r) => {
               const now = use(r);
               const diff = r.prevUse === null || r.prevUse === undefined || r.coupon === undefined ? null : now - r.prevUse;
-              const urgent = r.todo && r.todo.rank <= 1;
+              const urgent = r.todo?.kind === "money";
               return (
-                <tr key={r.id} className={urgent ? "bg-red-500/[0.035]" : ""}>
-                  <td className={`py-2 px-1 min-w-0 border-l-2 ${urgent ? "border-l-red-400" : r.todo ? "border-l-amber-300" : "border-l-transparent"}`}>
-                    <button type="button" onClick={() => setBenefitOf(r.id)} title="쿠폰 · 스탬프 보기 · 고치기" className={`text-left hover:underline decoration-dotted underline-offset-2 ${focusRing} rounded`}>
+                <tr key={r.id}>
+                  <td className="py-2 px-1 min-w-0">
+                    <button type="button" onClick={() => setBenefitOf(r.id)} disabled={!stores} title="쿠폰 · 스탬프 보기 · 고치기" className={`text-left enabled:hover:underline decoration-dotted underline-offset-2 ${focusRing} rounded`}>
                       <span className="font-semibold text-gray-900">{r.name}</span>
                     </button>
                     <span className="ml-1.5 text-[10.5px] font-semibold text-gray-400">{r.paid ? "유료" : "무료"}{campus === "전체" ? ` · ${r.campus}` : ""}{r.hidden ? " · 앱 숨김" : ""}</span>
                     {diff !== null && diff !== 0 && (
-                      <span className={`ml-1 text-[10.5px] font-semibold tabular-nums ${diff > 0 ? "text-emerald-700" : "text-red-600"}`}>{diff > 0 ? "▲" : "▼"}{Math.abs(diff)}</span>
+                      <span className={`ml-1 text-[10.5px] font-semibold tabular-nums ${dim} ${diff > 0 ? "text-emerald-700" : "text-gray-500"}`}>{diff > 0 ? "▲" : "▼"}{Math.abs(diff)}</span>
                     )}
                   </td>
-                  <td className="py-2 px-1 text-right tabular-nums font-semibold text-gray-900">{r.coupon === undefined ? "—" : nf.format(r.coupon)}</td>
-                  <td className="py-2 px-1 text-right tabular-nums font-semibold text-gray-900">{r.stamp === undefined ? "—" : nf.format(r.stamp)}</td>
-                  <td className="py-2 px-1 text-right tabular-nums text-gray-600 hidden sm:table-cell">{r.revisit === undefined ? "—" : nf.format(r.revisit)}</td>
+                  <td className={`py-2 px-1 text-right tabular-nums font-semibold text-gray-900 ${dim}`}>{r.coupon === undefined ? "—" : nf.format(r.coupon)}</td>
+                  <td className={`py-2 px-1 text-right tabular-nums font-semibold text-gray-900 ${dim}`}>{r.stamp === undefined ? "—" : nf.format(r.stamp)}</td>
+                  <td className={`py-2 px-1 text-right tabular-nums text-gray-600 hidden sm:table-cell ${dim}`}>{r.revisit === undefined ? "—" : nf.format(r.revisit)}</td>
                   <td className="py-2 px-1 text-right">
                     {r.todo ? (
                       <button type="button" onClick={() => onGo(r.todo!.action.go)} title={r.todo.why}
-                        className={`inline-flex items-center gap-1 h-7 px-2 rounded-[8px] text-[11.5px] font-semibold whitespace-nowrap ${focusRing} ${urgent ? "bg-red-600 text-white hover:bg-red-700" : "bg-black/[0.05] text-gray-800 hover:bg-black/[0.08]"}`}>
-                        {BLOCKER_KIND_LABEL[r.todo.kind]}{r.todoCount > 1 && ` +${r.todoCount - 1}`}<IconArrowRight size={12} aria-hidden="true" />
+                        className={`inline-flex items-center gap-1.5 h-5 px-1 rounded-[6px] text-[12px] text-gray-600 whitespace-nowrap hover:text-gray-900 hover:underline underline-offset-2 ${focusRing}`}>
+                        <span aria-hidden="true" className={`w-[7px] h-[7px] rounded-full ${urgent ? "bg-red-500" : "bg-periwinkle/40"}`} />
+                        {BLOCKER_KIND_LABEL[r.todo.kind]}{r.todoCount > 1 && ` 외 ${r.todoCount - 1}`}
                       </button>
                     ) : <span className="text-gray-300">—</span>}
                   </td>
@@ -175,24 +195,23 @@ export default function HomeStores({ stores, metrics, blockers, leadStale, meeti
 
       {/* 후보는 매장이 아니라 한 줄로 */}
       <div className="mt-3 pt-3 border-t border-black/[0.06] flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]">
-        <button type="button" onClick={() => onGo("astro-leads")} className={`font-semibold hover:underline ${focusRing} rounded ${leadStale ? "text-red-600" : "text-gray-700"}`}>
+        <button type="button" onClick={() => onGo("astro-leads")} className={`font-semibold hover:underline ${focusRing} rounded text-gray-700`}>
           7일 넘게 멈춘 후보 {leadStale ?? "—"}곳 →
         </button>
         <button type="button" onClick={() => onGo("astro-calendar")} className={`font-semibold text-gray-700 hover:underline ${focusRing} rounded`}>
           이번 주 미팅 {meetings ?? "—"} →
         </button>
       </div>
-      <StoreBenefitModal store={stores.find((s) => s.restaurant_id === benefitOf) ?? null} actor={actor} onClose={() => setBenefitOf(null)} onGo={onGo} onSaved={onStoresChanged} />
+      <StoreBenefitModal store={stores?.find((s) => s.restaurant_id === benefitOf) ?? null} actor={actor} onClose={() => setBenefitOf(null)} onGo={onGo} onSaved={onStoresChanged} />
     </div>
   );
 }
 
-function Sum({ label, value, sub, alert }: { label: string; value: number | undefined; sub?: string; alert?: boolean }) {
-  const hot = alert && typeof value === "number" && value > 0;
+function Sum({ label, value, sub, dim }: { label: string; value: number | undefined; sub?: string; dim?: boolean }) {
   return (
-    <div className={`rounded-[12px] px-2.5 py-2 min-w-0 ${hot ? "bg-red-500/[0.06]" : "bg-black/[0.03]"}`}>
+    <div className="rounded-[12px] px-2.5 py-2 min-w-0 bg-navy/[0.04]">
       <span className="block text-[11px] font-semibold text-gray-500 truncate">{label}</span>
-      <span className={`block text-[18px] font-bold tabular-nums leading-tight ${hot ? "text-red-600" : "text-gray-900"}`}>{value === undefined ? "—" : nf.format(value)}</span>
+      <span className={`block text-[18px] font-bold tabular-nums leading-tight text-gray-900 ${dim ? "opacity-55" : ""}`}>{value === undefined ? "—" : nf.format(value)}</span>
       {sub && <span className="block text-[10.5px] text-gray-500 truncate">{sub}</span>}
     </div>
   );

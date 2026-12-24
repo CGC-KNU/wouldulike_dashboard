@@ -221,7 +221,7 @@ export default function ToolShell({
   };
   return (
     <div className={`grid grid-cols-1 md:grid-cols-[52px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)] gap-0 md:gap-4 xl:gap-6 items-start pb-24 md:pb-8`}>
-      <aside className="md:sticky md:top-16 bg-white/70 backdrop-blur-xl rounded-[18px] border border-white/60 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_16px_40px_-28px_rgba(5,0,114,0.35)] overflow-hidden">
+      <aside className="sat-glass md:sticky md:top-[66px] rounded-[18px] overflow-hidden">
         {/* 제품 표시 + 메인(런처)으로 돌아가기 — 폰에서는 위에 '메인으로'가 이미 있어 숨기고 메뉴줄만 남긴다 (0929) */}
         <div className="hidden md:block px-3 md:max-xl:px-1 pt-3 pb-2 border-b border-black/[0.05]">
           {onBack ? (

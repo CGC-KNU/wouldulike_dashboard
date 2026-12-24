@@ -2669,11 +2669,12 @@ export default function AdminHomePage() {
   /* ─── 제품 선택 화면 (대시보드 진입점) — 런처 ─── */
   if (!selectedProduct) {
     return (
-      <div className={rail ? "md:pl-[64px]" : ""}>
+      <div className={rail ? "md:pl-[var(--sat-rail)]" : ""}>
         {rail}
         {palette}
         {headerTools}
         <Launcher
+          key={me.username} // 사용자가 바뀌면 지난 값 · 되돌리기까지 처음부터
           userName={me.display_name || me.username}
           username={me.username}
           userTitle={me.title}
@@ -2695,7 +2696,7 @@ export default function AdminHomePage() {
   const showProductPicker = availableProducts.length > 1;
 
   return (
-    <div className={rail ? "md:pl-[64px]" : ""}>
+    <div className={rail ? "md:pl-[var(--sat-rail)]" : ""}>
     {rail}
     {palette}
     {headerTools}
@@ -2743,24 +2744,24 @@ export default function AdminHomePage() {
       {/* Polaris 방향 지도 — 툴 사이드바 없이 레일 · 위쪽 줄 사이 전체 화면 (민열님 1122) */}
       {/* 허브(1209) — 시안대로 레일 · 위쪽 줄 사이 전체 화면 */}
       {selectedProduct === "hub" && activeTab === "hub" && (
-        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
+        <div className="fixed inset-x-0 md:left-[var(--sat-rail)] top-11 md:top-[var(--sat-top)] bottom-0 z-20 overflow-y-auto bg-background">
           <Hub />
         </div>
       )}
       {/* 캠페인(1213) — 허브처럼 레일 · 위쪽 줄 사이 전체 화면. 아윤 보드를 세틀라이트 화면으로 다시 그린다(같은 데이터) */}
       {selectedProduct === "campaign" && activeTab === "campaign" && (
-        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
+        <div className="fixed inset-x-0 md:left-[var(--sat-rail)] top-11 md:top-[var(--sat-top)] bottom-0 z-20 overflow-y-auto bg-background">
           <CampaignBoard username={me.username} />
         </div>
       )}
       {/* Cocoon(1223) — 캠페인처럼 레일 · 위쪽 줄 사이 전체 화면 */}
       {selectedProduct === "cocoon" && activeTab === "cocoon" && (
-        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-0 z-20 overflow-y-auto bg-background">
+        <div className="fixed inset-x-0 md:left-[var(--sat-rail)] top-11 md:top-[var(--sat-top)] bottom-0 z-20 overflow-y-auto bg-background">
           <Cocoon />
         </div>
       )}
       {selectedProduct === "polaris" && activeTab === "polaris-map" && (
-        <div className="fixed inset-x-0 md:left-[64px] top-11 bottom-[76px] md:bottom-0 z-20 bg-[#f7f5ee]">
+        <div className="fixed inset-x-0 md:left-[var(--sat-rail)] top-11 md:top-[var(--sat-top)] bottom-[76px] md:bottom-0 z-20 bg-[#f7f5ee]">
           <PolarisMap full />
         </div>
       )}

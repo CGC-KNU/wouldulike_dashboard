@@ -4,7 +4,8 @@ import { seedStoreOps } from "@/lib/draft/seed";
 import { STORE_OPS_EDITABLE, emptyStoreOps, type StoreOps } from "@/lib/draft/types";
 import { actorName, requireTool } from "@/lib/draft/guard";
 import { notifyAstro, notifyPartnerOps } from "@/lib/slack";
-import { remoteGet, remoteSend } from "@/lib/draft/remote";
+import { isPreview } from "@/lib/draft/previewStores";
+import { readFailed, remoteGet, remoteSend } from "@/lib/draft/remote";
 
 /** 매장 운영 필드 조회·수정. 수정자와 시각을 반드시 같이 남긴다 (시트가 못 남기던 것). */
 
@@ -54,6 +55,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
   // 백엔드가 원본이면 거기서 고친다.
   const prevRes = await remoteGet<{ ops: StoreOps | null }>(`/api/astro/stores/${rid}/`);
+  if (!isPreview() && readFailed(prevRes)) return NextResponse.json({ detail: "지금 서버를 읽지 못해 아무것도 바꾸지 않았습니다. 잠시 뒤 다시 해 주세요." }, { status: prevRes.handled ? prevRes.status : 503 });
   if (prevRes.handled && prevRes.ok) {
     const prev = prevRes.data?.ops ?? null;
     const r = await remoteSend<{ ops: StoreOps }>("PATCH", `/api/astro/stores/${rid}/`, { ...body, updated_by: who });

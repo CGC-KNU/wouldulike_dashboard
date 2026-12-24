@@ -5,8 +5,9 @@ import { seedInvoices, seedIssuer, seedStoreOps } from "@/lib/draft/seed";
 import { fetchBackendJson } from "@/lib/draft/toolProxy";
 import { isPreview, previewRestaurants } from "@/lib/draft/previewStores";
 import { chargeableMonths, emptyStoreOps, invoiceCovers, invoiceMonths, isPaidTier, isVacationMonth, openMonths, periodRangeLabel, planBilling, resumePeriod, type BackendRestaurant, type IssuerSettings, type StoreOps, type TaxInvoice } from "@/lib/draft/types";
+import { kstToday } from "@/lib/draft/appRange";
 import { notifyPartnerOps } from "@/lib/slack";
-import { remoteGet, remoteSend } from "@/lib/draft/remote";
+import { readFailed, remoteGet, remoteSend } from "@/lib/draft/remote";
 
 /**
  * 세금계산서 목록 · 월납 일괄 생성.
@@ -53,7 +54,8 @@ export async function POST(req: NextRequest) {
   if (paid_on !== undefined) {
     if (only === null) return NextResponse.json({ detail: "입금을 찍으려면 매장을 지정해야 합니다." }, { status: 400 });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(paid_on)) return NextResponse.json({ detail: "입금일은 YYYY-MM-DD 형식이어야 합니다." }, { status: 400 });
-    if (paid_on > new Date().toISOString().slice(0, 10)) return NextResponse.json({ detail: "입금일은 오늘 이후가 될 수 없습니다." }, { status: 400 });
+    // 서버 시계는 UTC 라 한국 오전 9시 전에는 오늘 날짜가 "미래"로 거절됐다 — 한국 날짜로 견준다 (1224)
+    if (paid_on > kstToday()) return NextResponse.json({ detail: "입금일은 오늘 이후가 될 수 없습니다." }, { status: 400 });
   }
 
   const b = await fetchBackendJson<{ restaurants?: BackendRestaurant[] }>("/api/dashboard/restaurants/");
@@ -68,6 +70,7 @@ export async function POST(req: NextRequest) {
     ? issuerRemote.data.issuer
     : readDraft<IssuerSettings>("astro_issuer", seedIssuer);
   const remoteList = await remoteGet<{ invoices: TaxInvoice[] }>("/api/astro/invoices/");
+  if (!isPreview() && [opsRemote, issuerRemote, remoteList].some(readFailed)) return NextResponse.json({ detail: "지금 서버를 읽지 못해 아무것도 바꾸지 않았습니다. 잠시 뒤 다시 해 주세요." }, { status: 503 });
   const onBackend = remoteList.handled && remoteList.ok;
   const existing = onBackend ? (remoteList.data?.invoices ?? []) : readDraft<TaxInvoice[]>(KEY, seedInvoices);
   const live = existing.filter((i) => i.status !== "CANCELED" && i.status !== "REJECTED");
@@ -88,14 +91,14 @@ export async function POST(req: NextRequest) {
         const r = await remoteSend<{ invoice: TaxInvoice }>("PATCH", `/api/astro/invoices/${found.id}/`, { action: "mark-paid", paid_at: paid_on });
         if (!r.ok) return NextResponse.json(r.data ?? { detail: "입금을 찍지 못했습니다." }, { status: r.status });
         await notifyPartnerOps(`:moneybag: *입금 확인* — ${found.name} · ${found.total.toLocaleString()}원 · ${paid_on} · ${actor ?? requested_by ?? ""}`);
-        return NextResponse.json({ ok: true, created: 0, paid: 1, skipped: [], draft: false });
+        return NextResponse.json({ ok: true, created: 0, paid: 1, invoice_id: found.id, skipped: [], draft: false });
       }
       const at = `${paid_on}T00:00:00.000Z`;
       const list = readDraft<TaxInvoice[]>(KEY, seedInvoices).map((i) => (i.id === found.id ? { ...i, paid_at: at } : i));
       writeDraft(KEY, list);
       await syncPaid(only, at, actor ?? requested_by ?? "unknown");
       await notifyPartnerOps(`:moneybag: *입금 확인* — ${found.name} · ${found.total.toLocaleString()}원 · ${paid_on} · ${actor ?? requested_by ?? ""}`);
-      return NextResponse.json({ ok: true, created: 0, paid: 1, skipped: [], draft: true });
+      return NextResponse.json({ ok: true, created: 0, paid: 1, invoice_id: found.id, skipped: [], draft: true });
     }
   }
 
@@ -175,7 +178,7 @@ export async function POST(req: NextRequest) {
         );
       }
     }
-    return NextResponse.json({ ok: true, created: saved.length, paid: at ? saved.length : 0, skipped, draft: false });
+    return NextResponse.json({ ok: true, created: saved.length, paid: at ? saved.length : 0, invoice_id: at ? saved[0]?.id : undefined, skipped, draft: false });
   }
 
   if (created.length) {
@@ -189,7 +192,7 @@ export async function POST(req: NextRequest) {
       );
     }
   }
-  return NextResponse.json({ ok: true, created: created.length, paid: at ? created.length : 0, skipped, draft: true });
+  return NextResponse.json({ ok: true, created: created.length, paid: at ? created.length : 0, invoice_id: at ? created[0]?.id : undefined, skipped, draft: true });
 }
 
 /** 입금을 찍으면 매장 운영의 수금 상태도 같은 값으로 옮긴다 — 두 화면이 다른 말을 하지 않게. */

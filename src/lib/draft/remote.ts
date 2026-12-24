@@ -72,6 +72,12 @@ export interface RemoteResult<T> {
   reason?: string;
 }
 
+/**
+ * 원본이 있는데 **지금 못 읽은 것**인가(5xx · 끊김 · 권한). 아직 없는 것(404 등)과는 다르다.
+ * 쓰기 전에 읽는 자리에서 쓴다 — 이때 초안으로 이어 가면 옛 값으로 청구를 만들거나, 입금이 임시 저장소에만 찍히고 성공으로 보인다 (1224).
+ */
+export const readFailed = (r: Pick<RemoteResult<unknown>, "handled" | "ok" | "reason">): boolean => Boolean(r.reason) || (r.handled && !r.ok);
+
 const MISS: RemoteResult<never> = { handled: false, ok: false, status: 0, data: null };
 
 /**
