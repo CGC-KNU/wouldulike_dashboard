@@ -4,7 +4,7 @@
  * 화면(탭 키)은 하나도 바꾸지 않는다 — 사이드바에는 묶음만 두고, 묶음 안의 화면은 본문 위 작은 탭으로 고른다.
  * 그래서 `?tab=probe-app` 같은 옛 주소 · 슬랙 링크 · onGo("probe-quality") 는 그대로 그 화면을 연다.
  *
- * - 홈: 오늘 할 일 + 정합성 점검 (홈 첫 칸이 정합성이라 메뉴에 따로 둘 필요가 없다)
+ * - 홈: 오늘 할 일 + 맡긴 일(쓰는 사람에게만 보인다) + 정합성 점검 (홈 첫 칸이 정합성이라 메뉴에 따로 둘 필요가 없다)
  * - 매장: 매장 단위로 보는 화면
  * - 사용자: "누가 얼마나 쓰나" — 웹은 GA4 웹이라 앱과 섞지 않고 안쪽 탭으로만 가른다
  * - 이벤트: 기간을 정해 돌리는 캠페인
@@ -21,6 +21,7 @@ export interface ProbeGroup {
 export const PROBE_GROUPS: ProbeGroup[] = [
   { key: "probe-g-home", label: "홈", icon: "probe-home", items: [
     { tab: "probe-home", label: "오늘 할 일" },
+    { tab: "probe-agent", label: "맡긴 일" },
     { tab: "probe-quality", label: "정합성 점검" },
   ] },
   { key: "probe-g-store", label: "매장", icon: "probe-g-store", items: [
