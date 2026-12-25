@@ -132,6 +132,18 @@ export const REPO_LABEL: Record<JobRepo, string> = { backend: "백엔드", dashb
 export const canCancel = (j: Pick<AgentJob, "state" | "cancel_requested">): boolean =>
   !j.cancel_requested && (j.state === "queued" || j.state === "waiting_limit" || j.state === "running");
 
+/**
+ * 「한 일」 한 줄에 적는 글. 결과와 까닭이 둘 다 있으면(고친 일이 승인 만료로 막힘 등) 둘 다 준다
+ * — 결과만 보이면 왜 막혔는지 모른다.
+ */
+export function jobLines(j: AgentJob, now: number = Date.now()): { line: string; reason: string } {
+  const summary = j.result?.summary ?? "";
+  const error = j.error?.message ?? "";
+  if (summary || error) return { line: summary || error, reason: summary && error !== summary ? error : "" };
+  if (j.state === "waiting_limit" && j.not_before) return { line: `${kst(j.not_before, now)} 뒤 이어서 해요`, reason: "" };
+  return { line: j.state === "running" ? j.progress : "", reason: "" };
+}
+
 const OPEN_APPROVAL: ApprovalState[] = ["pending", "approved", "executing"];
 export const isOpenApproval = (a: Pick<AgentApproval, "state">): boolean => OPEN_APPROVAL.includes(a.state);
 

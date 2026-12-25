@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { canUseProbeAgent } from "../src/lib/probe/access";
-import { agentId, approvalLine, canCancel, httpsUrl, isOpenApproval, kst, payloadFields, readAgentDoc, runnerLine, type AgentApproval, type AgentJob, type AgentRunner } from "../src/lib/probe/agent";
+import { agentId, approvalLine, canCancel, httpsUrl, isOpenApproval, jobLines, kst, payloadFields, readAgentDoc, runnerLine, type AgentApproval, type AgentJob, type AgentRunner } from "../src/lib/probe/agent";
 import { PROBE_GROUPS, probeGroups } from "../src/app/dashboard/admin/probe/nav";
 
 /* 자료는 모두 지어낸 값이다 */
@@ -155,6 +155,19 @@ test("취소는 백엔드가 받는 상태에서만", () => {
   for (const state of ["queued", "waiting_limit", "running"] as const) assert.equal(canCancel({ state, cancel_requested: false }), true);
   for (const state of ["awaiting_approval", "done", "blocked", "failed", "canceled"] as const) assert.equal(canCancel({ state, cancel_requested: false }), false);
   assert.equal(canCancel({ state: "running", cancel_requested: true }), false);
+});
+
+test("한 일 — 결과가 있어도 막힌 까닭을 빼지 않는다", () => {
+  const now = Date.parse("2026-01-01T03:00:00Z");
+  const lines = (over: Partial<AgentJob>) => jobLines({ state: "done", result: null, error: null, not_before: null, progress: "", ...over } as AgentJob, now);
+  const result = { summary: "보기 결과", detail: "", links: [] };
+  const error = { code: "approval_expired", message: "보기 만료 까닭" };
+  assert.deepEqual(lines({ state: "blocked", result, error }), { line: "보기 결과", reason: "보기 만료 까닭" });
+  assert.deepEqual(lines({ state: "blocked", error }), { line: "보기 만료 까닭", reason: "" });
+  assert.deepEqual(lines({ result }), { line: "보기 결과", reason: "" });
+  assert.deepEqual(lines({ state: "waiting_limit", not_before: "2026-01-01T04:00:00Z" }), { line: "13:00 뒤 이어서 해요", reason: "" });
+  assert.deepEqual(lines({ state: "running", progress: "읽는 중" }), { line: "읽는 중", reason: "" });
+  assert.deepEqual(lines({ state: "queued", progress: "읽는 중" }), { line: "", reason: "" });
 });
 
 test("승인 상태와 결과 글", () => {

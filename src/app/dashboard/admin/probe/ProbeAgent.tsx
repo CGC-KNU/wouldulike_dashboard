@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { IconBulb, IconChevronDown, IconPlayerPause, IconPlayerPlay, IconShieldCheck } from "@tabler/icons-react";
 import {
-  APPROVAL_LABEL, ASK_MAX, JOB_LABEL, KIND_LABEL, REPO_LABEL, approvalLine, canCancel, httpsUrl, isOpenApproval, kst, payloadFields, readAgentDoc, runnerLine,
+  APPROVAL_LABEL, ASK_MAX, JOB_LABEL, KIND_LABEL, REPO_LABEL, approvalLine, canCancel, httpsUrl, isOpenApproval, jobLines, kst, payloadFields, readAgentDoc, runnerLine,
   type AgentApproval, type AgentBrief, type AgentDoc, type AgentJob, type AgentOn, type ApprovalState, type JobKind, type JobRepo, type JobState, type RunnerTone,
 } from "@/lib/probe/agent";
 import { Button, Card, Chip, Field, Notice, PageHeader, Segmented, Skeleton, Textarea, focusRing, type ChipTone } from "../_shared/ui";
@@ -160,23 +160,28 @@ function RunnerBar({ doc, onDone }: { doc: AgentOn; onDone: (t: Told | null) => 
 function Approvals({ waiting, ended, onDone }: { waiting: AgentApproval[]; ended: AgentApproval[]; onDone: (t: Told | null) => void }) {
   return (
     <Card title={waiting.length ? `승인 대기 ${waiting.length}` : "승인 대기 없음"}>
-      <ul className="space-y-3">
-        {/* 해시가 바뀌면 다른 카드다 — 「정말 승인할까요」를 누르던 중이면 처음으로 돌린다 */}
-        {waiting.map((a) => <ApprovalCard key={`${a.a}:${a.payload_hash}`} a={a} onDone={onDone} />)}
-      </ul>
+      {waiting.length > 0 && (
+        <ul className="space-y-3">
+          {/* 해시가 바뀌면 다른 카드다 — 「정말 승인할까요」를 누르던 중이면 처음으로 돌린다 */}
+          {waiting.map((a) => <ApprovalCard key={`${a.a}:${a.payload_hash}`} a={a} onDone={onDone} />)}
+        </ul>
+      )}
       {ended.length > 0 && (
-        <Fold label={`끝난 승인 ${ended.length}`}>
-          <ul className="space-y-2.5">
-            {ended.map((a) => (
-              <li key={a.a} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-gray-700">
-                <span className="font-semibold text-gray-900 tabular-nums">승인 {a.a}</span>
-                <Chip tone={APPROVAL_TONE[a.state] ?? "gray"}>{APPROVAL_LABEL[a.state] ?? "알 수 없음"}</Chip>
-                <span className="min-w-0 [overflow-wrap:anywhere]">#{a.job} · {approvalLine(a)}</span>
-                {a.result?.url && <SafeLink url={a.result.url}>열기</SafeLink>}
-              </li>
-            ))}
-          </ul>
-        </Fold>
+        // 위에 카드가 없으면 Fold 의 윗줄과 여백을 뺀다 — 제목 밑줄과 겹쳐 빈 띠로 보인다
+        <div className={waiting.length ? "" : "[&>details]:mt-0 [&>details]:border-t-0 [&>details]:pt-0"}>
+          <Fold label={`끝난 승인 ${ended.length}`}>
+            <ul className="space-y-2.5">
+              {ended.map((a) => (
+                <li key={a.a} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-gray-700">
+                  <span className="font-semibold text-gray-900 tabular-nums">승인 {a.a}</span>
+                  <Chip tone={APPROVAL_TONE[a.state] ?? "gray"}>{APPROVAL_LABEL[a.state] ?? "알 수 없음"}</Chip>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">#{a.job} · {approvalLine(a)}</span>
+                  {a.result?.url && <SafeLink url={a.result.url}>열기</SafeLink>}
+                </li>
+              ))}
+            </ul>
+          </Fold>
+        </div>
       )}
     </Card>
   );
@@ -330,8 +335,7 @@ function JobRow({ j, onDone }: { j: AgentJob; onDone: (t: Told | null) => void }
     setBusy(false);
     onDone(r.ok ? null : { tone: r.status === 409 ? "amber" : "red", text: `#${j.n} · ${r.message}` });
   };
-  const wait = j.state === "waiting_limit" && j.not_before ? `${kst(j.not_before)} 뒤 이어서 해요` : "";
-  const line = j.result?.summary || j.error?.message || wait || (j.state === "running" ? j.progress : "");
+  const { line, reason } = jobLines(j);
   const links = (j.result?.links ?? []).filter((l) => httpsUrl(l.url));
   return (
     <li className="p-4">
@@ -342,6 +346,7 @@ function JobRow({ j, onDone }: { j: AgentJob; onDone: (t: Told | null) => void }
             <Chip tone={JOB_TONE[j.state] ?? "gray"}>{j.cancel_requested && j.state === "running" ? "취소하는 중" : JOB_LABEL[j.state] ?? "알 수 없음"}</Chip>
           </span>
           {line && <span className="block mt-1.5 text-[13px] text-gray-700 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{line}</span>}
+          {reason && <span className="block mt-1 text-[13px] font-semibold text-amber-800 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] [:root[data-theme=dark]_&]:text-[#FCD34D]">{reason}</span>}
           <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-gray-500 tabular-nums">
             <TagChip>{KIND_LABEL[j.kind] ?? j.kind}{j.repo ? ` · ${REPO_LABEL[j.repo] ?? j.repo}` : ""}</TagChip>
             {j.source === "auto" && <TagChip>스스로 고른 일</TagChip>}
@@ -356,7 +361,6 @@ function JobRow({ j, onDone }: { j: AgentJob; onDone: (t: Told | null) => void }
         <div className="mt-3 rounded-xl bg-black/[0.03] px-3.5 py-3 space-y-3 text-[13px] text-gray-800 leading-relaxed">
           <Part label="맡긴 말">{j.ask}</Part>
           {j.result?.detail && <Part label="자세히">{j.result.detail}</Part>}
-          {j.error?.message && j.error.message !== line && <Part label="까닭">{j.error.message}</Part>}
           {links.length > 0 && <div className="flex flex-wrap gap-x-3 gap-y-1">{links.map((l, i) => <SafeLink key={i} url={l.url}>{l.label || l.url}</SafeLink>)}</div>}
           {(j.parent || j.approvals.length > 0) && (
             <p className="text-[12px] text-gray-500 tabular-nums">{[j.parent ? `#${j.parent}에서 이어진 일` : "", j.approvals.length ? `승인 ${j.approvals.join(" · ")}` : ""].filter(Boolean).join(" · ")}</p>
