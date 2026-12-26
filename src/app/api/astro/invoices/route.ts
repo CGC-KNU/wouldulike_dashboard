@@ -43,6 +43,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const deny = await requireTool("restaurants");
   if (deny) return deny;
+  /** 여러 매장을 한 번에 처리하는 중이면 매장별 알림을 끈다 — 끝에 bulk-notice 가 글 하나로 알린다 (1226) */
+  const quiet = req.nextUrl.searchParams.get("quiet") === "1";
   const { period, requested_by, restaurant_id, paid_on, months: monthsIn } = (await req.json().catch(() => ({}))) as { period?: string; requested_by?: string; restaurant_id?: number; paid_on?: string; months?: number };
   if (!period || !/^\d{4}-\d{2}$/.test(period)) return NextResponse.json({ detail: "period 는 YYYY-MM 이어야 합니다." }, { status: 400 });
   const forced = monthsIn === undefined || monthsIn === null ? null : Number(monthsIn);
@@ -90,14 +92,14 @@ export async function POST(req: NextRequest) {
       if (onBackend) {
         const r = await remoteSend<{ invoice: TaxInvoice }>("PATCH", `/api/astro/invoices/${found.id}/`, { action: "mark-paid", paid_at: paid_on });
         if (!r.ok) return NextResponse.json(r.data ?? { detail: "입금을 찍지 못했습니다." }, { status: r.status });
-        await notifyPartnerOps(`:moneybag: *입금 확인* — ${found.name} · ${found.total.toLocaleString()}원 · ${paid_on} · ${actor ?? requested_by ?? ""}`);
+        if (!quiet) await notifyPartnerOps(`:moneybag: *입금 확인* — ${found.name} · ${found.total.toLocaleString()}원 · ${paid_on} · ${actor ?? requested_by ?? ""}`);
         return NextResponse.json({ ok: true, created: 0, paid: 1, invoice_id: found.id, skipped: [], draft: false });
       }
       const at = `${paid_on}T00:00:00.000Z`;
       const list = readDraft<TaxInvoice[]>(KEY, seedInvoices).map((i) => (i.id === found.id ? { ...i, paid_at: at } : i));
       writeDraft(KEY, list);
       await syncPaid(only, at, actor ?? requested_by ?? "unknown");
-      await notifyPartnerOps(`:moneybag: *입금 확인* — ${found.name} · ${found.total.toLocaleString()}원 · ${paid_on} · ${actor ?? requested_by ?? ""}`);
+      if (!quiet) await notifyPartnerOps(`:moneybag: *입금 확인* — ${found.name} · ${found.total.toLocaleString()}원 · ${paid_on} · ${actor ?? requested_by ?? ""}`);
       return NextResponse.json({ ok: true, created: 0, paid: 1, invoice_id: found.id, skipped: [], draft: true });
     }
   }
@@ -171,7 +173,7 @@ export async function POST(req: NextRequest) {
     }
     if (saved.length) {
       if (at) {
-        for (const c of saved) await notifyPartnerOps(`:moneybag: *입금 확인* — ${c.name} · ${c.total.toLocaleString()}원 · ${paid_on} · ${actor ?? requested_by ?? ""}`);
+        if (!quiet) for (const c of saved) await notifyPartnerOps(`:moneybag: *입금 확인* — ${c.name} · ${c.total.toLocaleString()}원 · ${paid_on} · ${actor ?? requested_by ?? ""}`);
       } else {
         await notifyPartnerOps(
           `:page_facing_up: *세금계산서 품의 ${saved.length}건* — ${label} 월납 · ${actor ?? requested_by ?? ""}\n${saved.map((c) => `· ${c.name} ${c.total.toLocaleString()}원`).join("\n")}`
@@ -185,7 +187,7 @@ export async function POST(req: NextRequest) {
     writeDraft(KEY, [...created, ...existing]);
     if (at) {
       for (const c of created) await syncPaid(c.restaurant_id, at, actor ?? requested_by ?? "unknown");
-      await notifyPartnerOps(`:moneybag: *입금 확인* — ${created.map((c) => `${c.name} ${c.total.toLocaleString()}원`).join(", ")} · ${paid_on} · ${actor ?? requested_by ?? ""}`);
+      if (!quiet) await notifyPartnerOps(`:moneybag: *입금 확인* — ${created.map((c) => `${c.name} ${c.total.toLocaleString()}원`).join(", ")} · ${paid_on} · ${actor ?? requested_by ?? ""}`);
     } else {
       await notifyPartnerOps(
         `:page_facing_up: *세금계산서 품의 ${created.length}건* — ${label} 월납 · ${actor ?? requested_by ?? ""}\n${created.map((c) => `· ${c.name} ${c.total.toLocaleString()}원`).join("\n")}`

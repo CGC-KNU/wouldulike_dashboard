@@ -33,6 +33,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const deny = await requireTool("restaurants");
   if (deny) return deny;
+  /** 여러 매장을 한 번에 처리하는 중이면 매장별 알림을 끈다 — 끝에 bulk-notice 가 글 하나로 알린다 (1226) */
+  const quiet = req.nextUrl.searchParams.get("quiet") === "1";
   const { id } = await ctx.params;
   const rid = parseId(id);
   if (rid === null) return NextResponse.json({ detail: "잘못된 매장 id 입니다." }, { status: 400 });
@@ -61,7 +63,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     const r = await remoteSend<{ ops: StoreOps }>("PATCH", `/api/astro/stores/${rid}/`, { ...body, updated_by: who });
     if (r.handled) {
       if (!r.ok) return NextResponse.json(r.data ?? { detail: "저장하지 못했습니다." }, { status: r.status });
-      await notifyStoreChange(r.data!.ops, prev, body, who);
+      if (!quiet) await notifyStoreChange(r.data!.ops, prev, body, who);
       return NextResponse.json({ ops: r.data!.ops, draft: false });
     }
   }
@@ -69,7 +71,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const before = readDraft<StoreOps[]>(KEY, seedStoreOps).find((o) => String(o.id) === id) ?? null;
   const updated = patchDraftItem<StoreOps>(KEY, seedStoreOps, id, stamped);
   if (updated) {
-    await notifyStoreChange(updated, before, body, who);
+    if (!quiet) await notifyStoreChange(updated, before, body, who);
     return NextResponse.json({ ops: updated, draft: true });
   }
 
@@ -77,7 +79,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const list = readDraft<StoreOps[]>(KEY, seedStoreOps);
   const created: StoreOps = { ...emptyStoreOps(rid), ...stamped };
   writeDraft(KEY, [...list, created]);
-  await notifyStoreChange(created, null, body, who);
+  if (!quiet) await notifyStoreChange(created, null, body, who);
   return NextResponse.json({ ops: created, draft: true });
 }
 

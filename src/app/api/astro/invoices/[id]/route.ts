@@ -45,6 +45,8 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const deny = await requireTool("restaurants");
   if (deny) return deny;
   const { id } = await ctx.params;
+  /** 여러 매장을 한 번에 처리하는 중이면 매장별 알림을 끈다 — 끝에 bulk-notice 가 글 하나로 알린다 (1226) */
+  const quiet = req.nextUrl.searchParams.get("quiet") === "1";
   const b = (await req.json().catch(() => ({}))) as { action?: Action; by?: string; reason?: string; nts_no?: string; url?: string; memo?: string; supply?: number; tax?: number; title?: string; paid_at?: string };
   // 백엔드가 원본이면 상태 전이도 거기서 한다. 슬랙 문구는 어느 쪽이든 여기서 만든다.
   const remoteList = await remoteGet<{ invoices: TaxInvoice[] }>("/api/astro/invoices/");
@@ -57,7 +59,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       if (!r.ok) return NextResponse.json(r.data ?? { detail: "처리하지 못했습니다." }, { status: r.status });
       const after = r.data!.invoice;
       const msg = slackFor(b.action, before, after, (await actorName()) ?? b.by ?? "unknown");
-      if (msg) await notifyPartnerOps(msg);
+      if (msg && !quiet) await notifyPartnerOps(msg);
       return NextResponse.json({ invoice: after, draft: false });
     }
   }
@@ -138,7 +140,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
 
   const updated = patchDraftItem<TaxInvoice>(KEY, seedInvoices, id, patch);
-  if (slack) await notifyPartnerOps(slack);
+  if (slack && !quiet) await notifyPartnerOps(slack);
   return NextResponse.json({ invoice: updated, draft: true });
 }
 

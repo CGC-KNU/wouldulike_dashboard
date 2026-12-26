@@ -18,7 +18,7 @@ const BULK: Record<BulkKind, { title: string; done: string; sub: string; act: st
   kit: { title: "포스터와 스티커 전달", done: "포스터와 스티커 전달 끝", sub: "최근 계약, 아직 못 받은 곳", act: "전달 완료", did: "전달 완료로 바꿨습니다" },
 };
 type Key = BulkKind | "other";
-type Notice = { text: string; failed: BulkResult["failed"]; undo?: { kind: BulkKind; items: DoneItem[] } };
+type Notice = { text: string; quietFail?: boolean; failed: BulkResult["failed"]; undo?: { kind: BulkKind; items: DoneItem[] } };
 
 export default function HomeTodo({ blockers, period, failed, user, actor, onChanged, onGo }: {
   /** null = 아직 읽는 중이거나 못 읽음 */
@@ -56,7 +56,7 @@ export default function HomeTodo({ blockers, period, failed, user, actor, onChan
     setBusy(null);
     setHidden((h) => new Set([...h, ...r.done.map((d) => `${kind}:${d.store.rid}`)]));
     setPicked(new Set(r.failed.map((x) => x.store.rid)));   // 안 된 곳은 골라 둔 채로 남긴다
-    setNotice({ text: r.done.length ? `${r.done.length}곳을 ${BULK[kind].did}.` : `${label}을 하지 못했습니다.`, failed: r.failed, undo: r.done.length ? { kind, items: r.done } : undefined });
+    setNotice({ text: r.done.length ? `${r.done.length}곳을 ${BULK[kind].did}.` : `${label}을 하지 못했습니다.`, failed: r.failed, quietFail: r.noticeFailed, undo: r.done.length ? { kind, items: r.done } : undefined });
     onChanged();
   }
   async function undo(u: NonNullable<Notice["undo"]>) {
@@ -67,7 +67,7 @@ export default function HomeTodo({ blockers, period, failed, user, actor, onChan
     setHidden((h) => { const next = new Set(h); r.done.forEach((d) => next.delete(`${u.kind}:${d.store.rid}`)); return next; });
     // 못 되돌린 곳은 다시 눌러 볼 수 있게 남긴다
     const left = u.items.filter((i) => !r.done.includes(i));
-    setNotice({ text: r.done.length ? `${r.done.length}곳을 되돌렸습니다.` : "되돌리지 못했습니다.", failed: r.failed, undo: left.length ? { kind: u.kind, items: left } : undefined });
+    setNotice({ text: r.done.length ? `${r.done.length}곳을 되돌렸습니다.` : "되돌리지 못했습니다.", failed: r.failed, quietFail: r.noticeFailed, undo: left.length ? { kind: u.kind, items: left } : undefined });
     onChanged();
   }
 
@@ -118,6 +118,7 @@ export default function HomeTodo({ blockers, period, failed, user, actor, onChan
                 <button type="button" aria-label="알림 닫기" onClick={() => setNotice(null)} className={`w-8 h-8 grid place-items-center rounded-lg text-gray-500 hover:bg-black/[0.05] ${focusRing}`}><IconX size={15} aria-hidden="true" /></button>
               </span>
             </div>
+            {notice.quietFail && <p className="mt-1 text-[12px] text-gray-600">처리는 됐지만 슬랙 알림을 보내지 못했습니다. #ops-partner 에 직접 알려 주세요.</p>}
             {notice.failed.length > 0 && <ul className="mt-1 space-y-0.5 text-[12px] text-gray-600">{notice.failed.map((x) => <li key={x.store.rid}><b className="font-semibold text-gray-800">{x.store.name}</b> · {x.why}</li>)}</ul>}
           </div>
         )}
