@@ -11,6 +11,8 @@ import { usePolaris } from "./usePolaris";
 import { greetingFor, addressee } from "./greeting";
 import Satty from "./Satty";
 import HomeStores from "./HomeStores";
+import HomeTodo from "./HomeTodo";
+import { useLast } from "./useLast";
 import RoadmapBoard from "./RoadmapBoard";
 import HomeGoals from "./HomeGoals";
 
@@ -39,7 +41,7 @@ interface Momentum { available: boolean; delta_pct?: number; direction?: "up" | 
 const nf = new Intl.NumberFormat("ko-KR");
 const won = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000) / 10}만` : nf.format(n));
 const pctTxt = (p: number | null | undefined) => (p === null || p === undefined ? null : `${p > 0 ? "+" : ""}${p}%`);
-const tile = `bg-white/85 backdrop-blur rounded-[16px] border border-white/70 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_14px_30px_-26px_rgba(5,0,114,0.5)]`;
+const tile = "sat-glass rounded-[16px]";
 
 export default function Launcher({ userName, username = "", userTitle, status, onGo }: { userName: string; username?: string; userTitle?: string | null; status?: SatelliteStatus | null; onGo?: (target: string) => void }) {
   const go = (t: string) => onGo?.(t);
@@ -53,20 +55,34 @@ export default function Launcher({ userName, username = "", userTitle, status, o
   const wk = useMemo(() => Object.fromEntries(growth(pol.input, "week").map((g) => [g.key, g])), [pol.input]);
 
   /* ── 파트너 매장 막힌 일 — 영업 홈 「지금 막힌 것」과 같은 계산. fetchJson 이라 위 훅과 같은 주소는 한 번만 부른다 ── */
-  const [astro, setAstro] = useState<{ stores: StoreRow[]; leads: Lead[]; invoices: TaxInvoice[]; failed: boolean } | null>(null);
+  const [astro, setAstro] = useState<{ stores: StoreRow[] | null; leads: Lead[] | null; invoices: TaxInvoice[] | null; period: string; ok: boolean } | null>(null);
   const [astroTick, setAstroTick] = useState(0);   // 팝업에서 매장 정보를 고치면 다시 읽는다
   useEffect(() => {
-    Promise.all([fetchJson<{ stores: StoreRow[] }>("/api/astro/stores", { fresh: astroTick > 0 }), fetchJson<{ leads: Lead[] }>("/api/astro/leads"), fetchJson<{ invoices: TaxInvoice[] }>(`/api/astro/invoices?period=${periodLocal()}`)])
-      .then(([s, l, i]) => setAstro({ stores: s?.stores ?? [], leads: l?.leads ?? [], invoices: i?.invoices ?? [], failed: !s || !l || !i }));
+    let alive = true;
+    const fresh = astroTick > 0;
+    const period = periodLocal();
+    Promise.all([fetchJson<{ stores: StoreRow[]; draft?: boolean; restaurants_source?: string }>("/api/astro/stores", { fresh }), fetchJson<{ leads: Lead[] }>("/api/astro/leads"), fetchJson<{ invoices: TaxInvoice[]; draft?: boolean }>(`/api/astro/invoices?period=${period}`, { fresh })])
+      // 못 읽은 것은 null 로 둔다. 다시 읽다 실패하면 먼저 읽어 둔 것을 지우지 않는다
+      .then(([s, l, i]) => {
+        if (!alive) return;
+        // 할 일은 **이번에 다 읽었을 때만** 센다 — 옛 목록이나 임시 저장소 값으로 세면 이미 끝낸 매장을 다시 누르게 된다
+        const ok = Boolean(s && i) && (s!.restaurants_source === "preview-snapshot" || (s!.restaurants_source === "backend" && !s!.draft && !i!.draft));
+        setAstro((old) => ({ stores: s?.stores ?? old?.stores ?? null, leads: l?.leads ?? old?.leads ?? null, invoices: i?.invoices ?? old?.invoices ?? null, period, ok }));
+      });
+    return () => { alive = false; };
   }, [astroTick]);
-  const blockers = useMemo(() => (astro ? buildBlockers(astro.stores, astro.leads, astro.invoices, periodLocal(), todayLocal()) : []), [astro]);
-  const urgent = blockers.filter((b) => b.rank <= 1).length;
+  /** 매장이나 청구를 못 읽으면 null — 청구를 모른 채 세면 유료 매장이 전부 「청구 안 됨」으로 뜨고, 이제 그걸 한 번에 누를 수 있다 */
+  const blockers = useMemo(() => (astro?.ok && astro.stores && astro.invoices ? buildBlockers(astro.stores, astro.leads ?? [], astro.invoices, astro.period, todayLocal()) : null), [astro]);
+  const urgent = (blockers ?? []).filter((b) => b.rank <= 1).length;
+  const todoN = blockers?.filter((b) => b.kind !== "lead").length;
+  /** 이번 달 입금 — 위 목록과 같은 청구에서 센다. 한 번에 처리하면 이 숫자도 같이 움직인다 */
+  const paidNow = astro?.invoices?.filter((i) => !["CANCELED", "REJECTED"].includes(i.status) && i.paid_at).reduce((a, i) => a + (i.total ?? 0), 0);
   /** 실사용자(누적 가입자) — Probe 앱 지표의 signups_total. usePolaris 와 같은 주소라 한 번만 부른다 */
-  const [appUsers, setAppUsers] = useState<number | undefined>(undefined);
+  const [appUsers, setAppUsers] = useState<number | null | undefined>(undefined);
   useEffect(() => {
     fetchJson<{ groups?: { metrics: { key: string; value: number | null }[] }[] }>("/api/probe/app", { timeout: 45000 }).then((d) => {
       const v = d?.groups?.flatMap((g) => g.metrics).find((m) => m.key === "signups_total")?.value;
-      setAppUsers(typeof v === "number" ? v : undefined);
+      setAppUsers(typeof v === "number" ? v : null);
     });
   }, []);
   /** 매장별 이번 달 쿠폰 · 스탬프 — Probe 매장 지표와 같은 응답(usePolaris 와 같은 주소라 한 번만 부른다). null = 못 읽음 */
@@ -81,6 +97,16 @@ export default function Launcher({ userName, username = "", userTitle, status, o
     fetchJson<{ momentum_by_format?: Momentum[] }>("/api/satellite/overview/performance").then((d) =>
       setMom(d ? (d.momentum_by_format ?? []).find((m) => m.format === "carousel") ?? null : null));
   }, []);
+
+  /* ── 지난 값 먼저(1224) — 새 값이 오기 전에는 지난번에 본 숫자를 옅게 보여 준다. 규칙은 lib/lastValue ── */
+  const last = useLast(username, "pulse", {
+    wau: pol.input.app.wau, wauPct: wk.wau?.pct ?? undefined, coupon: pol.input.coupon.rate, ret: pol.input.app.retentionW1, open: pol.input.app.openToStore,
+    reach: pol.input.reach.last7, reachPct: wk.reach?.pct ?? undefined, stale: status?.leads?.stale, meetings: status?.leads?.meetings,
+  });
+  const lastPaid = useLast(username, "paid", { paid: paidNow }, { monthly: true });
+  const lastMkt = useLast<{ mkt?: MarketingSummary; mom?: Momentum }>(username, "mkt", { mkt: mkt ?? undefined, mom: mom ?? undefined });
+  const v = last.value, mk = lastMkt.value.mkt, mo = lastMkt.value.mom;
+  const dim = (k: keyof typeof v) => (last.stale.has(k) ? "opacity-55" : "");
 
   return (
     <div className="max-w-6xl mx-auto px-5 pt-6 md:pt-8 pb-28 md:pb-16">
@@ -101,44 +127,47 @@ export default function Launcher({ userName, username = "", userTitle, status, o
       {/* ① Probe 핵심 숫자 */}
       {/* ① 현황 — 목표 대비(1121 2차). 목표 표는 「목표 보기」 팝업 */}
       <section aria-label="현황">
-        <HomeGoals stores={astro?.stores ?? null} metrics={metrics} users={appUsers} onGo={go} />
+        <HomeGoals user={username} stores={astro ? astro.stores : undefined} metrics={metrics} users={appUsers} onGo={go} />
         {/* 앱 지표는 목표 칸 밑에 한 줄로 — 목표 표에는 없지만 매주 보는 숫자 */}
         <p className="mt-2 text-[12px] text-gray-500 flex flex-wrap gap-x-4 gap-y-1">
-          <span>WAU <b className="text-gray-800 tabular-nums">{pol.input.app.wau ?? "—"}</b>{pctTxt(wk.wau?.pct) && <span className="ml-1 tabular-nums">{pctTxt(wk.wau?.pct)}</span>}</span>
-          <span>쿠폰 전환율 <b className="text-gray-800 tabular-nums">{pol.input.coupon.rate ?? "—"}%</b></span>
-          <span>첫 주 재방문 <b className="text-gray-800 tabular-nums">{pol.input.app.retentionW1 ?? "—"}%</b></span>
-          <span>앱 → 매장 <b className="text-gray-800 tabular-nums">{pol.input.app.openToStore ?? "—"}%</b></span>
-          <span>이번 달 입금 <b className="text-gray-800 tabular-nums">{pol.loading ? "—" : `${won(pol.input.revenue.paid)}원`}</b></span>
+          <span>WAU <b className={`text-gray-800 tabular-nums ${dim("wau")}`}>{v.wau ?? "—"}</b>{pctTxt(v.wauPct) && <span className="ml-1 tabular-nums">{pctTxt(v.wauPct)}</span>}</span>
+          <span>쿠폰 전환율 <b className={`text-gray-800 tabular-nums ${dim("coupon")}`}>{v.coupon ?? "—"}%</b></span>
+          <span>첫 주 재방문 <b className={`text-gray-800 tabular-nums ${dim("ret")}`}>{v.ret ?? "—"}%</b></span>
+          <span>앱 → 매장 <b className={`text-gray-800 tabular-nums ${dim("open")}`}>{v.open ?? "—"}%</b></span>
+          <span>이번 달 입금 <b className={`text-gray-800 tabular-nums ${lastPaid.stale.has("paid") ? "opacity-55" : ""}`}>{lastPaid.value.paid === undefined ? "—" : `${won(lastPaid.value.paid)}원`}</b></span>
         </p>
       </section>
+
+      {/* ② 오늘 할 일 — 종류로 묶어 한 번에 (1224) */}
+      <HomeTodo blockers={blockers} period={astro?.period ?? null} failed={astro !== null && !blockers} user={username} actor={userName || username} onChanged={() => setAstroTick((n) => n + 1)} onGo={go} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         {/* ② 파트너 매장 — 상권 탭 · 매장별 쿠폰 · 스탬프 · 할 일 (1121 2차) */}
         <section aria-labelledby="h-stores" className={`${tile} p-4 min-w-0`}>
-          <SectionHead id="h-stores" title="파트너 매장" note={astro ? `할 일 ${blockers.filter((b) => b.kind !== "lead").length}건` : "읽는 중…"} action={{ label: "Astro 열기", onClick: () => go("astro-home") }} inner />
-          <HomeStores stores={astro?.stores ?? null} metrics={metrics} blockers={blockers} leadStale={status?.leads?.stale} meetings={status?.leads?.meetings} onGo={go} actor={userName || username} onStoresChanged={() => setAstroTick((n) => n + 1)} />
+          <SectionHead id="h-stores" title="파트너 매장" note={todoN === undefined ? undefined : `할 일 ${todoN}건`} action={{ label: "Astro 열기", onClick: () => go("astro-home") }} inner />
+          <HomeStores user={username} stores={astro ? astro.stores : undefined} metrics={metrics} blockers={blockers ?? []} leadStale={v.stale} meetings={v.meetings} onGo={go} actor={userName || username} onStoresChanged={() => setAstroTick((n) => n + 1)} />
         </section>
 
         {/* ③ 마케팅 — 인스타 매거진 성장 · 최근 동향 */}
         <section aria-labelledby="h-mkt" className={`${tile} p-4 min-w-0`}>
           <SectionHead id="h-mkt" title="마케팅 · 인스타 매거진" note="@w_ouldulike" action={{ label: "Papillon 열기", onClick: () => go("satellite") }} inner />
           <div className="grid grid-cols-3 gap-2">
-            <Mini label="팔로워" value={mkt?.followers ?? undefined} sub={mkt === undefined ? "읽는 중" : mkt?.growth_28d !== null && mkt?.growth_28d !== undefined ? `28일 ${pctTxt(mkt.growth_28d)}` : mkt?.growth_7d !== null && mkt?.growth_7d !== undefined ? `7일 ${pctTxt(mkt.growth_7d)}` : "성장률은 기록 쌓는 중"} />
-            <Mini label="7일 도달" value={pol.input.reach.last7} sub={wk.reach?.pct !== null && wk.reach?.pct !== undefined ? `4주 전 대비 ${pctTxt(wk.reach.pct)}` : wk.reach?.note ?? ""} title={wk.reach?.hint} />
-            <Mini label="게시물 조회 흐름" value={mom?.available ? `${(mom.delta_pct ?? 0) > 0 ? "+" : ""}${mom.delta_pct}%` : undefined} sub={mom === undefined ? "읽는 중" : mom?.available ? "카드뉴스 최근 절반 vs 앞 절반" : "표본 모으는 중"} />
+            <Mini label="팔로워" value={mk?.followers ?? undefined} dim={!mkt} sub={!mk ? (mkt === undefined ? "읽는 중" : "읽지 못했습니다") : mk.growth_28d !== null && mk.growth_28d !== undefined ? `28일 ${pctTxt(mk.growth_28d)}` : mk.growth_7d !== null && mk.growth_7d !== undefined ? `7일 ${pctTxt(mk.growth_7d)}` : "성장률은 기록 쌓는 중"} />
+            <Mini label="7일 도달" value={v.reach} dim={last.stale.has("reach")} sub={v.reachPct !== undefined ? `4주 전 대비 ${pctTxt(v.reachPct)}` : wk.reach?.note ?? ""} title={wk.reach?.hint} />
+            <Mini label="게시물 조회 흐름" value={mo?.available ? `${(mo.delta_pct ?? 0) > 0 ? "+" : ""}${mo.delta_pct}%` : undefined} dim={!mom} sub={!mo && mom === undefined ? "읽는 중" : mo?.available ? "카드뉴스 최근 절반 vs 앞 절반" : "표본 모으는 중"} />
           </div>
-          {mkt?.spark && mkt.spark.length > 2 && <Spark values={mkt.spark} />}
-          {mkt?.posts && mkt.posts.length > 0 && <PostFlow posts={mkt.posts} onMore={() => go("satellite?screen=post-list")} />}
+          {mk?.spark && mk.spark.length > 2 && <Spark values={mk.spark} />}
+          {mk?.posts && mk.posts.length > 0 && <PostFlow posts={mk.posts} onMore={() => go("satellite?screen=post-list")} />}
           <div className="mt-3 pt-3 border-t border-black/[0.06]">
             <div className="flex items-baseline justify-between gap-2 mb-1.5">
-              <p className="text-[11.5px] font-semibold text-gray-500">요즘 F&B 동향 {mkt?.trend_src === "tags" && "· 늘어난 해시태그"}</p>
+              <p className="text-[11.5px] font-semibold text-gray-500">요즘 F&B 동향 {mk?.trend_src === "tags" && "· 늘어난 해시태그"}</p>
               <button type="button" onClick={() => go("satellite?screen=refs")} className={`shrink-0 text-[12px] font-semibold text-navy hover:underline rounded ${focusRing}`}>레퍼런스 열기 →</button>
             </div>
-            {!mkt?.trends?.length ? (
+            {!mk?.trends?.length ? (
               <p className="text-[12.5px] text-gray-500">{mkt === undefined ? "읽는 중…" : "아직 정리된 동향이 없습니다 — 매일 새벽 갱신됩니다."}</p>
             ) : (
               <ol className="space-y-1.5">
-                {mkt.trends.map((t, i) => (
+                {mk.trends.map((t, i) => (
                   <li key={i} className="text-[13px] leading-snug">
                     <span className="font-semibold text-gray-900">{t.name}</span>
                     {t.use && <span className="block text-[12px] text-gray-600 line-clamp-2">{t.use}</span>}
@@ -146,8 +175,8 @@ export default function Launcher({ userName, username = "", userTitle, status, o
                 ))}
               </ol>
             )}
-            {mkt?.hot && mkt.hot.length > 0 && (
-              <p className="mt-2.5 text-[12px] text-gray-500">뜨는 계정 · {mkt.hot.map((h) => (
+            {mk?.hot && mk.hot.length > 0 && (
+              <p className="mt-2.5 text-[12px] text-gray-500">뜨는 계정 · {mk.hot.map((h) => (
                 <a key={h.handle} href={`https://instagram.com/${h.handle}`} target="_blank" rel="noreferrer" className="text-navy font-semibold hover:underline mr-2">@{h.handle}</a>
               ))}</p>
             )}
@@ -173,12 +202,12 @@ function SectionHead({ id, title, note, action, inner }: { id: string; title: st
   );
 }
 
-function Mini({ label, value, sub, alert, onClick, title }: { label: string; value: number | string | undefined; sub?: string; alert?: boolean; onClick?: () => void; title?: string }) {
+function Mini({ label, value, sub, alert, onClick, title, dim }: { dim?: boolean; label: string; value: number | string | undefined; sub?: string; alert?: boolean; onClick?: () => void; title?: string }) {
   const hot = alert && typeof value === "number" && value > 0;
   const body = (
     <>
       <span className="block text-[11.5px] font-semibold text-gray-500 truncate">{label}</span>
-      <span className={`block text-[18px] font-bold tabular-nums leading-tight ${hot ? "text-red-600" : "text-gray-900"}`}>{value === undefined ? "—" : typeof value === "number" ? nf.format(value) : value}</span>
+      <span className={`block text-[18px] font-bold tabular-nums leading-tight ${hot ? "text-red-600" : "text-gray-900"} ${dim ? "opacity-55" : ""}`}>{value === undefined ? "—" : typeof value === "number" ? nf.format(value) : value}</span>
       {sub && <span className="block text-[11px] text-gray-500 truncate">{sub}</span>}
     </>
   );

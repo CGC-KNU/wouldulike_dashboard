@@ -37,7 +37,7 @@ export default function AdminHeader() {
   return (
     /* 0914 민열님: 상단을 한 줄로. 애딧 콘솔처럼 얇고 조용하게 — 이름·역할은 왼쪽, 뷰 전환·사람은 오른쪽.
        '관리자 모드' 띠를 따로 두지 않고 뷰 전환 세그먼트가 그 역할을 한다. */
-    <header className="sticky top-0 z-40 h-11 bg-[#050072]/95 backdrop-blur-xl text-white border-b border-white/10 flex items-center gap-2 md:gap-3 px-4">
+    <header className="sat-navy-glass sticky top-0 z-40 h-11 text-white border-b flex md:top-2 md:mx-2.5 md:mt-2 md:h-[42px] md:rounded-[16px] md:border items-center gap-2 md:gap-3 px-4">
       {/* 마크와 이름을 누르면 메인(런처)으로 — 어느 툴에 있든 집으로 가는 길 */}
       <a href="/dashboard/admin" aria-label="메인으로"
          className="flex items-center gap-2 min-w-0 rounded-xl px-1.5 -mx-1.5 py-1 hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">

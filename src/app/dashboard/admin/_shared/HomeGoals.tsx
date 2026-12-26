@@ -6,6 +6,8 @@ import { defaultMonthlyFee } from "@/lib/draft/pricing";
 import type { StoreMetric, StoreRow } from "@/lib/draft/types";
 import { fetchJson } from "./fetchJson";
 import { focusRing } from "./ui";
+import { useLast } from "./useLast";
+import { lastLabel } from "@/lib/lastValue";
 
 /**
  * 메인 「현황」 — 목표 대비 (1121 민열님: "데이터 현황도 '목표 대비' 기준으로, 목표는 버튼 눌러 팝업으로").
@@ -21,18 +23,20 @@ interface GoalRow { key: string; label: string; values: string[]; target: number
 interface Goals { columns: string[]; focus: number; note?: string; rows: GoalRow[]; updated_at?: string }
 
 const nf = new Intl.NumberFormat("ko-KR");
-const tile = `bg-white/85 backdrop-blur rounded-[16px] border border-white/70 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_14px_30px_-26px_rgba(5,0,114,0.5)]`;
+const tile = "sat-glass rounded-[16px]";
 const fmt = (v: number, unit: string) => (unit === "원" ? (v >= 10_000 ? `${Math.round(v / 1000) / 10}만` : nf.format(v)) : nf.format(v));
 const GO: Record<string, string> = { paid: "astro-ops", contracted: "astro-ops", users: "probe-app", store100: "probe-metrics", store300: "probe-metrics", revenue: "astro-billing" };
 
-export default function HomeGoals({ stores, metrics, users, onGo }: {
-  stores: StoreRow[] | null; metrics: StoreMetric[] | null | undefined; users: number | undefined; onGo: (t: string) => void;
+export default function HomeGoals({ user, stores, metrics, users, onGo }: {
+  user: string;
+  /** undefined = 읽는 중, null = 못 읽음 */
+  stores: StoreRow[] | null | undefined; metrics: StoreMetric[] | null | undefined; users: number | null | undefined; onGo: (t: string) => void;
 }) {
-  const [goals, setGoals] = useState<Goals | null | undefined>(undefined);
+  const [liveGoals, setGoals] = useState<Goals | null | undefined>(undefined);
   const [open, setOpen] = useState(false);
   useEffect(() => { fetchJson<Goals>("/api/goals").then((g) => setGoals(g && g.rows ? g : null)); }, []);
 
-  const now = useMemo<Record<string, number | undefined>>(() => {
+  const live = useMemo<Record<string, number | undefined>>(() => {
     const live = (stores ?? []).filter((s) => s.is_affiliate && !s.ops?.is_test);
     const paid = live.filter((s) => s.tier === "BOOST" || s.tier === "CONTENT");
     const use = (m: StoreMetric) => m.coupon_redeemed_this_month + m.stamp_earned_this_month;
@@ -40,12 +44,24 @@ export default function HomeGoals({ stores, metrics, users, onGo }: {
     return {
       paid: stores ? paid.length : undefined,
       contracted: stores ? live.length : undefined,
-      users,
+      users: users ?? undefined,
       store100: metrics ? known.filter((m) => use(m) >= 100).length : undefined,
       store300: metrics ? known.filter((m) => use(m) >= 300).length : undefined,
       revenue: stores ? paid.reduce((a, s) => a + (s.ops?.monthly_fee ?? defaultMonthlyFee(s.tier, s.ops?.campus ?? null) ?? 0), 0) : undefined,
     };
   }, [stores, metrics, users]);
+
+  // 지난 값을 먼저 — 100 · 300건은 이번 달 숫자라 달이 바뀌면 버린다 (1224)
+  const { store100, store300, ...flat } = live;
+  const a = useLast(user, "goals-now", flat);
+  const m = useLast(user, "goals-month", { store100, store300 }, { monthly: true });
+  const g = useLast<{ goals?: Goals }>(user, "goals", { goals: liveGoals ?? undefined });
+  const goals = g.value.goals ?? liveGoals;
+  const now: Record<string, number | undefined> = { ...a.value, ...m.value };
+  const old = (k: string) => a.stale.has(k) || m.stale.has(k as "store100");
+  const oldAt = [a.at, m.at].filter((x): x is number => x !== null);
+  /** 매장 · 지표가 다 답했는데도 지난 값이면 새로 못 읽은 것이다 */
+  const waiting = stores === undefined || metrics === undefined || users === undefined;
 
   const focusCol = goals?.columns?.[goals.focus] ?? "";
   const cards = (goals?.rows ?? []).filter((r) => r.key && r.target !== null && r.key in now);
@@ -55,6 +71,7 @@ export default function HomeGoals({ stores, metrics, users, onGo }: {
       <div className="flex items-baseline justify-between gap-3 mb-2.5">
         <h2 className="text-[15px] font-bold text-gray-900 tracking-[-0.01em]">
           현황 <span className="ml-1 text-[12px] font-medium text-gray-500">{focusCol ? `목표 대비 — ${focusCol} 기준` : goals === null ? "목표를 읽지 못했습니다" : "목표 읽는 중…"}</span>
+          {oldAt.length > 0 && <span className="ml-2 text-[11.5px] font-medium text-periwinkle" role="status">{lastLabel(Math.min(...oldAt))} · {waiting ? "새로 읽는 중" : "새 값을 읽지 못했습니다"}</span>}
         </h2>
         <div className="flex items-center gap-3 shrink-0">
           <button type="button" onClick={() => setOpen(true)} disabled={!goals} className={`text-[12px] font-semibold text-navy hover:underline rounded disabled:text-gray-400 ${focusRing}`}>목표 보기 →</button>
@@ -69,7 +86,7 @@ export default function HomeGoals({ stores, metrics, users, onGo }: {
             <button key={r.key} type="button" onClick={() => GO[r.key] && onGo(GO[r.key])} className={`${tile} px-3.5 py-3 text-left min-w-0 hover:-translate-y-0.5 transition-transform duration-200 motion-reduce:transition-none ${focusRing}`}>
               <span className="block text-[12px] font-semibold text-gray-500 truncate">{r.label || " "}</span>
               <span className="mt-1 flex items-baseline gap-1 min-w-0">
-                <span className="text-[22px] font-bold text-gray-900 tabular-nums tracking-[-0.02em] leading-none">{v === undefined ? "—" : fmt(v, r.unit)}</span>
+                <span className={`text-[22px] font-bold text-gray-900 tabular-nums tracking-[-0.02em] leading-none ${old(r.key) ? "opacity-55" : ""}`}>{v === undefined ? "—" : fmt(v, r.unit)}</span>
                 {r.target !== null && <span className="text-[12px] font-semibold text-gray-500 tabular-nums truncate">/ {fmt(r.target, r.unit)}{r.unit}</span>}
               </span>
               <span className="mt-2 block h-1.5 rounded-full bg-black/[0.06] overflow-hidden" aria-hidden="true">

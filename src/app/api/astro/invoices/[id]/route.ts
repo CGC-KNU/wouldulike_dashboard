@@ -3,8 +3,10 @@ import { actorName, isAdminActor, requireTool } from "@/lib/draft/guard";
 import { patchDraftItem, readDraft, writeDraft } from "@/lib/draft/store";
 import { seedInvoices, seedIssuer, seedStoreOps } from "@/lib/draft/seed";
 import { emptyStoreOps, type IssuerSettings, type StoreOps, type TaxInvoice } from "@/lib/draft/types";
+import { kstToday } from "@/lib/draft/appRange";
 import { notifyPartnerOps } from "@/lib/slack";
-import { remoteGet, remoteSend } from "@/lib/draft/remote";
+import { isPreview } from "@/lib/draft/previewStores";
+import { readFailed, remoteGet, remoteSend } from "@/lib/draft/remote";
 
 /**
  * 계산서 한 건의 상태 전이. 세발의 approve / cancel / sync / 재시도 를 하나의 action 으로 받는다.
@@ -26,7 +28,7 @@ type Action = "approve" | "reject" | "issue" | "mark-issued" | "sync" | "cancel"
 function normalizePaidAt(v: string | undefined, now: string): string | null {
   if (!v) return now;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
-  if (v > now.slice(0, 10)) return null;
+  if (v > kstToday()) return null; // 한국 날짜로 — UTC 로 견주면 오전 9시 전에 오늘이 미래가 된다
   return `${v}T00:00:00.000Z`;
 }
 
@@ -43,9 +45,12 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const deny = await requireTool("restaurants");
   if (deny) return deny;
   const { id } = await ctx.params;
+  /** 여러 매장을 한 번에 처리하는 중이면 매장별 알림을 끈다 — 끝에 bulk-notice 가 글 하나로 알린다 (1226) */
+  const quiet = req.nextUrl.searchParams.get("quiet") === "1";
   const b = (await req.json().catch(() => ({}))) as { action?: Action; by?: string; reason?: string; nts_no?: string; url?: string; memo?: string; supply?: number; tax?: number; title?: string; paid_at?: string };
   // 백엔드가 원본이면 상태 전이도 거기서 한다. 슬랙 문구는 어느 쪽이든 여기서 만든다.
   const remoteList = await remoteGet<{ invoices: TaxInvoice[] }>("/api/astro/invoices/");
+  if (!isPreview() && readFailed(remoteList)) return NextResponse.json({ detail: "지금 서버를 읽지 못해 아무것도 바꾸지 않았습니다. 잠시 뒤 다시 해 주세요." }, { status: 503 });
   if (remoteList.handled && remoteList.ok) {
     const before = (remoteList.data?.invoices ?? []).find((i) => i.id === id) ?? null;
     if (!before) return NextResponse.json({ detail: "찾을 수 없습니다." }, { status: 404 });
@@ -54,7 +59,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       if (!r.ok) return NextResponse.json(r.data ?? { detail: "처리하지 못했습니다." }, { status: r.status });
       const after = r.data!.invoice;
       const msg = slackFor(b.action, before, after, (await actorName()) ?? b.by ?? "unknown");
-      if (msg) await notifyPartnerOps(msg);
+      if (msg && !quiet) await notifyPartnerOps(msg);
       return NextResponse.json({ invoice: after, draft: false });
     }
   }
@@ -135,7 +140,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
 
   const updated = patchDraftItem<TaxInvoice>(KEY, seedInvoices, id, patch);
-  if (slack) await notifyPartnerOps(slack);
+  if (slack && !quiet) await notifyPartnerOps(slack);
   return NextResponse.json({ invoice: updated, draft: true });
 }
 

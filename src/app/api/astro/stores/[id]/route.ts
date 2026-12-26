@@ -4,7 +4,8 @@ import { seedStoreOps } from "@/lib/draft/seed";
 import { STORE_OPS_EDITABLE, emptyStoreOps, type StoreOps } from "@/lib/draft/types";
 import { actorName, requireTool } from "@/lib/draft/guard";
 import { notifyAstro, notifyPartnerOps } from "@/lib/slack";
-import { remoteGet, remoteSend } from "@/lib/draft/remote";
+import { isPreview } from "@/lib/draft/previewStores";
+import { readFailed, remoteGet, remoteSend } from "@/lib/draft/remote";
 
 /** 매장 운영 필드 조회·수정. 수정자와 시각을 반드시 같이 남긴다 (시트가 못 남기던 것). */
 
@@ -32,6 +33,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const deny = await requireTool("restaurants");
   if (deny) return deny;
+  /** 여러 매장을 한 번에 처리하는 중이면 매장별 알림을 끈다 — 끝에 bulk-notice 가 글 하나로 알린다 (1226) */
+  const quiet = req.nextUrl.searchParams.get("quiet") === "1";
   const { id } = await ctx.params;
   const rid = parseId(id);
   if (rid === null) return NextResponse.json({ detail: "잘못된 매장 id 입니다." }, { status: 400 });
@@ -54,12 +57,13 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
   // 백엔드가 원본이면 거기서 고친다.
   const prevRes = await remoteGet<{ ops: StoreOps | null }>(`/api/astro/stores/${rid}/`);
+  if (!isPreview() && readFailed(prevRes)) return NextResponse.json({ detail: "지금 서버를 읽지 못해 아무것도 바꾸지 않았습니다. 잠시 뒤 다시 해 주세요." }, { status: prevRes.handled ? prevRes.status : 503 });
   if (prevRes.handled && prevRes.ok) {
     const prev = prevRes.data?.ops ?? null;
     const r = await remoteSend<{ ops: StoreOps }>("PATCH", `/api/astro/stores/${rid}/`, { ...body, updated_by: who });
     if (r.handled) {
       if (!r.ok) return NextResponse.json(r.data ?? { detail: "저장하지 못했습니다." }, { status: r.status });
-      await notifyStoreChange(r.data!.ops, prev, body, who);
+      if (!quiet) await notifyStoreChange(r.data!.ops, prev, body, who);
       return NextResponse.json({ ops: r.data!.ops, draft: false });
     }
   }
@@ -67,7 +71,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const before = readDraft<StoreOps[]>(KEY, seedStoreOps).find((o) => String(o.id) === id) ?? null;
   const updated = patchDraftItem<StoreOps>(KEY, seedStoreOps, id, stamped);
   if (updated) {
-    await notifyStoreChange(updated, before, body, who);
+    if (!quiet) await notifyStoreChange(updated, before, body, who);
     return NextResponse.json({ ops: updated, draft: true });
   }
 
@@ -75,7 +79,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const list = readDraft<StoreOps[]>(KEY, seedStoreOps);
   const created: StoreOps = { ...emptyStoreOps(rid), ...stamped };
   writeDraft(KEY, [...list, created]);
-  await notifyStoreChange(created, null, body, who);
+  if (!quiet) await notifyStoreChange(created, null, body, who);
   return NextResponse.json({ ops: created, draft: true });
 }
 

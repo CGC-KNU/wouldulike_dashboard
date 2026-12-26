@@ -40,8 +40,8 @@ export default function AppRail({ items, active, onHome, onSelect, badge, user }
 
   return (
     // 펼침(알림 · 내 계정)이 레일 밖으로 나가야 해서 nav 자체는 넘침을 자르지 않는다 — 앱 목록만 스크롤
-    <nav aria-label="앱" className="hidden md:flex fixed left-0 top-11 bottom-0 z-30 w-[64px] flex-col items-center bg-[#050072] border-r border-white/10">
-      <div className="w-full flex-1 min-h-0 overflow-y-auto [scrollbar-width:none] flex flex-col items-center gap-0.5 pt-2">
+    <nav aria-label="앱" className="sat-navy-glass hidden md:flex fixed left-2.5 top-[var(--sat-top)] bottom-2.5 z-30 w-[66px] flex-col items-center rounded-[20px] border">
+      <div className="w-full flex-1 min-h-0 overflow-y-auto [scrollbar-width:none] flex flex-col items-center gap-0.5 pt-2 rounded-t-[20px]">
         <RailButton label="홈" on={active === null} onClick={onHome}>
           <span className="w-8 h-8 rounded-[9px] grid place-items-center bg-white/10 text-white"><IconHome size={17} stroke={1.9} aria-hidden="true" /></span>
         </RailButton>

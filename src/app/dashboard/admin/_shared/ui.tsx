@@ -20,7 +20,7 @@ import { IconX } from "@tabler/icons-react";
 export const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-periwinkle/50 focus-visible:ring-offset-1";
 
-export const surface = "bg-white rounded-[18px] border border-black/[0.05] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-24px_rgba(5,0,114,0.25)]";
+export const surface = "sat-glass rounded-[18px]";
 
 /* ═══════════ 버튼 ═══════════ */
 
@@ -58,7 +58,7 @@ export const Button = forwardRef<
 /* ═══════════ 입력 ═══════════ */
 
 const fieldBase =
-  "w-full h-9 px-3 text-[13px] text-gray-900 bg-black/[0.05] border border-transparent rounded-[10px] placeholder:text-gray-400 transition-[background-color,box-shadow] duration-150 hover:bg-black/[0.07] focus:bg-white focus:border-navy/40 focus:outline-none focus:ring-4 focus:ring-navy/10 disabled:bg-black/[0.03] disabled:text-gray-400";
+  "w-full h-9 px-3 text-[13px] text-gray-900 bg-gray-100 border border-transparent rounded-[10px] placeholder:text-gray-400 transition-[background-color,box-shadow] duration-150 hover:bg-gray-200 focus:bg-white focus:border-navy/40 focus:outline-none focus:ring-4 focus:ring-navy/10 disabled:bg-gray-50 disabled:text-gray-400";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className = "", ...rest },
