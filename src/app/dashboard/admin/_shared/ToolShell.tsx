@@ -102,6 +102,7 @@ const NAV_ICON: Record<string, typeof IconBuildingStore> = {
   "astro-home": IconHome,
   "astro-notices": IconBell,
   "probe-home": IconHome,
+  "probe-agent": IconMessageChatbot,
   "castor-home": IconHome,
   "atlas-team": IconSitemap,
   "atlas-mission": IconTargetArrow,
