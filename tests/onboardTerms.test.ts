@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { CHECKS, TERMS_V4, TERMS_VERSION, articles, checksOf, contractHtml, partyLines, scheduleFrom, startsOnAfter, termsHash, termsVersionOf, vacationNotice, type PartyValues } from "../src/lib/onboard/contract";
+import { boldParts } from "../src/lib/onboard/termsShape";
 import { VACATION_RULE, isFreeMonth, type VacationRule } from "../src/lib/onboard/vacation";
 import { isVacationMonth } from "../src/lib/draft/types";
 
@@ -97,4 +98,20 @@ test("완료 기록은 동의한 판과 개시일을 따른다", async () => {
   // 손댄 값은 믿지 않는다
   assert.equal(agreedTerms("nonce", v5.replace("2027-03-01", "2028-03-01"), "BOOST", "2026-12-28").version, TERMS_V4);
   assert.equal(agreedTerms("other", v5, "BOOST", "2026-12-28").version, TERMS_V4);
+});
+
+test("화면은 ** 표시만 떼고 약관 문장은 한 글자도 바꾸지 않는다", () => {
+  // 표시를 손보기 전(7d25454)의 v5 본문 해시. 본문을 고칠 때만 바꾼다
+  assert.equal(termsHash(TERMS_VERSION), "1afa6ce73907a9c5ba71696bd7a5e96ee4b8f92f4f85b67d2cdd4c8e897b6132");
+  for (const v of [TERMS_V4, TERMS_VERSION] as const) for (const b of articles(v).flatMap((a) => a.body)) {
+    const parts = boldParts(b);
+    assert.equal(parts.length % 2, 1, b); // 여닫는 짝이 맞다
+    assert.equal(parts.map((t, i) => (i % 2 ? `**${t}**` : t)).join(""), b);
+    assert.equal(parts.join("").includes("*"), false, b);
+  }
+});
+
+test("자동 계속 확인 칸은 유료 플랜의 방학이라고 밝힌다", () => {
+  assert.equal(CHECKS.find((c) => c.id === "auto_continue")!.text(scheduleFrom("2027-03-01")),
+    "이 계약은 종료일이 정해져 있지 않고, 해지하실 때까지 매월 자동으로 이어집니다. 유료 플랜은 방학인 1·2월과 7·8월에 이용료가 0원이고, 3월과 9월에 자동으로 다시 시작합니다. 원하지 않으시면 2월 말일이나 8월 말일까지 말씀해 주세요. 계속한다는 이유로 이용료가 오르지 않습니다.");
 });

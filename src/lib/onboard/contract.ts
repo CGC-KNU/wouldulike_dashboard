@@ -164,7 +164,7 @@ export function checksOf(version: TermsVersion = TERMS_VERSION, rule: VacationRu
   const w = vacationWords(rule);
   return [
   { id: "min_term", article: "제2조·제8조", text: (s) => `시작은 ${kdate(s.starts_on)}입니다. 그때까지는 준비 기간이라 이용료가 없습니다. 최소 이용기간은 개시일부터 1개월(${kdate(s.min_term_to)}까지)이고, 그 뒤에는 매월 말일까지 말씀만 하시면 다음 달 1일자로 끝납니다. 위약금은 없습니다.` },
-  { id: "auto_continue", article: "제2조·제8조", text: () => `이 계약은 종료일이 정해져 있지 않고, 해지하실 때까지 매월 자동으로 이어집니다. 방학인 ${w.short}은 이용료가 0원이고, ${w.resumeIn} 자동으로 다시 시작합니다. 원하지 않으시면 ${w.tellBy} 말씀해 주세요. 계속한다는 이유로 이용료가 오르지 않습니다.` },
+  { id: "auto_continue", article: "제2조·제8조", text: () => `이 계약은 종료일이 정해져 있지 않고, 해지하실 때까지 매월 자동으로 이어집니다. 유료 플랜은 방학인 ${w.short}에 이용료가 0원이고, ${w.resumeIn} 자동으로 다시 시작합니다. 원하지 않으시면 ${w.tellBy} 말씀해 주세요. 계속한다는 이유로 이용료가 오르지 않습니다.` },
   { id: "fee_refund", article: "제3조·제8조", text: () => "유료 플랜의 이용료는 부가세 별도이며, 해지하시면 아직 쓰지 않은 달의 이용료는 전액 돌려드립니다. 이용료를 바꾸려면 30일 전에 미리 알려드리고, 그 전에 해지하실 수 있습니다." },
   { id: "mileage", article: "제6조", text: () => "마일리지 추첨 당첨 식사권(액면 1만원)은 매장에서 손님께 제공하시고, 그 대금은 저희가 매월 10일까지 정산해 드립니다." },
   { id: "campaign", article: "제4조", text: (s) => `캠페인(한정 쿠폰) 편입은 개시일부터 60일 이내(${rule.PROMISE_IN_VACATION ? "" : "방학은 빼고 세어 "}${kdate(s.campaign_due)}까지)가 기한이며, 첫 달에는 이행되지 않을 수 있습니다.` },

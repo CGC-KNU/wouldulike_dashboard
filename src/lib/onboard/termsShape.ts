@@ -8,3 +8,5 @@ export interface Schedule {
 }
 export interface Check { id: string; text: (s: Schedule) => string; article: string }
 export const kdate = (s: string) => { const [y, m, d] = s.split("-"); return `${y}년 ${Number(m)}월 ${Number(d)}일`; };
+/** 약관 원문의 **굵게** 표시를 화면용으로 자른다 — 홀수 번째 조각이 굵은 글자. 원문은 고치지 않는다(해시가 달라진다). */
+export const boldParts = (s: string): string[] => s.split("**");
