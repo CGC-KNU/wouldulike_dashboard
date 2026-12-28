@@ -37,3 +37,24 @@ export async function koyebFetch(
     await sleep(waitMs);
   }
 }
+
+/**
+ * 화면이 통째로 기다리는 **읽기** 하나 — 답이 없으면 끊고 한 번 더 묻는다(1228).
+ *
+ * 1228 배포 직후 메인이 뼈대 화면에서 15초 넘게 멈췄다. 뼈대는 내 계정을 읽어야 걷히는데 그 요청에 제한 시간이 없었다.
+ * 붙은 연결이 답 없이 멈추면 새 연결이 대개 바로 답한다. 같은 요청이 두 번 갈 수 있으므로 GET 에만 쓴다.
+ */
+export async function koyebRead(
+  input: string,
+  init?: RequestInit,
+  opts: { timeoutMs?: number; waitMs?: number; fetchFn?: typeof fetch } = {}
+): Promise<Response> {
+  const f = opts.fetchFn ?? fetch;
+  const once = () =>
+    koyebFetch(input, init, { tries: 4, waitMs: opts.waitMs, fetchFn: ((u: string, i?: RequestInit) => f(u, { ...i, signal: AbortSignal.timeout(opts.timeoutMs ?? 6000) })) as typeof fetch });
+  try {
+    return await once();
+  } catch {
+    return once();
+  }
+}

@@ -73,7 +73,7 @@ import { probeGroupOf, probeGroups } from "./probe/nav";
 import { useWeekIssues } from "./_shared/useWeekIssues";
 import Satty from "./_shared/Satty";
 import { Spinner } from "@/app/dashboard/admin/_shared/ui";
-import { fetchAdminMe } from "@/lib/adminMe";
+import { adminMeDenied, fetchAdminMe } from "@/lib/adminMe";
 
 /* ─── 타입 ─── */
 interface Restaurant {
@@ -2489,6 +2489,8 @@ const FALLBACK_ME: AdminMe = {
 
 export default function AdminHomePage() {
   const [me, setMe] = useState<AdminMe | null>(null);
+  /** 내 계정을 끝내 못 읽었다(거부가 아니라 연결) */
+  const [meDown, setMeDown] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   // Orbit 에서 열 큰 일 — 런처 카드에서 누른 것, 또는 슬랙 「Orbit에서 보기」 링크의 ?p= (1011)
@@ -2502,8 +2504,9 @@ export default function AdminHomePage() {
       .then((got) => {
         const d = got ? { ...got } : null;
         if (!d) {
-          // 신원을 못 읽으면 최소 권한으로 취급한다
-          setMe(FALLBACK_ME);
+          // 거부당했으면 최소 권한으로 취급한다. 연결이 안 된 것이면 권한이 없는 척하지 않고 다시 열게 한다(1228)
+          if (adminMeDenied()) setMe(FALLBACK_ME);
+          else setMeDown(true);
           return;
         }
         // 구 토큰 호환 — permissions 가 없으면 is_admin/is_marketing 으로 역산
@@ -2637,6 +2640,11 @@ export default function AdminHomePage() {
       <div className="px-4 pt-4 pb-20 max-w-2xl mx-auto">
         <div className="h-9 bg-gray-100 rounded-2xl animate-pulse mb-5" />
         <div className="h-40 bg-white rounded-2xl border border-gray-100 animate-pulse" />
+        {/* 오래 걸릴 때만 보인다. 시간은 CSS 가 잰다 — 배포 직후처럼 화면 코드가 늦게 와도 멈춘 화면으로 남지 않게(1228) */}
+        <p role="status" className={`mt-5 text-center text-[15px] text-gray-600 ${meDown ? "" : "sat-late"}`}>
+          {meDown ? "내 계정을 확인하지 못했습니다. " : "불러오는 중이 길어지고 있습니다. "}
+          <a href="" className="font-semibold text-navy underline underline-offset-2">다시 열기</a>
+        </p>
       </div>
     );
   }

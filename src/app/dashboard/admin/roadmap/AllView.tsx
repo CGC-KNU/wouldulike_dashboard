@@ -28,7 +28,7 @@ export function Axis({ road, today, onFlow, me }: { road: Road; today: string; o
         return (
           <button key={f.id} type="button" className="rd-fr" onClick={() => onFlow(f.id)}>
             <i style={{ left: `${a}%`, width: `${Math.max(1, b - a)}%` }} className={f.e ? (f.fix ? "" : "g") : "o"} aria-hidden="true" />
-            <b style={b > (me ? 48 : 62) ? { right: `${100 - b + 1.6}%` } : { left: `${b + 1.6}%` }}>{f.t} <em>{f.e ? `${md(f.e)}${f.fix ? "" : " 예상"}` : "날짜 정하기"}{me && road.items.some((x) => x.flow === f.id && x.st !== "done" && x.who.includes(me)) ? ", 내 일 있음" : ""}</em></b>
+            <b style={b > 48 ? { right: `${100 - b + 1.6}%` } : { left: `${b + 1.6}%` }}>{f.t} <em>{f.e ? `${md(f.e)}${f.fix ? "" : " 예상"}` : "날짜 정하기"}{me && road.items.some((x) => x.flow === f.id && x.st !== "done" && x.who.includes(me)) ? ", 내 일 있음" : ""}</em></b>
           </button>
         );
       })}

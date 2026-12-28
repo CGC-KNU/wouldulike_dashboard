@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { koyebFetch, isKoyebWaking, KOYEB_TRIES } from "../src/lib/draft/koyeb";
+import { koyebFetch, koyebRead, isKoyebWaking, KOYEB_TRIES } from "../src/lib/draft/koyeb";
 
 /**
  * 잠든 Koyeb 지역의 「almost ready」 503 만 다시 보낸다(1015).
@@ -73,4 +73,25 @@ test("프록시(apiProxy)는 끝내 못 깨운 503 을 Koyeb 영어 제목 대�
 
   const app = await passthrough(new Response('{"detail":"점검 중"}', { status: 503 }));
   assert.deepEqual(await app.json(), { detail: "점검 중" }, "앱이 낸 503 은 그대로");
+});
+
+test("koyebRead — 답이 없으면 끊고 새로 한 번만 더 묻는다", async () => {
+  let n = 0;
+  const hang = (_u: string, init?: RequestInit) => new Promise<Response>((_, no) => {
+    const keep = setTimeout(() => {}, 5000);
+    init!.signal!.addEventListener("abort", () => { clearTimeout(keep); no(init!.signal!.reason); });
+  });
+  const fn = ((u: string, i?: RequestInit) => (++n === 1 ? hang(u, i) : Promise.resolve(new Response("{}", { status: 200 })))) as unknown as typeof fetch;
+  const init = { headers: { Authorization: "Bearer t" } };
+  assert.equal((await koyebRead("https://b/me", init, { timeoutMs: 20, fetchFn: fn })).status, 200);
+  assert.equal(n, 2);
+  n = 0;
+  await assert.rejects(koyebRead("https://b/me", init, { timeoutMs: 20, fetchFn: ((u: string, i?: RequestInit) => (n++, hang(u, i))) as unknown as typeof fetch }));
+  assert.equal(n, 2);
+});
+
+test("koyebRead — 거부(401)는 답이다. 다시 묻지 않는다", async () => {
+  const f = fake([401, "{}"]);
+  assert.equal((await koyebRead("https://b/me", undefined, { waitMs: 0, fetchFn: f.fn })).status, 401);
+  assert.equal(f.calls.length, 1);
 });
