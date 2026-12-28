@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { IconDownload, IconPlus, IconSearch } from "@tabler/icons-react";
-import { APP_CATEGORIES, CAMPUSES, TAX_STATUS_LABEL, VACATION_LABEL, emptyStoreOps, isPaidTier, isVacationMonth, planLabel, planTextClass, type Campus, type StoreOps, type StoreRow, type TaxInvoice } from "@/lib/draft/types";
+import { APP_CATEGORIES, CAMPUSES, TAX_STATUS_LABEL, emptyStoreOps, isPaidTier, isVacationMonth, planLabel, planTextClass, vacationLabel, type Campus, type StoreOps, type StoreRow, type TaxInvoice } from "@/lib/draft/types";
 import { Button, Card, Chip, DraftBadge, Empty, Field, FilterPills, Input, Kpi, PageHeader, Segmented, Select, Skeleton, SlideOver, Table, Td, Textarea, Th, agoLabel, periodLocal, rowClickable, type ChipTone } from "../_shared/ui";
 import StoreDetailPanel from "./StoreDetailPanel";
 import CampusPicker, { allCampuses } from "./CampusPicker";
@@ -44,7 +44,7 @@ function payOf(r: StoreRow, inv: TaxInvoice | undefined, period: string): Pay {
   const o = r.ops;
   if (o?.billing === "EXEMPT") return { key: "exempt", label: "면제", tone: "gray", stuck: false };
   if (o?.pay_cycle === "LUMP") return o.billing === "PAID" ? { key: "lump_paid", label: "일시납 완료", tone: "green", stuck: false } : { key: "lump_open", label: "일시납 대기", tone: "red", stuck: true };
-  if (!inv && isVacationMonth(period)) return { key: "vacation", label: VACATION_LABEL, tone: "gray", stuck: false };
+  if (!inv && isVacationMonth(period)) return { key: "vacation", label: vacationLabel(period), tone: "gray", stuck: false };
   if (!inv) return { key: "none", label: "청구 안 됨", tone: "red", stuck: true };
   if (inv.paid_at) return { key: "paid", label: "입금 확인", tone: "green", stuck: false };
   if (inv.status === "ISSUED") return { key: "issued", label: "발행 · 대기", tone: "blue", stuck: true };
