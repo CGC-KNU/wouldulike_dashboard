@@ -1,4 +1,4 @@
-import { isVacationMonth, type BackendRestaurant, type Lead, type QualityIssue, type QualitySeverity, type StoreOps } from "./types";
+import { isVacationMonth, type BackendRestaurant, type QualityIssue, type QualitySeverity, type StoreOps } from "./types";
 import { withoutTestStores } from "./storeMetrics";
 
 /**
@@ -7,7 +7,8 @@ import { withoutTestStores } from "./storeMetrics";
  *
  * 1013: 운영 기록·입점 후보를 9/3 초안 시드에서 읽고 있었다. Astro 화면은 9월 중순부터 백엔드가 원본인데
  * 이 라우트만 안 바뀌어서, 입금이 끝난 매장이 「입금 확인 안 됨」으로 남고 입점 후보 규칙은 한 번도 안 떴다.
- * 이제 `ops`·`leads` 가 null(못 읽음)이면 그 규칙들은 **침묵한다** — 시드로 대신 판정하지 않는다.
+ * 이제 `ops` 가 null(못 읽음)이면 그 규칙들은 **침묵한다** — 시드로 대신 판정하지 않는다.
+ * 1228: 오래 움직이지 않은 후보(LEAD_STALE)는 더 세지 않는다 — 파트너는 캠페인마다 필요한 매장을 그때 전환한다.
  */
 
 export interface Benefit {
@@ -33,7 +34,6 @@ export interface QualityInput {
   /** Astro 운영 기록(입금·비치물·학기·캠퍼스). null = 못 읽음 */
   ops: StoreOps[] | null;
   /** Astro 입점 후보. null = 못 읽음 */
-  leads: Lead[] | null;
   now?: number;
 }
 
@@ -49,14 +49,7 @@ const DAY = 86_400_000;
 /** 서버(UTC)에서 돌아도 한국 달로 본다. */
 const kstPeriod = (now: number) => new Date(now + 9 * 3_600_000).toISOString().slice(0, 7);
 
-function daysSince(iso: string | null, now: number): number | null {
-  if (!iso) return null;
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return null;
-  return Math.floor((now - t) / DAY);
-}
-
-export function checkQuality({ restaurants: all, benefits, featured, ops: opsList, leads, now = Date.now() }: QualityInput): QualityResult {
+export function checkQuality({ restaurants: all, benefits, featured, ops: opsList, now = Date.now() }: QualityInput): QualityResult {
   const { rows: restaurants, excluded } = withoutTestStores(all, opsList ?? []);
   const opsById = new Map((opsList ?? []).map((o) => [o.id, o]));
 
@@ -220,23 +213,6 @@ export function checkQuality({ restaurants: all, benefits, featured, ops: opsLis
         hint: "어느 쪽이 맞는지 확인한 뒤 Astro → 매장 상세에서 캠퍼스를 고치세요(바꾸면 앱도 같이 바뀝니다). 둘 다 값이 있으면 sync_store_campus 는 건드리지 않습니다.",
         source: "astro_store_ops.campus × restaurants_affiliate.campus",
       }, r);
-    }
-  }
-
-  // ⑥ 방치된 컨택 — Pitchr 대시보드의 "7일+ 무응답"을 그대로 가져왔다
-  for (const l of leads ?? []) {
-    if (l.stage === "거절" || l.stage === "보류" || l.stage === "계약 완료") continue;
-    const idle = daysSince(l.last_touch_at, now);
-    if (idle !== null && idle >= 7) {
-      push({
-        severity: idle >= 14 ? "high" : "medium",
-        rule: "LEAD_STALE",
-        title: `${idle}일째 움직이지 않은 컨택`,
-        subject: l.name,
-        detail: `단계 '${l.stage}' 에서 ${idle}일간 아무 기록이 없습니다.`,
-        hint: "다시 연락하거나, 가망이 없으면 '거절'로 옮기세요. 보드에 남아 있는 것만으로 숫자가 부풀어 보입니다.",
-        source: "astro_leads.last_touch_at",
-      }, l.id);
     }
   }
 

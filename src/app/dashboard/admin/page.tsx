@@ -2658,7 +2658,7 @@ export default function AdminHomePage() {
 
   /* ─── 왼쪽 앱 레일 (1121 민열님: 슬랙처럼 왼쪽에) — lg 이상에서만 보인다. 메인 · 툴 어디서든 같은 자리 ─── */
   const railItems = availableProducts.filter((p) => p.ready).map((p) => ({ key: p.key, name: p.name })); // 무엇을 · 어떤 순서로 보일지는 apps.tsx
-  const railBadge = (k: string) => (k === "astro" ? (satStatus?.billing?.unpaid ?? 0) + (satStatus?.leads?.stale ?? 0)
+  const railBadge = (k: string) => (k === "astro" ? (satStatus?.billing?.unpaid ?? 0)
     : k === "probe" && satStatus?.probe ? satStatus.probe.due + satStatus.probe.held : 0);
   /** 위쪽 줄 가운데(‹ › · 검색) + 검색 창 — 메인 · 툴 공통 (1121) */
   const palette = <CommandPalette tabs={PRODUCTS.flatMap((p) => p.tabs.map((t) => ({ key: t, label: TABS.find((x) => x.key === t)?.label ?? t, product: p.name }))).filter((t) => visibleTabs.some((v) => v.key === t.key))} go={go} />;

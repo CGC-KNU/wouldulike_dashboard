@@ -70,12 +70,12 @@ export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b
 export const openDateOf = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 3 * 86400000).toISOString().slice(0, 10);
 
 /**
- * 정합성 항목을 누가 고치는가 — 영업(후보 방치) · 개발(앱 캠퍼스 칸 비어 있음 — 코드로 채움) · 그 밖은 운영.
+ * 정합성 항목을 누가 고치는가 — 개발(앱 캠퍼스 칸 비어 있음 — 코드로 채움) · 그 밖은 운영.
  * 같은 건을 두 사람이 고치지 않게 묶음 머리에 담당을 적는다(1022 목업).
  */
-export type Owner = "영업" | "운영" | "개발";
-export const OWNERS: Owner[] = ["영업", "운영", "개발"];
-export const ownerOf = (i: { rule: string }): Owner => (i.rule === "APP_CAMPUS_MISSING" ? "개발" : i.rule === "LEAD_STALE" ? "영업" : "운영");
+export type Owner = "운영" | "개발";
+export const OWNERS: Owner[] = ["운영", "개발"];
+export const ownerOf = (i: { rule: string }): Owner => (i.rule === "APP_CAMPUS_MISSING" ? "개발" : "운영");
 
 /**
  * 패널 구역 — 제목이 그 아래 칸 이름(12px)보다 약하던 위계를 바로잡았다(1022 목업): 구역 제목 15px 굵게 · 칸 이름 12px.

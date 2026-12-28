@@ -124,7 +124,7 @@ export default function ProbeHome({ onGo }: { onGo: (tab: string) => void }) {
     // ── 정합성 높음 — 담당별로
     const highs = (q?.issues ?? []).filter((i) => i.severity === "high");
     if (highs.length) {
-      const owners = (["영업", "운영", "개발"] as const).map((o) => [o, highs.filter((i) => ownerOf(i) === o).length] as const).filter(([, n]) => n);
+      const owners = (["운영", "개발"] as const).map((o) => [o, highs.filter((i) => ownerOf(i) === o).length] as const).filter(([, n]) => n);
       T.push({ icon: <IconAlertTriangle size={16} />, title: "정합성 높음", n: highs.length, status: <Chip tone="red" dot>높음</Chip>, meta: `담당 ${owners.map(([o, n]) => `${o} ${n}`).join(" · ")}`, label: "보기", go: "probe-quality?sev=high", todo: true });
     }
 

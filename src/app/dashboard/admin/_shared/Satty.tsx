@@ -27,16 +27,14 @@ export interface MoodResult { mood: Mood; line: string; go?: string }
 /** 기분 판정. 근거 한 줄과 그 화면을 같이 돌려준다 — 눌렀을 때 "왜"가 보여야 한다. */
 export function moodOf(st: SatelliteStatus | null | undefined, weekItems: number, now = new Date()): MoodResult {
   const h = now.getHours();
-  const stale = st?.leads?.stale ?? 0;
   const unpaid = st?.billing?.unpaid ?? 0;
   const pendingApprove = st?.billing?.pendingApprove ?? 0;
   const due = st?.probe?.due ?? 0;
   const held = st?.probe?.held ?? 0;
-  const blocked = stale + unpaid + due + held;
+  const blocked = unpaid + due + held;
 
-  if (stale > 0) return { mood: "alert", line: `7일 넘게 멈춘 후보가 ${stale}곳이에요`, go: "astro-leads" };
   if (unpaid >= 3) return { mood: "alert", line: `미입금이 ${unpaid}곳이에요 — 확인해 볼까요`, go: "astro-billing" };
-  if (blocked >= 5 || weekItems >= 10) return { mood: "tired", line: weekItems >= 10 ? `이번 주 일정이 ${weekItems}건… 같이 가요` : `막힌 일이 ${blocked}건이에요, 하나씩`, go: weekItems >= 10 ? "astro-calendar" : "astro-leads" };
+  if (blocked >= 5 || weekItems >= 10) return { mood: "tired", line: weekItems >= 10 ? `이번 주 일정이 ${weekItems}건… 같이 가요` : `막힌 일이 ${blocked}건이에요, 하나씩`, go: weekItems >= 10 ? "astro-calendar" : unpaid > 0 ? "astro-billing" : "probe-reports" };
   const paidThisMonth = st?.billing?.paid ?? 0;
   const recentContracts = st?.stores?.weeks?.slice(-2).reduce((a, b) => a + b, 0) ?? 0;
   if (paidThisMonth > 0 && (recentContracts > 0 || pendingApprove === 0)) return { mood: "happy", line: `이번 달 입금 ${paidThisMonth}건! 유료 ${st?.stores?.paid ?? 0}곳이에요`, go: "astro-billing" };
