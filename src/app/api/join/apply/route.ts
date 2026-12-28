@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { API, joinToken } from "@/lib/join";
+import type { OnboardPlan } from "@/lib/onboard/token";
 import { TERMS_VERSION, startsOnAfter, termsHash, todaySeoul } from "@/lib/onboard/contract";
 
 /**
@@ -11,7 +12,12 @@ export async function POST(req: NextRequest) {
   const t = await joinToken();
   if (!t) return NextResponse.json({ detail: "카카오로 먼저 로그인해 주세요.", login: true }, { status: 401 });
   const b = (await req.json().catch(() => ({}))) as Record<string, unknown> & { consent?: Record<string, unknown> };
-  const consent = { ...(b.consent ?? {}), version: TERMS_VERSION, hash: termsHash(), starts_on: startsOnAfter(todaySeoul()) };
+  const plan = (["FREE", "BOOST", "PREMIUM"] as OnboardPlan[]).find((x) => x === b.plan);
+  if (!plan) return NextResponse.json({ detail: "플랜을 골라 주세요." }, { status: 400 });
+  // 화면이 본 약관·개시일이 지금 것과 다르면 받지 않는다 — 옛 글을 본 사람이 새 약관에 동의한 것으로 남는다
+  const hash = termsHash(), starts_on = startsOnAfter(todaySeoul(), plan);
+  if (b.consent?.terms_hash !== hash || b.consent?.starts_on !== starts_on) return NextResponse.json({ detail: "약관이나 개시일이 바뀌었습니다. 화면을 새로고침한 뒤 다시 확인해 주세요.", reload: true }, { status: 409 });
+  const consent = { ...b.consent, version: TERMS_VERSION, hash, starts_on };
   const fwd = req.headers.get("x-forwarded-for");
   const r = await fetch(`${API()}/api/partner/apply/`, {
     method: "POST",
