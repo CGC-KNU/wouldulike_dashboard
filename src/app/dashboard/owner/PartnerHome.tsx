@@ -51,7 +51,7 @@ const FEED_LABEL: Record<PartnerHomeData["feed"][number]["state"], string> = { p
 const KIND_LABEL: Record<PartnerHomeData["feed"][number]["kind"], string> = { post: "콘텐츠", activity: "소통", milestone: "운영", campaign: "캠페인" };
 
 export default function PartnerHome({ data, ridParam, promo }: { data: PartnerHomeData; ridParam: string; promo: { poster_url: string; qr_url: string } }) {
-  const { store, stats, feed, manager, billing } = data;
+  const { store, stats, feed, billing } = data;
   const month = Number(data.month.slice(5));
   const tier = store.tier ?? "FREE";
   const card = "bg-white rounded-[18px] border border-gray-200 shadow-[0_1px_2px_rgba(16,24,40,0.04)]";
@@ -67,7 +67,7 @@ export default function PartnerHome({ data, ridParam, promo }: { data: PartnerHo
         <div className="min-w-0 flex-1">
           <p className="text-[17px] font-bold text-gray-900 leading-tight truncate">{store.name} <span className={`ml-1 align-middle text-[11.5px] font-bold px-1.5 py-0.5 rounded-full ${TIER_CLS[tier] ?? TIER_CLS.FREE}`}>{TIER_NAME[tier] ?? tier}</span></p>
           <p className="text-[12px] text-gray-500 truncate">
-            {[store.campus, store.contract_started_on && store.contract_ends_on ? `이용기간 ${md(store.contract_started_on)}~${md(store.contract_ends_on)}` : null, manager ? `담당 ${manager.name}` : null].filter(Boolean).join(" · ") || "계약 정보를 아직 안 적었습니다"}
+            {[store.campus, store.contract_started_on && store.contract_ends_on ? `이용기간 ${md(store.contract_started_on)}~${md(store.contract_ends_on)}` : null].filter(Boolean).join(" · ") || "계약 정보를 아직 안 적었습니다"}
           </p>
         </div>
       </div>
@@ -143,18 +143,13 @@ export default function PartnerHome({ data, ridParam, promo }: { data: PartnerHo
         </section>
 
         <div className="space-y-3">
-          {/* 담당 매니저 */}
-          <section className={`${card} p-4`} aria-label="담당 매니저">
-            <h2 className="text-[14px] font-bold text-gray-900 mb-2">담당 매니저</h2>
-            {manager ? (
-              <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-full bg-navy text-white grid place-items-center text-[13px] font-bold shrink-0" aria-hidden="true">{manager.name.slice(0, 1)}</span>
-                <span className="min-w-0 flex-1"><span className="block text-[13px] font-semibold text-gray-900">{manager.name}</span><span className="block text-[11.5px] text-gray-500">{manager.title || "우주라이크 영업"}</span></span>
-                <a href="mailto:hello@wouldulike.kr" className="shrink-0 inline-flex items-center gap-1.5 h-11 px-4 rounded-full bg-navy text-white text-[13px] font-semibold active:scale-[0.98] transition-transform"><IconMessage2 size={13} aria-hidden="true" />문의</a>
-              </div>
-            ) : (
-              <p className="text-[12.5px] text-gray-500">담당자가 곧 배정됩니다. 급하면 <a href="mailto:hello@wouldulike.kr" className="text-navy font-semibold">hello@wouldulike.kr</a></p>
-            )}
+          {/* 문의 — 매장마다 담당을 두지 않는다(1228). 누구든 먼저 본 사람이 답한다 */}
+          <section className={`${card} p-4`} aria-label="문의">
+            <h2 className="text-[14px] font-bold text-gray-900 mb-2">문의</h2>
+            <div className="flex items-center gap-2.5">
+              <span className="min-w-0 flex-1"><span className="block text-[13px] font-semibold text-gray-900">우주라이크 파트너팀</span><span className="block text-[11.5px] text-gray-500">hello@wouldulike.kr</span></span>
+              <a href="mailto:hello@wouldulike.kr" className="shrink-0 inline-flex items-center gap-1.5 h-11 px-4 rounded-full bg-navy text-white text-[13px] font-semibold active:scale-[0.98] transition-transform"><IconMessage2 size={13} aria-hidden="true" />문의</a>
+            </div>
           </section>
 
           {/* 플랜 · 정산 */}

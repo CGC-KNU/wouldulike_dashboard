@@ -46,9 +46,7 @@ export function Teams({ road, today, onRoad }: { road: Road; today: string; onRo
   );
 }
 
-export function Partners({ total, paid, unpaid, unbilled, month, bills, free: loose, top, topWhy, why, old, onGo }: {
-  /** 담당이 없는 매장 할 일 — 처리는 Astro 에서 */
-  free: number;
+export function Partners({ total, paid, unpaid, unbilled, month, bills, top, topWhy, why, old, onGo }: {
   total?: number; paid?: number; unpaid?: number; bills?: number; /** 그중 이번 달 청구를 만들지 않은 곳 */ unbilled: number; month: string; top?: TopUse[]; topWhy: string;
   /** 못 읽은 이유 */
   why: string; old: boolean; onGo: (t: string) => void;
@@ -64,7 +62,6 @@ export function Partners({ total, paid, unpaid, unbilled, month, bills, free: lo
       </>}
       <button type="button" className="hm-rw" onClick={() => onGo("astro-billing")}><span>입금 확인할 곳{unbilled > 0 && <small>{unbilled}곳은 {month} 청구를 아직 만들지 않았습니다</small>}</span><b>{unpaid === undefined ? "–" : `${unpaid}곳`}</b></button>
       <button type="button" className="hm-rw" onClick={() => onGo("astro-tax")}><span>계산서 보낼 곳</span><b>{bills === undefined ? "–" : `${bills}곳`}</b></button>
-      {loose > 0 && <button type="button" className="hm-rw" onClick={() => onGo("astro-home")}><span>담당이 없는 매장 할 일</span><b>{loose}곳</b></button>}
       {total !== undefined && (unpaid === undefined || bills === undefined) && <p className="hm-non !pt-0">청구를 읽지 못했습니다.</p>}
       <div className="hm-rw"><span>이번 달 많이 쓴 매장 세 곳</span></div>
       {top?.length ? <ol className="hm-top">{top.map((t) => <li key={t.id}><span>{t.name}</span><em>{nf.format(t.n)}번</em></li>)}</ol> : <p className="hm-non !pt-0">{top ? "이번 달에 쓴 매장이 아직 없습니다." : topWhy}</p>}

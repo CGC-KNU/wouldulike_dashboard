@@ -9,12 +9,12 @@ import type { Send } from "../roadmap/useRoad";
 const DAY_MAX = 366;
 
 /**
- * 「내 차례」 — 로그인한 사람이 맡은 것만. 로드맵 일은 여기서 끝내거나 날짜를 답하고, 맡은 매장의 할 일(children)은 그 밑에서 묶어 처리한다.
+ * 「내 차례」 — 로그인한 사람이 맡은 것만. 로드맵 일은 여기서 끝내거나 날짜를 답하고, 세일즈팀이면 함께 보는 매장 할 일(stores)을 그 밑에서 묶어 처리한다.
  * 결재는 민열님에게만 보인다. 서버가 다른 사람에게는 애초에 내려보내지 않는다.
  */
 export default function MyTurn({ road, state, turns, today, send, onRoad, stores, storeN, storeNote }: {
   road: Road | null; state: "load" | "ok" | "off" | "down"; turns: Turn[]; today: string; send: Send; onRoad: () => void;
-  /** 맡은 매장의 할 일 묶음 — 없으면 null */
+  /** 세일즈팀이 함께 보는 매장 할 일 묶음 — 다른 팀이면 null */
   stores: ReactNode; /** undefined = 아직 모른다(읽는 중 · 못 읽음) — 그동안은 「없습니다」라고 하지 않는다 */ storeN: number | undefined;
   /** 매장 할 일에 대해 할 말(못 읽음) */
   storeNote: ReactNode;
