@@ -231,7 +231,7 @@ export interface StoreOps {
   kit_note: string | null; // 홍보물 수령 "2장/10장"
   pin: string | null;
   contract_original: string | null; // 계약서 원본 보관
-  sheet_owner: string | null; // 담당자
+  sheet_owner: string | null; // 담당자 — 1228 부터 화면에서 쓰지 않는다. 값은 남겨 둔다
   /** 마지막으로 시트에서 읽어온 시각. 이후 툴에서 고친 값이 원본이다. */
   sheet_synced_at: string | null;
   /** 테스트·시드 매장 플래그. KPI 집계에서 뺀다 (ADIT 콘솔 preseed 49곳 반면교사). */

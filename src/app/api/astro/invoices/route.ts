@@ -7,6 +7,8 @@ import { isPreview, previewRestaurants } from "@/lib/draft/previewStores";
 import { chargeableMonths, emptyStoreOps, invoiceCovers, invoiceMonths, isPaidTier, isVacationMonth, openMonths, periodRangeLabel, planBilling, resumePeriod, type BackendRestaurant, type IssuerSettings, type StoreOps, type TaxInvoice } from "@/lib/draft/types";
 import { kstToday } from "@/lib/draft/appRange";
 import { notifyPartnerOps } from "@/lib/slack";
+import { payNote } from "@/lib/draft/doneLog";
+import { recordDone } from "@/lib/draft/doneRecord";
 import { readFailed, remoteGet, remoteSend } from "@/lib/draft/remote";
 
 /**
@@ -92,6 +94,7 @@ export async function POST(req: NextRequest) {
       if (onBackend) {
         const r = await remoteSend<{ invoice: TaxInvoice }>("PATCH", `/api/astro/invoices/${found.id}/`, { action: "mark-paid", paid_at: paid_on });
         if (!r.ok) return NextResponse.json(r.data ?? { detail: "입금을 찍지 못했습니다." }, { status: r.status });
+        await recordDone(only, [payNote()], actor ?? requested_by ?? "unknown");
         if (!quiet) await notifyPartnerOps(`:moneybag: *입금 확인* — ${found.name} · ${found.total.toLocaleString()}원 · ${paid_on} · ${actor ?? requested_by ?? ""}`);
         return NextResponse.json({ ok: true, created: 0, paid: 1, invoice_id: found.id, skipped: [], draft: false });
       }
@@ -99,6 +102,7 @@ export async function POST(req: NextRequest) {
       const list = readDraft<TaxInvoice[]>(KEY, seedInvoices).map((i) => (i.id === found.id ? { ...i, paid_at: at } : i));
       writeDraft(KEY, list);
       await syncPaid(only, at, actor ?? requested_by ?? "unknown");
+      await recordDone(only, [payNote()], actor ?? requested_by ?? "unknown");
       if (!quiet) await notifyPartnerOps(`:moneybag: *입금 확인* — ${found.name} · ${found.total.toLocaleString()}원 · ${paid_on} · ${actor ?? requested_by ?? ""}`);
       return NextResponse.json({ ok: true, created: 0, paid: 1, invoice_id: found.id, skipped: [], draft: true });
     }
@@ -173,6 +177,7 @@ export async function POST(req: NextRequest) {
     }
     if (saved.length) {
       if (at) {
+        for (const c of saved) await recordDone(c.restaurant_id, [payNote()], actor ?? requested_by ?? "unknown");
         if (!quiet) for (const c of saved) await notifyPartnerOps(`:moneybag: *입금 확인* — ${c.name} · ${c.total.toLocaleString()}원 · ${paid_on} · ${actor ?? requested_by ?? ""}`);
       } else {
         await notifyPartnerOps(
@@ -186,7 +191,7 @@ export async function POST(req: NextRequest) {
   if (created.length) {
     writeDraft(KEY, [...created, ...existing]);
     if (at) {
-      for (const c of created) await syncPaid(c.restaurant_id, at, actor ?? requested_by ?? "unknown");
+      for (const c of created) { await syncPaid(c.restaurant_id, at, actor ?? requested_by ?? "unknown"); await recordDone(c.restaurant_id, [payNote()], actor ?? requested_by ?? "unknown"); }
       if (!quiet) await notifyPartnerOps(`:moneybag: *입금 확인* — ${created.map((c) => `${c.name} ${c.total.toLocaleString()}원`).join(", ")} · ${paid_on} · ${actor ?? requested_by ?? ""}`);
     } else {
       await notifyPartnerOps(

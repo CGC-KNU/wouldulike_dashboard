@@ -6,6 +6,7 @@ import { requireTool } from "@/lib/draft/guard";
 import { seedLeads } from "@/lib/draft/seed";
 import { patchDraftItem } from "@/lib/draft/store";
 import { remoteGet, remoteSend } from "@/lib/draft/remote";
+import { isDoneKind, kstDay } from "@/lib/draft/doneLog";
 
 /**
  * 활동 기록 — 메모·전화·카톡·미팅·방문.
@@ -22,12 +23,18 @@ export async function GET(req: NextRequest) {
   if (deny) return deny;
   const type = req.nextUrl.searchParams.get("target_type");
   const id = req.nextUrl.searchParams.get("target_id");
+  /** 오늘 끝낸 매장 일만 — 홈이 자주 읽으므로 기록 전체(연락 내용 포함)를 내려보내지 않는다 (1228) */
+  const done = req.nextUrl.searchParams.get("done") === "1";
+  const today = kstDay(new Date().toISOString());
+  const pick = (l: Activity[]) => (done ? l.filter((a) => a.target_type === "store" && isDoneKind(a.kind) && kstDay(a.created_at) === today) : l);
   const search = type && id ? `target_type=${encodeURIComponent(type)}&target_id=${encodeURIComponent(id)}` : undefined;
   const r = await remoteGet<{ activities: Activity[] }>("/api/astro/activities/", search);
-  if (r.handled && r.ok) return NextResponse.json({ activities: r.data?.activities ?? [], draft: false });
+  if (r.handled && r.ok) return NextResponse.json({ activities: pick(r.data?.activities ?? []), draft: false });
+  // 못 읽은 것을 「오늘 끝낸 일이 없다」로 내려보내지 않는다
+  if (done && r.handled) return NextResponse.json({ detail: "기록을 읽지 못했습니다." }, { status: 503 });
   let list = readDraft<Activity[]>(KEY, seedActivities);
   if (type && id) list = list.filter((a) => a.target_type === type && a.target_id === id);
-  return NextResponse.json({ activities: list, draft: true });
+  return NextResponse.json({ activities: pick(list), draft: true });
 }
 
 export async function POST(req: NextRequest) {

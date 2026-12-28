@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { growth } from "@/lib/polaris";
 import { isPaidTier, isUnpaidStore } from "@/lib/draft/types";
 import { lastLabel } from "@/lib/lastValue";
-import { billsToSend, campNow, headline, magPosts, monthUse, myTurns, notBilled, splitTodos, topUse, usualReach, type MagPost, type TopUse } from "@/lib/home";
+import { billsToSend, campNow, headline, magPosts, monthUse, myTurns, notBilled, storeTodos, topUse, usualReach, type MagPost, type TopUse } from "@/lib/home";
+import { sharesStoreTodos } from "@/lib/draft/doneLog";
 import { md, PEOPLE, shortName } from "@/lib/teamroad";
 import { periodLocal, todayLocal } from "./ui";
 import { fetchJson } from "./fetchJson";
@@ -27,7 +28,7 @@ import "../home/home.css";
  *
  *   인사와 방향 한 줄 → 숫자 한 줄 → 내 차례 · 함께 준비하는 것 → 팀 상황 → 파트너 현황 · 매거진 인사이트 → 지금 캠페인
  *
- * 옮긴 것: 목표 막대와 매출은 Probe 홈(HomeGoals) · 상권 탭과 매장 표, 담당 없는 매장 할 일은 영업 홈(HomeStores, HomeTodo) · F&B 동향과 뜨는 계정은 Papillon 레퍼런스.
+ * 옮긴 것: 목표 막대와 매출은 Probe 홈(HomeGoals) · 상권 탭과 매장 표, 매장 할 일은 세일즈팀의 내 차례와 영업 홈(HomeStores, HomeTodo) · F&B 동향과 뜨는 계정은 Papillon 레퍼런스.
  * 숫자 계산은 원래 있던 것을 쓴다 — usePolaris(growth), buildBlockers. 못 읽은 칸은 0 이 아니라 「–」와 이유다.
  * 새 값을 읽는 동안에는 지난번에 본 값을 옅게 먼저 보여 준다(1224, lib/lastValue).
  */
@@ -60,18 +61,19 @@ export default function Launcher({ userName, username = "", canStores = true, st
 
   /* ── 읽기 — 같은 주소는 fetchJson 이 한 번만 부른다 ── */
   const { road, state, send } = useRoad(60000);
-  const desk = usePartnerDesk(), pol = usePolaris(true);
+  const me = road?.me.name ?? shortName(userName), who = PEOPLE.includes(me) ? { name: me, suffix: "님" } : addressee(username, userName);
+  /** 매장 일은 세일즈팀 세 명이 함께 본다. 민열님과 다른 팀의 「내 차례」에는 올리지 않는다(1228) */
+  const team = canStores && sharesStoreTodos(me);
+  const desk = usePartnerDesk({ live: team }), pol = usePolaris(true);
   const app = useJson<{ groups?: { metrics: { key: string; value: number | null }[] }[] }>("/api/probe/app", 45000);
   const mkt = useJson<MarketingSummary>("/api/satellite/refs/summary"), reach = useJson<Reach>("/api/probe/insights/reach"), trend = useJson<Trend>("/api/probe/insights/summary?months=1&weeks=1");
   const board = useJson<{ campaigns?: Parameters<typeof campNow>[0] }>("/api/campaign/workspace");
   const why = (v: unknown) => (v === undefined ? LOAD : canStores ? DOWN : DENY);
 
   /* ── 나 ── */
-  const me = road?.me.name ?? shortName(userName), who = PEOPLE.includes(me) ? { name: me, suffix: "님" } : addressee(username, userName);
-  const todo = useMemo(() => (desk.blockers && desk.stores ? splitTodos(desk.blockers, desk.stores, me) : null), [desk.blockers, desk.stores, me]);
+  const todo = useMemo(() => (team && desk.blockers ? storeTodos(desk.blockers) : null), [team, desk.blockers]);
   const turns = useMemo(() => (road ? myTurns(road, today) : []), [road, today]);
-  const mineN = todo?.mine.length ?? 0;
-  const say = headline({ now: turns.filter((t) => t.rank === 0).length + mineN, ask: turns.filter((t) => t.rank === 1).length, road: Boolean(road) && (!canStores || Boolean(todo)) });
+  const say = headline({ now: turns.filter((t) => t.rank === 0).length, team: todo?.length, ask: turns.filter((t) => t.rank === 1).length, road: Boolean(road) && (!team || Boolean(todo)) });
 
   /* ── 숫자 — 지난 값을 먼저 ── */
   const metric = (k: string) => app?.groups?.flatMap((g) => g.metrics).find((m) => m.key === k)?.value ?? undefined;
@@ -115,8 +117,7 @@ export default function Launcher({ userName, username = "", canStores = true, st
   const camps = useMemo(() => campNow(board?.campaigns ?? [], today), [board, today]);
   const unpaid = real && invs ? real.filter((s) => isPaidTier(s.tier) && isUnpaidStore(s, invs, period)) : undefined;
   const oldAt = [flat.at, mon.at].filter((x): x is number => x !== null);
-  const urgent = (todo ? [...todo.mine, ...todo.free] : []).filter((b) => b.rank <= 1).length;
-  const free = todo ? new Set(todo.free.map((b) => b.id.split(":")[1])).size : 0;
+  const urgent = (todo ?? []).filter((b) => b.rank <= 1).length;
 
   return (
     <div className="pb-24 md:pb-10">
@@ -130,9 +131,9 @@ export default function Launcher({ userName, username = "", canStores = true, st
 
         <div className="hm-g2">
           <MyTurn road={road} state={state} turns={turns} today={today} send={send} onRoad={() => go("roadmap")}
-            stores={todo?.mine.length || desk.blockers ? <HomeTodo bare blockers={todo?.mine ?? []} period={desk.period} failed={desk.failed} user={username} actor={userName || username} onChanged={desk.reload} onGo={go} /> : null}
-            storeN={canStores ? todo?.mine.length : 0}
-            storeNote={canStores && desk.failed ? <p className="hm-non">맡은 매장의 할 일을 읽지 못했습니다. 새로 고쳐 주세요.</p> : null} />
+            stores={todo ? <HomeTodo bare blockers={todo} period={desk.period} failed={desk.failed} user={username} actor={userName || username} onChanged={desk.reload} onGo={go} /> : null}
+            storeN={team ? todo?.length : 0}
+            storeNote={team && desk.failed ? <p className="hm-non">매장 할 일을 읽지 못했습니다. 새로 고쳐 주세요.</p> : null} />
           <section aria-labelledby="h-road" className="hm-c sat-glass">
             <div className="hm-h"><h2 id="h-road">함께 준비하는 것</h2><button type="button" className="hm-lk" onClick={() => go("roadmap")}>로드맵 열기</button></div>
             {road ? <Axis road={road} today={today} onFlow={() => go("roadmap")} me={road.me.boss ? undefined : me} />
@@ -145,7 +146,7 @@ export default function Launcher({ userName, username = "", canStores = true, st
         <div className="hm-g3">
           <Partners total={v.total} paid={v.paid} old={old("total")} why={why(desk.stores)} onGo={go}
             unpaid={unpaid?.length} unbilled={unpaid && invs ? notBilled(unpaid, invs, period) : 0} month={month} bills={invs && billsToSend(invs, period)}
-            free={free} top={m.top} topWhy={why(desk.metrics === undefined || desk.stores === undefined ? undefined : null)} />
+            top={m.top} topWhy={why(desk.metrics === undefined || desk.stores === undefined ? undefined : null)} />
           <Magazine old={old("posts")} posts={v.posts as MagPost[] | undefined} usual={usualReach(points)} why={why(mkt === undefined || trend === undefined ? undefined : null)} flow={flow} onGo={go} nums={[
             { label: "팔로워", value: v.followers, old: old("followers"), sub: v.followers === undefined ? why(mkt === undefined ? undefined : null) : growthSub ?? "늘고 준 기록을 쌓는 중" },
             { label: "7일 도달", value: v.reach, old: old("reach"), sub: v.reach === undefined ? why(reach === undefined ? undefined : null) : vs("reachPct", "reach") === undefined ? span : <Change pct={vs("reachPct", "reach")} than="4주 전" /> },

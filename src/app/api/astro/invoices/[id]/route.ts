@@ -6,6 +6,8 @@ import { emptyStoreOps, type IssuerSettings, type StoreOps, type TaxInvoice } fr
 import { kstToday } from "@/lib/draft/appRange";
 import { notifyPartnerOps } from "@/lib/slack";
 import { isPreview } from "@/lib/draft/previewStores";
+import { payNote } from "@/lib/draft/doneLog";
+import { recordDone } from "@/lib/draft/doneRecord";
 import { readFailed, remoteGet, remoteSend } from "@/lib/draft/remote";
 
 /**
@@ -58,7 +60,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     if (r.handled) {
       if (!r.ok) return NextResponse.json(r.data ?? { detail: "처리하지 못했습니다." }, { status: r.status });
       const after = r.data!.invoice;
-      const msg = slackFor(b.action, before, after, (await actorName()) ?? b.by ?? "unknown");
+      const by = (await actorName()) ?? b.by ?? "unknown";
+      if (b.action === "mark-paid" || b.action === "unmark-paid") await recordDone(after.restaurant_id, [payNote(b.action === "unmark-paid")], by);
+      const msg = slackFor(b.action, before, after, by);
       if (msg && !quiet) await notifyPartnerOps(msg);
       return NextResponse.json({ invoice: after, draft: false });
     }
@@ -140,6 +144,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
 
   const updated = patchDraftItem<TaxInvoice>(KEY, seedInvoices, id, patch);
+  if (b.action === "mark-paid" || b.action === "unmark-paid") await recordDone(inv.restaurant_id, [payNote(b.action === "unmark-paid")], by);
   if (slack && !quiet) await notifyPartnerOps(slack);
   return NextResponse.json({ invoice: updated, draft: true });
 }
