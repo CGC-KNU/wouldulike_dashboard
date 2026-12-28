@@ -11,7 +11,7 @@
 - 서버가 순서를 강제한다: `[2]` 동의 → `ob_consent_{rid}` 서명 쿠키, `[6]` 완료는 그 쿠키 + **스탬프 규칙 존재** 를 확인한다(`[token]/complete`).
 
 ## 환경변수 (`.env.local.example` 참고)
-`ONBOARD_SECRET`(필수) · `ONBOARD_GSHEET_URL/TOKEN/ID/TAB` · `ONBOARD_DRIVE_URL/TOKEN` · `ONBOARD_SMS_PROVIDER`(미구현, 비우면 번호 입력만) · `ONBOARD_GUIDE_URL`
+`ONBOARD_SECRET`(필수) · `ONBOARD_GSHEET_URL/TOKEN/ID/TAB` · `ONBOARD_DRIVE_URL/TOKEN` · `ONBOARD_SMS_PROVIDER`(미구현, 비우면 번호 입력만)
 
 ## ⚠️ 매장 PIN 은 손님 적립 번호와 같은 값이다 (0921 사고)
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { IconBrandApple, IconBrandGooglePlay, IconBrandInstagram, IconCheck, IconChevronRight, IconFileDownload, IconWorld } from "@tabler/icons-react";
+import { OWNER_GUIDE } from "@/lib/onboard/termsShape";
 import { BrandLockup } from "../onboard/[token]/Brand";
 import { Button, Field, Input, Notice, Spinner, Stepper } from "@/app/dashboard/admin/_shared/ui";
 
@@ -432,7 +433,7 @@ function Done({ d, fee, onNew }: { d: Draft; fee: number; onNew: () => void }) {
       {fee > 0 && !dup && <p className="text-[13px] text-gray-600 mt-4 rounded-xl bg-gray-50 p-3 text-center">{PLAN_LABEL[d.plan]} 플랜은 담당자가 연락드리면서 입금 방법을 안내드립니다. 첫 이용료는 개시일부터 7일 안에 내시면 됩니다.</p>}
       <p className="text-[12.5px] text-gray-500 mt-3 text-center">승인되면 이 카카오 계정으로 우주라이크에 들어오시면 바로 사장님 화면이 열립니다.</p>
 
-      <a href="/join/wouldulike-owner-guide.pdf" download="우주라이크_점주_안내문.pdf"
+      <a href={OWNER_GUIDE.href} download={OWNER_GUIDE.name}
          className="mt-6 flex items-center gap-3 rounded-2xl bg-navy px-4 py-3.5 text-white transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15" aria-hidden="true"><IconFileDownload size={22} stroke={1.8} /></span>
         <span className="min-w-0 flex-1 text-left">

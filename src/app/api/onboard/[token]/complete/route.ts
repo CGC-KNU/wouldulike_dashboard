@@ -168,7 +168,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
 
   const secure = process.env.NODE_ENV === "production";
   jar.set(`ob_done_${p.rid}`, stepStamp(p.n, "done"), { httpOnly: true, secure, sameSite: "lax", maxAge: 60 * 60 * 24 * 30 });
-  return NextResponse.json({ ok: true, at, starts_on, copies, stage_ok, ops_ok, guide_url: process.env.ONBOARD_GUIDE_URL ?? null });
+  return NextResponse.json({ ok: true, at, starts_on, copies, stage_ok, ops_ok });
 }
 
 /**

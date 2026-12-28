@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { CHECKS, TERMS_V4, TERMS_VERSION, articles, checksOf, contractHtml, partyLines, scheduleFrom, startsOnAfter, termsHash, termsVersionOf, vacationNotice, type PartyValues } from "../src/lib/onboard/contract";
-import { boldParts } from "../src/lib/onboard/termsShape";
+import { OWNER_GUIDE, boldParts } from "../src/lib/onboard/termsShape";
 import { VACATION_RULE, isFreeMonth, type VacationRule } from "../src/lib/onboard/vacation";
 import { isVacationMonth } from "../src/lib/draft/types";
 
@@ -114,4 +115,9 @@ test("화면은 ** 표시만 떼고 약관 문장은 한 글자도 바꾸지 않
 test("자동 계속 확인 칸은 유료 플랜의 방학이라고 밝힌다", () => {
   assert.equal(CHECKS.find((c) => c.id === "auto_continue")!.text(scheduleFrom("2027-03-01")),
     "이 계약은 종료일이 정해져 있지 않고, 해지하실 때까지 매월 자동으로 이어집니다. 유료 플랜은 방학인 1·2월과 7·8월에 이용료가 0원이고, 3월과 9월에 자동으로 다시 시작합니다. 원하지 않으시면 2월 말일이나 8월 말일까지 말씀해 주세요. 계속한다는 이유로 이용료가 오르지 않습니다.");
+});
+
+test("점주 안내문은 지금 약관 판의 것이고 파일이 있다 — 약관을 올릴 때 안내문을 빠뜨리지 않게", () => {
+  assert.equal(OWNER_GUIDE.terms, TERMS_VERSION);
+  assert.ok(existsSync(`public${OWNER_GUIDE.href}`));
 });
