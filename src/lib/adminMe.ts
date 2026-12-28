@@ -9,7 +9,7 @@
  *   길게 두지 않는다: 로그아웃 뒤 다른 사람으로 들어오는 길이 화면 전환만으로 이어질 수 있다.
  * - 못 읽은 값(null)은 기억하지 않는다 — 다음 화면이 다시 시도한다.
  *
- * - 못 읽은 까닭은 둘로 나눈다(1228): 백엔드가 거부했으면(4xx) `adminMeDenied()` 가 true, 아니면 연결 문제다.
+ * - 못 읽은 까닭은 둘로 나눈다(1228): 백엔드가 거부했으면(401 · 403) `adminMeDenied()` 가 true, 아니면 연결 문제다.
  *   연결 문제를 거부처럼 다루면 모든 권한을 가진 사람이 권한 없는 화면을 본다.
  *
  * 받는 쪽은 돌려받은 객체를 고치지 말 것(여럿이 같은 객체를 받는다).
@@ -30,7 +30,7 @@ export function fetchAdminMe<T = Record<string, unknown>>(): Promise<T | null> {
   if (!inflight) {
     inflight = fetch("/api/dashboard/admin/me", { signal: AbortSignal.timeout(GIVE_UP_MS) })
       .then((r) => {
-        denied = r.status >= 400 && r.status < 500;
+        denied = r.status === 401 || r.status === 403;
         return r.ok ? r.json() : null;
       }, () => { denied = false; return null; })
       .catch(() => null)

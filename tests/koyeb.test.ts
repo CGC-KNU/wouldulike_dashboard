@@ -90,6 +90,16 @@ test("koyebRead — 답이 없으면 끊고 새로 한 번만 더 묻는다", as
   assert.equal(n, 2);
 });
 
+test("koyebRead — 머리말만 오고 본문이 멈춰도 다시 묻는다", async () => {
+  let n = 0;
+  const fn = (async (_u: string, i?: RequestInit) => {
+    if (++n > 1) return new Response('{"a":1}', { status: 200 });
+    return new Response(new ReadableStream({ start(c) { const keep = setTimeout(() => {}, 5000); i!.signal!.addEventListener("abort", () => { clearTimeout(keep); c.error(i!.signal!.reason); }); } }), { status: 200 });
+  }) as unknown as typeof fetch;
+  assert.deepEqual(await (await koyebRead("https://b/me", undefined, { timeoutMs: 20, fetchFn: fn })).json(), { a: 1 });
+  assert.equal(n, 2);
+});
+
 test("koyebRead — 거부(401)는 답이다. 다시 묻지 않는다", async () => {
   const f = fake([401, "{}"]);
   assert.equal((await koyebRead("https://b/me", undefined, { waitMs: 0, fetchFn: f.fn })).status, 401);

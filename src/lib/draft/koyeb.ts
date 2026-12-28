@@ -50,8 +50,11 @@ export async function koyebRead(
   opts: { timeoutMs?: number; waitMs?: number; fetchFn?: typeof fetch } = {}
 ): Promise<Response> {
   const f = opts.fetchFn ?? fetch;
-  const once = () =>
-    koyebFetch(input, init, { tries: 4, waitMs: opts.waitMs, fetchFn: ((u: string, i?: RequestInit) => f(u, { ...i, signal: AbortSignal.timeout(opts.timeoutMs ?? 6000) })) as typeof fetch });
+  // 본문까지 받아야 답이다 — 헤더만 오고 멈춘 것도 끊고 다시 묻는다
+  const once = async () => {
+    const res = await koyebFetch(input, init, { tries: 4, waitMs: opts.waitMs, fetchFn: ((u: string, i?: RequestInit) => f(u, { ...i, signal: AbortSignal.timeout(opts.timeoutMs ?? 6000) })) as typeof fetch });
+    return new Response((await res.text()) || null, { status: res.status, statusText: res.statusText, headers: res.headers });
+  };
   try {
     return await once();
   } catch {
