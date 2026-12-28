@@ -6,7 +6,7 @@
  * 주소 형식은 앱(new1) docs/QR_딥링크_가이드.md 와 브릿지(wouldulike_deeplink)가 정한다.
  */
 
-export const QR_BRIDGE_BASE = "https://cgc-knu.github.io/wouldulike_deeplink/";
+export const QR_BRIDGE_BASE = "https://link.wouldulike.kr/";
 
 /** 인쇄물 종류. 앱이 GA4 link_source 로 남기고, 쿠폰·스탬프 동작은 모두 같다. */
 export const QR_PRINT_SOURCES = [
