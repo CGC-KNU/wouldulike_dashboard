@@ -9,6 +9,8 @@
  * (경북대 Boost 30,000 / 그 외 45,000 / Premium 80,000 — 0919 확정). 바뀌면 두 곳을 같이 고친다.
  */
 
+import { chargeableMonths, isVacationMonth, resumePeriod, vacationTerms } from "../draft/types";
+
 export type QuotePlan = "FREE" | "BOOST" | "PREMIUM";
 
 export const PLAN_NAME: Record<QuotePlan, string> = { FREE: "무료", BOOST: "Boost", PREMIUM: "Premium" };
@@ -41,6 +43,27 @@ export const todaySeoul = () => { const t = new Date(Date.now() + 9 * 3600 * 100
 export const addDays = (base: string, n: number) => { const [y, m, d] = base.split("-").map(Number); return iso(new Date(y, m - 1, d + n)); };
 /** 발급일이 속한 달의 다음 달 1일 — 약관 제2조의 개시일 규칙 */
 export const nextMonthFirst = (base: string) => { const [y, m] = base.split("-").map(Number); return iso(new Date(y, m, 1)); };
+/** 유료 플랜은 방학에 시작하지 않는다 — 방학 달이면 개강 달 1일로 미룬다 (민열님 12/28). 무료는 그대로. */
+export const quoteStart = (starts: string, plan: QuotePlan) => {
+  const p = starts.slice(0, 7);
+  return plan !== "FREE" && isVacationMonth(p) ? `${resumePeriod(p)}-01` : starts;
+};
+/**
+ * 선결제가 덮는 개월 수와 기간 — 청구(세금계산서)와 같은 규칙이다. 방학 달은 0원이라 방학 앞에서 자르고,
+ * 방학에 시작하는 묶음은 개강 달부터 센다. 12월 개시 3개월이면 12월 한 달분이다.
+ */
+export function quotePeriod(v: { starts_on: string; months: number }): { months: number; from: string; to: string } {
+  const p = v.starts_on.slice(0, 7);
+  const first = resumePeriod(p);
+  const months = Math.max(1, chargeableMonths(first, Math.max(1, v.months || 1)));
+  const from = first === p ? v.starts_on : `${first}-01`;
+  return { months, from, to: minTermTo(from, months) };
+}
+/** 견적서에 적는 방학 안내 — 달은 청구 규칙(VACATION)에서 나온다. "방학인 1·2월과 7·8월은 0원" */
+export const vacationNote = () => `방학인 ${vacationTerms().map((t) => `${t.months.join("·")}월`).join("과 ")}은 0원`;
+/** 다시 내기 시작하는 달 — resumeText("월분", "과 ") = "3월분과 9월분" */
+export const resumeText = (unit: string, joiner: string) => vacationTerms().map((t) => `${t.resume}${unit}`).join(joiner);
+
 /** 개시일 + n개월 - 1일 — n=1 이면 최소 이용기간 만료일, n 개월 선결제면 그 기간의 끝 */
 export function minTermTo(starts: string, months = 1): string {
   const [y, m, d] = starts.split("-").map(Number);
@@ -54,8 +77,8 @@ export const dotDate = (s: string) => { if (!s) return "—"; const [y, m, d] = 
 /** 견적서 합계 — 부가세를 켜면 입력 금액 + 10% */
 export const quoteVat = (v: { fee: number; vat: boolean }) => (v.vat ? Math.round(v.fee * 0.1) : 0);
 export const quoteTotal = (v: { fee: number; vat: boolean }) => v.fee + quoteVat(v);
-/** 이번에 결제할 금액 = 월 합계 × 개월 수 */
-export const quotePay = (v: { fee: number; vat: boolean; months: number }) => quoteTotal(v) * Math.max(1, v.months || 1);
+/** 이번에 결제할 금액 = 월 합계 × 실제로 받는 개월 수(방학 제외) */
+export const quotePay = (v: { fee: number; vat: boolean; months: number; starts_on: string }) => quoteTotal(v) * quotePeriod(v).months;
 export const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 /** 사업자번호 10자리를 000-00-00000 으로. 자리수가 다르면 그대로. */
 export const bizNo = (s: string) => { const d = s.replace(/\D/g, ""); return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}` : s; };

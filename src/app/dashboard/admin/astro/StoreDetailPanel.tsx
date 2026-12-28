@@ -16,7 +16,7 @@ import {
   type TaxInvoice,
   CAMPUSES,
   TAX_STATUS_LABEL,
-  VACATION_LABEL, isVacationMonth, resumePeriod,
+  isVacationMonth, resumePeriod, vacationLabel,
 } from "@/lib/draft/types";
 import { Button, Chip, Field, Input, PanelSection, Select, SlideOver, Stepper, Textarea, agoLabel, Skeleton, periodLocal, todayLocal } from "../_shared/ui";
 import { defaultMonthlyFee, feeHint } from "@/lib/draft/pricing";
@@ -217,7 +217,7 @@ export default function StoreDetailPanel({ row, invoice = null, actor, campusOpt
             {paid && o.pay_cycle !== "LUMP" && (
               <p className="text-[12px] text-gray-600 mt-1.5 flex items-center gap-1.5">
                 <IconCash size={13} className="text-gray-400" aria-hidden="true" />
-                이번 달 청구: {invoice ? <>{TAX_STATUS_LABEL[invoice.status]}{invoice.paid_at ? ` · 입금 ${invoice.paid_at.slice(5, 10).replace("-", "/")}` : ""} · {invoice.total.toLocaleString()}원</> : isVacationMonth(periodLocal()) ? <span className="font-semibold">0원 · {VACATION_LABEL}</span> : <span className="text-red-600 font-semibold">아직 청구 안 됨</span>}
+                이번 달 청구: {invoice ? <>{TAX_STATUS_LABEL[invoice.status]}{invoice.paid_at ? ` · 입금 ${invoice.paid_at.slice(5, 10).replace("-", "/")}` : ""} · {invoice.total.toLocaleString()}원</> : isVacationMonth(periodLocal()) ? <span className="font-semibold">0원 · {vacationLabel(periodLocal())}</span> : <span className="text-red-600 font-semibold">아직 청구 안 됨</span>}
                 {onGo && <button type="button" onClick={() => onGo("astro-billing")} className="text-navy font-medium hover:underline">월별 보기</button>}
               </p>
             )}
