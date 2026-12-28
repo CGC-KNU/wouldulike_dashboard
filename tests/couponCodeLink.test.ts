@@ -5,11 +5,11 @@ import { CODE_LINK_SOURCES, canLinkCode, couponCodeLink, couponCodeQrFileName } 
 test("쿠폰 코드 링크는 브릿지 + type=code + 코드(대문자) + 출처", () => {
   assert.equal(
     couponCodeLink("ig1216a", "code_link"),
-    "https://cgc-knu.github.io/wouldulike_deeplink/?type=code&id=IG1216A&src=code_link",
+    "https://link.wouldulike.kr/?type=code&id=IG1216A&src=code_link",
   );
   assert.equal(
     couponCodeLink(" KNUWINTER ", "code_qr"),
-    "https://cgc-knu.github.io/wouldulike_deeplink/?type=code&id=KNUWINTER&src=code_qr",
+    "https://link.wouldulike.kr/?type=code&id=KNUWINTER&src=code_qr",
   );
 });
 
