@@ -10,3 +10,5 @@ export interface Check { id: string; text: (s: Schedule) => string; article: str
 export const kdate = (s: string) => { const [y, m, d] = s.split("-"); return `${y}년 ${Number(m)}월 ${Number(d)}일`; };
 /** 약관 원문의 **굵게** 표시를 화면용으로 자른다 — 홀수 번째 조각이 굵은 글자. 원문은 고치지 않는다(해시가 달라진다). */
 export const boldParts = (s: string): string[] => s.split("**");
+/** 점주 안내문 — 입점 신청과 온보딩 완료 화면이 같은 파일을 연다. 약관을 올리면 PDF 와 terms 를 같이 바꾼다(다른 판에 동의한 매장에는 보이지 않는다). */
+export const OWNER_GUIDE = { href: "/join/wouldulike-owner-guide.pdf", name: "우주라이크_점주_안내문.pdf", terms: "wouldulike.partner.terms.v5" };

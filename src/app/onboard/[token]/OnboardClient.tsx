@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import ImageUploader from "@/components/ImageUploader";
-import { boldParts } from "@/lib/onboard/termsShape";
+import { OWNER_GUIDE, boldParts } from "@/lib/onboard/termsShape";
 import { BrandLockup, BrandStack } from "./Brand";
 import { Button, Field, Input, Notice, Spinner, Stepper, Textarea } from "@/app/dashboard/admin/_shared/ui";
 
@@ -309,10 +309,10 @@ export default function OnboardClient({ token }: { token: string }) {
         onNext={() => run(async () => {
           // 배송지는 완료 기록에만 남는 값이다 — 고쳤으면 다시 기록해야 실제로 바뀐다.
           // 원장은 append-only 라 수정도 한 줄로 남는다. 그게 맞다(무엇이 언제 바뀌었는지가 증거다).
-          const j = await post(`/api/onboard/${token}/complete`, { owner_name: d.owner_name, biz_no: d.biz_no, phone: d.phone, email: d.email, kit_address: d.kit_address, kit_ok: d.kit_ok, signature: d.signature, revision: editing === "kit", contract_url: d.contract_url }) as { guide_url?: string | null };
-          setEditing(null); patch({ step: 6 }); setMeta((m) => m ? { ...m, done: true } : m); (window as unknown as { __guide?: string | null }).__guide = j.guide_url ?? null; window.scrollTo({ top: 0 });
+          await post(`/api/onboard/${token}/complete`, { owner_name: d.owner_name, biz_no: d.biz_no, phone: d.phone, email: d.email, kit_address: d.kit_address, kit_ok: d.kit_ok, signature: d.signature, revision: editing === "kit", contract_url: d.contract_url });
+          setEditing(null); patch({ step: 6 }); setMeta((m) => m ? { ...m, done: true } : m); window.scrollTo({ top: 0 });
         }, "등록을 마무리하고 있습니다")} />}
-      {d.step === 6 && <Step6 d={d} s={s} token={token} revisit={Boolean(meta.already) && !meta.done} guide={(window as unknown as { __guide?: string | null }).__guide ?? null} onEdit={(what) => { setEditing(what); go(what === "benefit" ? 3 : 5); }} />}
+      {d.step === 6 && <Step6 d={d} s={s} token={token} revisit={Boolean(meta.already) && !meta.done} guide={meta.terms.version === OWNER_GUIDE.terms} onEdit={(what) => { setEditing(what); go(what === "benefit" ? 3 : 5); }} />}
     </Shell>
   );
 }
@@ -917,7 +917,7 @@ function Step5({ d, patch, s, onBack, onNext, busy, nextLabel }: { d: Draft; pat
   );
 }
 
-function Step6({ d, s, guide, onEdit, revisit, token }: { d: Draft; s: Meta["store"]; guide: string | null; onEdit: (what: "benefit" | "kit") => void; revisit?: boolean; token: string }) {
+function Step6({ d, s, guide, onEdit, revisit, token }: { d: Draft; s: Meta["store"]; guide: boolean; onEdit: (what: "benefit" | "kit") => void; revisit?: boolean; token: string }) {
   const stampRows = Object.entries(d.stamp_steps).filter(([, v]) => v.trim()).sort((a, b) => Number(a[0]) - Number(b[0]));
   const coupons = d.coupons.filter((c) => c.benefit.trim());
   return (
@@ -953,7 +953,7 @@ function Step6({ d, s, guide, onEdit, revisit, token }: { d: Draft; s: Meta["sto
 
       <div className="grid gap-2 max-w-xs mx-auto">
         {d.consent_at && <a className="block rounded-xl border border-gray-200 bg-white py-3 text-[13.5px] font-semibold text-gray-900" href={`/onboard/${token}/contract`} target="_blank" rel="noreferrer">계약서 사본 열기</a>}
-        {guide && <a className="block rounded-xl border border-gray-200 bg-white py-3 text-[13.5px] font-semibold text-gray-900" href={guide} target="_blank" rel="noreferrer">점주 안내문 받기</a>}
+        {guide && !revisit && <a className="block rounded-xl border border-gray-200 bg-white py-3 text-[13.5px] font-semibold text-gray-900" href={OWNER_GUIDE.href} download={OWNER_GUIDE.name}>점주 안내문 받기</a>}
         <a className="block rounded-xl bg-navy text-white py-3 text-[13.5px] font-semibold" href="/dashboard/owner">점주 대시보드 열기</a>
       </div>
       <div className="mt-6 max-w-xs mx-auto rounded-2xl border border-gray-200 bg-white p-3">
