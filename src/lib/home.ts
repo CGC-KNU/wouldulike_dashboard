@@ -7,19 +7,8 @@ import { add, diff, md, mon, type Item, type Road } from "./teamroad";
  * 못 읽은 것은 undefined 로 돌려준다. 0 은 정말 0 일 때만이다.
  */
 
-/** 담당 칸에 이 사람이 있는가 — 「준영」 · 「주준영」 · 「서지, 준영」 */
-export function ownedBy(owner: string | null | undefined, me: string): boolean {
-  if (!owner || !me) return false;
-  return owner.split(/[\s,./&+·]+/).some((w) => { const n = w.replace(/님$/, ""); return n === me || (n.length === me.length + 1 && n.endsWith(me)); });
-}
-
-const ridOf = (b: Blocker) => Number(b.id.split(":")[1]);
-/** 매장 할 일을 내 것과 담당 없는 것으로. 후보(lead)는 홈에 올리지 않는다 */
-export function splitTodos(blockers: Blocker[], stores: StoreRow[], me: string): { mine: Blocker[]; free: Blocker[] } {
-  const owner = new Map(stores.map((s) => [s.restaurant_id, s.ops?.sheet_owner?.trim() || ""]));
-  const real = blockers.filter((b) => b.kind !== "lead");
-  return { mine: real.filter((b) => ownedBy(owner.get(ridOf(b)), me)), free: real.filter((b) => !owner.get(ridOf(b))) };
-}
+/** 매장 할 일 — 세일즈팀이 함께 본다(1228, 매장마다 담당을 두지 않는다). 후보(lead)는 홈에 올리지 않는다 */
+export const storeTodos = (blockers: Blocker[]): Blocker[] => blockers.filter((b) => b.kind !== "lead");
 
 /** 내 차례 한 줄. rank 0 = 이번 주 안(지난 것 포함), 1 = 날짜를 정할 일, 2 = 그 뒤 */
 export interface Turn { x: Item; rank: 0 | 1 | 2; when: string; hot: boolean }
@@ -34,9 +23,10 @@ export function myTurns(road: Road, today: string): Turn[] {
 }
 
 /** 이름 뒤에 붙는 한마디. 로드맵을 못 읽었고 아는 일도 없으면 null — 일이 없다고 말하지 않는다 */
-export function headline(n: { now: number; ask: number; road: boolean }): string | null {
+export function headline(n: { now: number; ask: number; road: boolean; /** 팀이 함께 하는 매장 일 */ team?: number }): string | null {
   if (n.now) return `이번 주에 끝낼 일이 ${n.now}건입니다`;
   if (n.ask) return `날짜를 정할 일이 ${n.ask}건 있습니다`;
+  if (n.team) return `세일즈팀이 함께 할 매장 일이 ${n.team}건 있습니다`;
   return n.road ? "이번 주에 급한 일은 없습니다" : null;
 }
 

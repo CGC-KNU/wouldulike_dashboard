@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { billsToSend, campNow, headline, magLine, magPosts, monthUse, myTurns, notBilled, ownedBy, splitTodos, topUse, usualReach } from "../src/lib/home";
+import { billsToSend, campNow, headline, magLine, magPosts, monthUse, myTurns, notBilled, storeTodos, topUse, usualReach } from "../src/lib/home";
 import { sampleRoad } from "../src/lib/teamroadSample";
 import { dropLast, readLast, writeLast } from "../src/lib/lastValue";
 import type { Blocker } from "../src/lib/draft/blockers";
@@ -11,16 +11,8 @@ const store = (id: number, owner: string | null = null, more: Partial<StoreRow> 
 const use = (id: number, c: number, s: number, more: Partial<StoreMetric> = {}) => ({ restaurant_id: id, name: `매장${id}`, tier: null, is_affiliate: true, revisit_this_month: 0, loyal_total: 0, coupon_redeemed_this_month: c, stamp_earned_this_month: s, ...more }) as StoreMetric;
 const b = (id: string, kind: Blocker["kind"] = "money"): Blocker => ({ id, kind, rank: 1, name: id, why: "", action: { label: "", go: "" } });
 
-test("담당 — 성을 붙여 적어도, 둘이 적혀 있어도 찾고 남의 이름에 걸리지 않는다", () => {
-  for (const o of ["나라", "김나라", "다솜, 나라", "나라님", "다솜/김나라"]) assert.ok(ownedBy(o, "나라"), o);
-  for (const o of ["", null, undefined, "다솜", "나라사랑", "우리나라네"]) assert.ok(!ownedBy(o, "나라"), String(o));
-  assert.ok(!ownedBy("나라", ""));
-});
-
-test("매장 할 일 — 내 것과 담당 없는 것만, 후보는 빼고, 남의 것은 어디에도 넣지 않는다", () => {
-  const r = splitTodos([b("bill:1"), b("kit:2", "kit"), b("pay:3"), b("due:9", "lead")], [store(1, "나라"), store(2, " "), store(3, "다솜")], "나라");
-  assert.deepEqual(r.mine.map((x) => x.id), ["bill:1"]);
-  assert.deepEqual(r.free.map((x) => x.id), ["kit:2"]);
+test("매장 할 일 — 담당 칸과 상관없이 모두, 후보만 뺀다", () => {
+  assert.deepEqual(storeTodos([b("bill:1"), b("kit:2", "kit"), b("due:9", "lead")]).map((x) => x.id), ["bill:1", "kit:2"]);
 });
 
 test("내 차례 — 이번 주, 날짜 정할 일, 그 뒤 순서. 끝난 일과 남의 일은 없다", () => {
@@ -41,6 +33,8 @@ test("인사 한마디", () => {
   assert.equal(headline({ now: 2, ask: 1, road: true }), "이번 주에 끝낼 일이 2건입니다");
   assert.equal(headline({ now: 0, ask: 1, road: true }), "날짜를 정할 일이 1건 있습니다");
   assert.equal(headline({ now: 0, ask: 0, road: true }), "이번 주에 급한 일은 없습니다");
+  assert.equal(headline({ now: 0, ask: 0, road: true, team: 3 }), "세일즈팀이 함께 할 매장 일이 3건 있습니다");
+  assert.equal(headline({ now: 1, ask: 0, road: true, team: 3 }), "이번 주에 끝낼 일이 1건입니다", "내 일이 먼저");
   assert.equal(headline({ now: 0, ask: 0, road: false }), null); // 로드맵을 못 읽었으면 없다고 말하지 않는다
 });
 

@@ -5,6 +5,8 @@ import { STORE_OPS_EDITABLE, emptyStoreOps, type StoreOps } from "@/lib/draft/ty
 import { actorName, requireTool } from "@/lib/draft/guard";
 import { notifyAstro, notifyPartnerOps } from "@/lib/slack";
 import { isPreview } from "@/lib/draft/previewStores";
+import { doneNotes } from "@/lib/draft/doneLog";
+import { recordDone } from "@/lib/draft/doneRecord";
 import { readFailed, remoteGet, remoteSend } from "@/lib/draft/remote";
 
 /** 매장 운영 필드 조회·수정. 수정자와 시각을 반드시 같이 남긴다 (시트가 못 남기던 것). */
@@ -63,6 +65,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     const r = await remoteSend<{ ops: StoreOps }>("PATCH", `/api/astro/stores/${rid}/`, { ...body, updated_by: who });
     if (r.handled) {
       if (!r.ok) return NextResponse.json(r.data ?? { detail: "저장하지 못했습니다." }, { status: r.status });
+      await recordDone(rid, doneNotes(prev, r.data!.ops, body), who);
       if (!quiet) await notifyStoreChange(r.data!.ops, prev, body, who);
       return NextResponse.json({ ops: r.data!.ops, draft: false });
     }
@@ -71,6 +74,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const before = readDraft<StoreOps[]>(KEY, seedStoreOps).find((o) => String(o.id) === id) ?? null;
   const updated = patchDraftItem<StoreOps>(KEY, seedStoreOps, id, stamped);
   if (updated) {
+    await recordDone(rid, doneNotes(before, updated, body), who);
     if (!quiet) await notifyStoreChange(updated, before, body, who);
     return NextResponse.json({ ops: updated, draft: true });
   }
@@ -79,6 +83,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const list = readDraft<StoreOps[]>(KEY, seedStoreOps);
   const created: StoreOps = { ...emptyStoreOps(rid), ...stamped };
   writeDraft(KEY, [...list, created]);
+  await recordDone(rid, doneNotes(null, created, body), who);
   if (!quiet) await notifyStoreChange(created, null, body, who);
   return NextResponse.json({ ops: created, draft: true });
 }

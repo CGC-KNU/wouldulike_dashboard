@@ -6,11 +6,12 @@ import { BLOCKER_KIND_LABEL, type Blocker } from "@/lib/draft/blockers";
 import { groupTodos, runBulk, undoBulk, type BulkKind, type BulkResult, type DoneItem, type TodoStore } from "@/lib/draft/homeTodo";
 import { Button, Input, focusRing, periodLocal, todayLocal } from "./ui";
 import { useLast } from "./useLast";
+import DoneToday from "./DoneToday";
 
 /**
  * 매장 할 일(1224 민열님) — 종류로 묶고, 묶음을 열어 여러 곳을 골라 한 번에 처리하고, 되돌린다.
  * 무엇을 부르고 어떻게 되돌리는지는 lib/draft/homeTodo. 목록은 영업 홈 「지금 막힌 것」과 같은 계산(blockers)이다.
- * 두 곳에 산다(1228): 홈 「내 차례」에는 내가 맡은 매장만(`bare`), 영업 홈에는 전부(담당 없는 것 포함).
+ * 두 곳에 산다(1228): 세일즈팀 홈의 「내 차례」(`bare`)와 영업 홈. 목록은 같다 — 매장마다 담당을 두지 않고 함께 보며, 먼저 처리한 사람이 끝낸다.
  * 지난 값은 **개수만** 보여 준다 — 지난 목록을 보고 처리하면 이미 끝난 매장을 다시 누르게 된다.
  */
 
@@ -21,15 +22,13 @@ const BULK: Record<BulkKind, { title: string; done: string; sub: string; act: st
 type Key = BulkKind | "other";
 type Notice = { text: string; quietFail?: boolean; failed: BulkResult["failed"]; undo?: { kind: BulkKind; items: DoneItem[] } };
 
-export default function HomeTodo({ blockers, period, failed, user, actor, onChanged, onGo, bare = false, owners }: {
+export default function HomeTodo({ blockers, period, failed, user, actor, onChanged, onGo, bare = false }: {
   /** null = 아직 읽는 중이거나 못 읽음 */
   blockers: Blocker[] | null;
   /** 목록을 읽은 달 — 달이 바뀐 채로 누르면 지난달 목록으로 이번 달 입금을 찍게 된다 */
   period: string | null; failed: boolean; user: string; actor: string; onChanged: () => void; onGo: (t: string) => void;
   /** 홈 「내 차례」 안 — 제목과 빈 묶음을 그리지 않는다 */
   bare?: boolean;
-  /** 매장 → 담당. 있으면 줄마다 담당을 적는다(없는 곳은 「담당 없음」) */
-  owners?: Map<number, string>;
 }) {
   const [open, setOpen] = useState<Key | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -45,7 +44,7 @@ export default function HomeTodo({ blockers, period, failed, user, actor, onChan
     const left = (k: BulkKind) => g[k].filter((s) => !hidden.has(`${k}:${s.rid}`));
     return { pay: left("pay"), kit: left("kit"), other: g.other };
   }, [blockers, hidden]);
-  const count = useLast(user, bare ? "todo-mine" : "todo", { pay: blockers ? groups.pay.length : undefined, kit: blockers ? groups.kit.length : undefined, other: blockers ? groups.other.length : undefined }, { monthly: true });
+  const count = useLast(user, bare ? "todo-team" : "todo", { pay: blockers ? groups.pay.length : undefined, kit: blockers ? groups.kit.length : undefined, other: blockers ? groups.other.length : undefined }, { monthly: true });
   const ready = blockers !== null;
   const storeN = new Set([...groups.pay, ...groups.kit].map((s) => s.rid).concat(groups.other.map((b) => Number(b.id.split(":")[1])))).size;
   const total = groups.pay.length + groups.kit.length + groups.other.length;
@@ -77,9 +76,10 @@ export default function HomeTodo({ blockers, period, failed, user, actor, onChan
   }
 
   const keys = bare ? (["pay", "kit", "other"] as const).filter((k) => ready && groups[k].length > 0) : (["pay", "kit", ...((count.value.other ?? 0) > 0 ? ["other" as const] : [])] as Key[]);
-  if (bare && !keys.length && !busy && !notice) return null;
+  if (bare && !keys.length && !busy && !notice) return <DoneToday stamp={blockers} />;
   return (
-    <section aria-labelledby={bare ? undefined : "h-todo"} aria-label={bare ? "맡은 매장의 할 일" : undefined} className={bare ? "my-2" : "sat-glass rounded-[16px] p-4 mb-4"}>
+    <section aria-labelledby={bare ? undefined : "h-todo"} aria-label={bare ? "세일즈팀이 함께 할 매장 일" : undefined} className={bare ? "my-2" : "sat-glass rounded-[16px] p-4 mb-4"}>
+      {bare && <p className="mb-2 mt-3 text-[13.5px] text-gray-600"><b className="font-semibold text-gray-900">세일즈팀이 함께 할 매장 일</b> 먼저 처리한 사람이 끝냅니다.</p>}
       {!bare && <div className="flex items-baseline justify-between gap-3 mb-3">
         <h2 id="h-todo" className="text-[15px] font-bold text-gray-900 tracking-[-0.01em]">매장 할 일 묶음
           <span className="ml-2 text-[12px] font-medium text-gray-500">{ready ? (total ? `매장 ${storeN}곳 · ${total}건` : "모두 끝났습니다") : failed ? "읽지 못했습니다. 새로 고쳐 주세요" : count.stale.size ? "지난 값 · 새로 읽는 중" : "읽는 중…"}</span>
@@ -104,8 +104,8 @@ export default function HomeTodo({ blockers, period, failed, user, actor, onChan
               {on && (
                 <div id={`todo-${k}`} className="border-t border-black/[0.06]">
                   {k === "other"
-                    ? <OtherList items={groups.other} owners={owners} onGo={onGo} />
-                    : <PickList kind={k} owners={owners} stores={groups[k]} picked={picked} setPicked={setPicked} busy={Boolean(busy)} paidOn={paidOn} setPaidOn={setPaidOn} onRun={(s) => run(k, s)} />}
+                    ? <OtherList items={groups.other} onGo={onGo} />
+                    : <PickList kind={k} stores={groups[k]} picked={picked} setPicked={setPicked} busy={Boolean(busy)} paidOn={paidOn} setPaidOn={setPaidOn} onRun={(s) => run(k, s)} />}
                 </div>
               )}
             </div>
@@ -129,12 +129,13 @@ export default function HomeTodo({ blockers, period, failed, user, actor, onChan
           </div>
         )}
       </div>
+      <DoneToday stamp={blockers} />
     </section>
   );
 }
 
-function PickList({ kind, owners, stores, picked, setPicked, busy, paidOn, setPaidOn, onRun }: {
-  kind: BulkKind; owners?: Map<number, string>; stores: TodoStore[]; picked: Set<number>; setPicked: (s: Set<number>) => void; busy: boolean;
+function PickList({ kind, stores, picked, setPicked, busy, paidOn, setPaidOn, onRun }: {
+  kind: BulkKind; stores: TodoStore[]; picked: Set<number>; setPicked: (s: Set<number>) => void; busy: boolean;
   paidOn: string; setPaidOn: (v: string) => void; onRun: (s: TodoStore[]) => void;
 }) {
   const chosen = stores.filter((s) => picked.has(s.rid));
@@ -149,7 +150,7 @@ function PickList({ kind, owners, stores, picked, setPicked, busy, paidOn, setPa
             <label className="flex items-center gap-2.5 py-2 cursor-pointer text-[13px]">
               <input type="checkbox" checked={picked.has(s.rid)} disabled={busy} onChange={() => flip(s.rid)} className="w-4 h-4 shrink-0 accent-[#4B48D6]" />
               <span className="min-w-0 truncate font-medium text-gray-900">{s.name}</span>
-              <span className="ml-auto shrink-0 text-[11.5px] text-gray-500">{[s.campus, owners && (owners.get(s.rid) || "담당 없음")].filter(Boolean).join(", ")}</span>
+              <span className="ml-auto shrink-0 text-[11.5px] text-gray-500">{s.campus}</span>
             </label>
           </li>
         ))}
@@ -167,12 +168,12 @@ function PickList({ kind, owners, stores, picked, setPicked, busy, paidOn, setPa
   );
 }
 
-function OtherList({ items, owners, onGo }: { items: Blocker[]; owners?: Map<number, string>; onGo: (t: string) => void }) {
+function OtherList({ items, onGo }: { items: Blocker[]; onGo: (t: string) => void }) {
   return (
     <ul className="max-h-[19rem] overflow-y-auto px-4 divide-y divide-black/[0.05]">
       {items.map((b) => (
         <li key={b.id} className="py-2 flex items-start gap-2 text-[13px]">
-          <span className="min-w-0"><span className="font-medium text-gray-900">{b.name}</span><span className="ml-1.5 text-[11.5px] text-gray-500">{BLOCKER_KIND_LABEL[b.kind]}{owners && `, ${owners.get(Number(b.id.split(":")[1])) || "담당 없음"}`}</span><span className="block text-[12px] text-gray-600">{b.why}</span></span>
+          <span className="min-w-0"><span className="font-medium text-gray-900">{b.name}</span><span className="ml-1.5 text-[11.5px] text-gray-500">{BLOCKER_KIND_LABEL[b.kind]}</span><span className="block text-[12px] text-gray-600">{b.why}</span></span>
           <button type="button" onClick={() => onGo(b.action.go)} className={`ml-auto shrink-0 inline-flex items-center gap-0.5 text-[12px] font-semibold text-navy hover:underline rounded ${focusRing}`}>{b.action.label}<IconArrowRight size={13} aria-hidden="true" /></button>
         </li>
       ))}

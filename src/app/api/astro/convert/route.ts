@@ -102,7 +102,6 @@ export async function POST(req: NextRequest) {
       district: base?.district ?? lead.district,
       owner_name: base?.owner_name ?? lead.owner_name,
       owner_phone: base?.owner_phone ?? lead.contact ?? lead.phone,
-      sheet_owner: base?.sheet_owner ?? lead.owner,
       memo: base?.memo ?? (lead.proposed_plan ? `제안 플랜: ${lead.proposed_plan}` : null),
       updated_by: updated_by ?? "convert",
     });
@@ -124,7 +123,6 @@ export async function POST(req: NextRequest) {
     district: base.district ?? lead.district,
     owner_name: base.owner_name ?? lead.owner_name,
     owner_phone: base.owner_phone ?? lead.contact ?? lead.phone,
-    sheet_owner: base.sheet_owner ?? lead.owner,
     memo: base.memo ?? (lead.proposed_plan ? `제안 플랜: ${lead.proposed_plan}` : null),
     updated_at: now,
     updated_by: updated_by ?? "convert",

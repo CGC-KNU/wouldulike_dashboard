@@ -176,7 +176,7 @@ export default function StoreDetailPanel({ row, invoice = null, actor, campusOpt
       open
       onClose={closeGuarded}
       title={row.name}
-      subtitle={[o.campus ?? "경북대", o.map_name && o.map_name !== row.name ? `지도 표기 ${o.map_name}` : null, `매장 ID ${id}`, o.sheet_owner && `담당 ${o.sheet_owner}`].filter(Boolean).join(" · ")}
+      subtitle={[o.campus ?? "경북대", o.map_name && o.map_name !== row.name ? `지도 표기 ${o.map_name}` : null, `매장 ID ${id}`].filter(Boolean).join(" · ")}
       badge={row.tier ? <Chip tone={row.tier === "BOOST" ? "amber" : row.tier === "CONTENT" ? "navy" : "gray"}>{row.tier === "CONTENT" ? "Premium" : row.tier === "BOOST" ? "Boost" : "무료"}</Chip> : <Chip tone="gray">플랜 미지정</Chip>}
       width="lg"
       footer={
@@ -305,7 +305,6 @@ export default function StoreDetailPanel({ row, invoice = null, actor, campusOpt
           </Field>
           <Cell label={<L src="ops">개시일</L>} hint="이 날부터 최소 이용기간 1개월" value={o.contract_started_on} onCommit={set("contract_started_on")} placeholder="2026-10-01" />
           <Cell label={<L src="ops">종료일</L>} hint="해지했을 때만 적습니다. 계약은 기간의 정함이 없습니다" value={o.contract_ends_on} onCommit={set("contract_ends_on")} placeholder="해지 시에만" />
-          <Cell label={<L src="ops">담당자</L>} value={o.sheet_owner} onCommit={set("sheet_owner")} placeholder="준영" />
           <Cell label={<L src="ops">계약서 원본 보관</L>} value={o.contract_original} onCommit={set("contract_original")} placeholder="예: 사무실 파일함 / 드라이브" />
         </div>
       </PanelSection>

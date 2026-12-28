@@ -27,7 +27,6 @@ export default function AstroHome({ user, actor, onGo }: { user: string; actor: 
   const desk = usePartnerDesk();
   const [tick, setTick] = useState(0);
   const changed = () => { desk.reload(); setTick((n) => n + 1); };
-  const owners = useMemo(() => new Map((desk.stores ?? []).map((s) => [s.restaurant_id, s.ops?.sheet_owner?.trim() ?? ""])), [desk.stores]);
   const [stores, setStores] = useState<StoreRow[] | null>(null);
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [acts, setActs] = useState<Activity[] | null>(null);
@@ -120,7 +119,7 @@ export default function AstroHome({ user, actor, onGo }: { user: string; actor: 
 
       <MonthlySnapshot />
 
-      <HomeTodo blockers={desk.blockers} period={desk.period} failed={desk.failed} user={user} actor={actor} owners={owners} onChanged={changed} onGo={onGo} />
+      <HomeTodo blockers={desk.blockers} period={desk.period} failed={desk.failed} user={user} actor={actor} onChanged={changed} onGo={onGo} />
 
       {/* ── 지금 막힌 것 (애딧 Pitchr '오늘 끝내야 할 일' 차용, 민열님 0914)
              숫자만 보여 주면 "그래서 뭘 하지"가 남는다. 무엇이 없어서 안 굴러가는지 한 줄과 버튼 하나. */}
