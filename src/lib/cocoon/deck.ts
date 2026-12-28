@@ -10,15 +10,18 @@
 export const W = 1080;
 export const H = 1440;
 
-export type Kind = "표지" | "장소" | "쿠폰 코드" | "메뉴" | "공지 내용" | "마무리";
+export type Kind = "표지" | "혜택" | "장소" | "쿠폰 코드" | "메뉴" | "공지 내용" | "마무리";
 export type DeckType = "camp" | "pop" | "shop" | "month" | "notice";
-export const TYPE_LABEL: Record<DeckType, string> = { camp: "캠페인", pop: "혜택 (팝업, 세일)", shop: "매장 소개", month: "이달의 쿠폰", notice: "공지" };
+export const TYPE_LABEL: Record<DeckType, string> = { camp: "캠페인", pop: "팝업과 세일", shop: "매장 소개", month: "이달의 쿠폰", notice: "공지" };
 
 /** 카드에 놓인 사진 — 원본은 deck.photos 에 하나만 두고 자리만 적는다 */
 export interface Placed { key: string; z: number; x: number; y: number; own?: boolean; auto?: boolean }
 export interface PhotoData { d: string; w: number; h: number }
 export interface Box { x: number; y: number; w: number; h: number }
 export interface LabelTag { t: string; s: "연한" | "진한" | "말풍선"; x: number; y: number }
+
+/** 허브에서 온 혜택 — 카드에는 안 그리고 만드는 화면에만 보여 준다 */
+export interface Source { id: number; title: string; url: string; from: string; until: string; period: string; who: string; /** 줄여서 넣었을 때만 원래 내용 */ full: string; check: "사람 검수" | "자동 검증" }
 
 export interface Card {
   id: string;
@@ -34,6 +37,9 @@ export interface Card {
   g1?: string; g2?: string; body?: string; labels?: LabelTag[];
   /** 세틀라이트 매장 번호 — 등록 사진을 읽을 때만 쓴다 */
   rid?: number | null;
+  /** 혜택 카드 — 크게 보일 값(74%, 1+1)과 대상 */
+  big?: string; who?: string;
+  src?: Source;
 }
 
 export interface Deck {
@@ -55,10 +61,11 @@ export interface Deck {
   from?: string;
 }
 
-export type TextKey = "chip" | "side" | "t1" | "t2" | "credit" | "name" | "school" | "addr" | "date" | "hours" | "a" | "b" | "c" | "g1" | "g2" | "body";
+export type TextKey = "chip" | "side" | "t1" | "t2" | "credit" | "name" | "school" | "addr" | "date" | "hours" | "a" | "b" | "c" | "g1" | "g2" | "body" | "big" | "who";
 export const FIELDS: Record<Kind, { k: TextKey; label: string; area?: boolean; ph?: string }[]> = {
-  표지: [{ k: "chip", label: "칩" }, { k: "side", label: "칩 옆 글" }, { k: "t1", label: "제목 첫 줄", ph: "예: 올 한 해 마무리는 여기서!" }, { k: "t2", label: "제목 둘째 줄", ph: "예: [연말 모이기 좋은 맛집]" }, { k: "credit", label: "사진 출처" }],
-  장소: [{ k: "name", label: "이름" }, { k: "school", label: "학교" }, { k: "addr", label: "주소나 장소" }, { k: "date", label: "기간" }, { k: "hours", label: "영업시간" }, { k: "credit", label: "사진 출처" }],
+  표지: [{ k: "chip", label: "칩" }, { k: "side", label: "칩 옆 글" }, { k: "t1", label: "제목 첫 줄", ph: "예: 올 한 해 마무리는 여기서!" }, { k: "t2", label: "제목 둘째 줄", ph: "예: [연말 모이기 좋은 맛집]" }, { k: "body", label: "목록 (사진이 없을 때만 보임)", area: true }, { k: "credit", label: "사진 출처" }],
+  혜택: [{ k: "chip", label: "칩" }, { k: "big", label: "크게 보일 값", ph: "예: 50%" }, { k: "t1", label: "제목" }, { k: "body", label: "혜택 내용", area: true }, { k: "date", label: "기간" }, { k: "addr", label: "장소" }, { k: "c", label: "조건" }, { k: "who", label: "대상" }, { k: "credit", label: "사진 출처" }],
+  장소: [{ k: "name", label: "이름" }, { k: "school", label: "학교" }, { k: "addr", label: "주소나 장소" }, { k: "date", label: "기간" }, { k: "hours", label: "영업시간" }, { k: "body", label: "가게 소개 (캡션에만 들어감)", area: true }, { k: "credit", label: "사진 출처" }],
   "쿠폰 코드": [{ k: "t1", label: "제목 첫 줄" }, { k: "t2", label: "제목 둘째 줄" }, { k: "a", label: "티켓 윗줄" }, { k: "b", label: "쿠폰 코드" }, { k: "c", label: "기간" }, { k: "g1", label: "안내 첫 줄" }, { k: "g2", label: "안내 둘째 줄" }],
   메뉴: [{ k: "name", label: "메뉴 이름" }, { k: "g1", label: "설명 첫 줄" }, { k: "g2", label: "설명 둘째 줄" }, { k: "credit", label: "사진 출처" }],
   "공지 내용": [{ k: "chip", label: "칩" }, { k: "t1", label: "제목" }, { k: "body", label: "내용", area: true }],
@@ -71,6 +78,8 @@ const base = (k: Kind): Card => ({ id: nid(), k, photo: null, in2: null });
 
 export const cover = (o: Partial<Card> = {}): Card => ({ ...base("표지"), chip: "기획전", side: "", t1: "", t2: "", credit: "", box: { x: 691, y: 570, w: 324, h: 340 }, ...o });
 export const place = (o: Partial<Card> = {}): Card => ({ ...base("장소"), name: "", school: "", addr: "", date: "", hours: "", credit: "", tk: true, a: "", b: "", c: "", tx: 800, ty: 380, r: 8, box: { x: 82, y: 726, w: 336, h: 346 }, ...o });
+export const DARK = "#1B1464";
+export const benefit = (o: Partial<Card> = {}): Card => ({ ...base("혜택"), chip: "혜택", big: "", t1: "", body: "", date: "", addr: "", c: "", who: "", credit: "", bg: DARK, ...o });
 export const codeCard = (o: Partial<Card> = {}): Card => ({ ...base("쿠폰 코드"), t1: "방금 본 장소", t2: "혜택 받아가세요", a: "쿠폰 코드", b: "", c: "", tx: 540, ty: 730, r: -6.2, g1: "[‘우주라이크’] 앱에 이 코드를 입력하면", g2: "참여 매장 쿠폰을 받을 수 있어요", ...o });
 export const closing = (o: Partial<Card> = {}): Card => ({ ...base("마무리"), g1: "팔로우하고 더 많은 혜택 받아가세요 :)", g2: "", ...o });
 export const menu = (o: Partial<Card> = {}): Card => ({ ...base("메뉴"), name: "", g1: "", g2: "", credit: "", labels: [], box: { x: 82, y: 726, w: 336, h: 346 }, ...o });
@@ -85,7 +94,7 @@ export const emptyDeck = (type: DeckType, cards: Card[], o: Partial<Deck> = {}):
 
 export const PRESET: Record<DeckType, () => Deck> = {
   camp: () => emptyDeck("camp", [cover({ side: "쿠폰 혜택" }), place(), place(ticketSpot(1)), codeCard()]),
-  pop: () => emptyDeck("pop", [cover({ chip: "혜택", side: "팝업 모음" }), place({ tk: false }), place({ tk: false }), closing()]),
+  pop: () => emptyDeck("pop", [cover({ chip: "혜택", side: "팝업 모음", bg: DARK }), benefit(), benefit(), closing({ bg: DARK })]),
   shop: () => emptyDeck("shop", [cover({ chip: "" }), menu(), menu(), place({ tk: false }), closing({ g1: "가 보고 싶은 친구에게 공유해 주세요 :)" })]),
   month: () => emptyDeck("month", [cover({ chip: "이달의 쿠폰" }), place(), place(ticketSpot(1)), closing({ g1: "우주라이크 앱에서", g2: "이번 달 쿠폰을 받아가세요" })]),
   notice: () => emptyDeck("notice", [cover({ chip: "공지", side: "우주라이크", bg: "#1B1464" }), noteCard(), noteCard({ chip: "해야 할 일" }), closing({ g1: "궁금한 점은 DM으로 편하게 물어봐 주세요", bg: "#1B1464" })]),
@@ -159,16 +168,17 @@ export function syncPhotos(d: Deck): { deck: Deck; changed: number[] } {
 /* ─────────────── 점검 ─────────────── */
 
 const BANNED = /[·–—]/;
-const texts = (c: Card) => [c.chip, c.side, c.t1, c.t2, c.credit, c.name, c.school, c.addr, c.date, c.hours, c.g1, c.g2, c.body, ...(c.tk || c.k === "쿠폰 코드" ? [c.a, c.b, c.c] : []), ...(c.labels ?? []).map((l) => l.t)];
+const texts = (c: Card) => [c.big, c.who, ...(c.k === "혜택" ? [c.c] : []), c.chip, c.side, c.t1, c.t2, c.credit, c.name, c.school, c.addr, c.date, c.hours, c.g1, c.g2, c.body, ...(c.tk || c.k === "쿠폰 코드" ? [c.a, c.b, c.c] : []), ...(c.labels ?? []).map((l) => l.t)];
 const blank = (s?: string) => !(s ?? "").replace(/[[\]]/g, "").trim();
 
-/** 비어 있어 내보낼 수 없는 칸 — 카드 번호는 1부터, 캡션은 0 */
-export function missing(d: Deck): { n: number; what: string }[] {
+/** 비어 있거나 기간이 지나 내보낼 수 없는 칸 — 카드 번호는 1부터, 캡션은 0. today = YYYY-MM-DD(KST) */
+export function missing(d: Deck, today = ""): { n: number; what: string }[] {
   const out: { n: number; what: string }[] = [];
   d.cards.forEach((c, i) => {
     const add = (what: string) => out.push({ n: i + 1, what });
     if (!c.photo && !c.bg) add("사진");
     if (c.k === "표지" && blank(c.t1) && blank(c.t2)) add("제목");
+    if (c.k === "혜택") { if (blank(c.t1)) add("제목"); if (blank(c.body) && blank(c.big)) add("혜택 내용"); if (today && c.src?.until && c.src.until < today) add("기간이 지난 혜택"); }
     if (c.k === "장소") {
       if (blank(c.name)) add("이름");
       if (blank(c.addr)) add("주소");
@@ -190,6 +200,8 @@ export function banned(d: Deck): string[] {
 
 /* ─────────────── 작업 파일 ─────────────── */
 
+/** 눌러서 열 수 있는 주소만 — javascript: 같은 것은 버린다 */
+export const webUrl = (v: unknown) => (typeof v === "string" && /^https?:\/\//i.test(v) ? v : "");
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const HEX = /^#[0-9a-f]{6}$/i;
 const IMG = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -202,7 +214,7 @@ export const photoKey = (s: string) => {
 export const TEXT_MAX = 2000;
 /** 인스타 한 게시물 상한. 매장이 많은 캠페인은 처음부터 넘을 수 있어 파일을 읽을 때는 막지 않는다 */
 export const CARD_MAX = 20;
-const STR: TextKey[] = ["chip", "side", "t1", "t2", "credit", "name", "school", "addr", "date", "hours", "a", "b", "c", "g1", "g2", "body"];
+const STR: TextKey[] = ["chip", "side", "t1", "t2", "credit", "name", "school", "addr", "date", "hours", "a", "b", "c", "g1", "g2", "body", "big", "who"];
 
 /**
  * 저장한 작업 파일을 읽는다 — Cocoon v4 와 그 앞 단독 화면(v1~v3)의 파일 둘 다. 모르는 칸은 버리고, 모양이 다르면 null.
@@ -234,6 +246,11 @@ export async function parseWork(raw: unknown, measure: (d: string) => Promise<{ 
     if (typeof rc.tk === "boolean") c.tk = rc.tk;
     for (const f of ["tx", "ty", "r"] as const) if (isNum(rc[f])) c[f] = rc[f] as number;
     if (isNum(rc.rid)) c.rid = rc.rid;
+    const sr = rc.src as Source | undefined;
+    if (sr && typeof sr === "object" && isNum(sr.id)) {
+      const t = (v: unknown) => (typeof v === "string" ? v.slice(0, TEXT_MAX) : "");
+      c.src = { id: sr.id, title: t(sr.title), url: webUrl(sr.url), from: t(sr.from), until: t(sr.until), period: t(sr.period), who: t(sr.who), full: t(sr.full), check: sr.check === "사람 검수" ? "사람 검수" : "자동 검증" };
+    }
     const b = rc.box as Box | undefined;
     if (b && [b.x, b.y, b.w, b.h].every(isNum) && b.w > 0 && b.h > 0) c.box = { x: b.x, y: b.y, w: b.w, h: b.h };
     if (Array.isArray(rc.labels)) c.labels = (rc.labels as LabelTag[]).filter((l) => l && typeof l.t === "string" && isNum(l.x) && isNum(l.y)).map((l) => ({ t: l.t.slice(0, TEXT_MAX), s: l.s === "진한" || l.s === "말풍선" ? l.s : "연한", x: l.x, y: l.y }));
