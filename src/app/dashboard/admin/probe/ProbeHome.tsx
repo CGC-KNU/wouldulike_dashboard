@@ -8,6 +8,9 @@ import type { QualityIssue, StoreActivity, StoreMetric, StoreReport } from "@/li
 import { Button, Card, Chip, Notice, PageHeader, Skeleton, todayLocal } from "../_shared/ui";
 import { fetchJson } from "../_shared/fetchJson";
 import { FlowTag, Unknown, md, missingAppWarnNow, openDateOf, ownerOf, weekdayOf } from "./kit";
+import HomeGoals from "../_shared/HomeGoals";
+import type { StoreRow, TaxInvoice } from "@/lib/draft/types";
+import { periodLocal } from "../_shared/ui";
 import { flowOf, type Flow } from "@/lib/bigquery/liveShape";
 
 /**
@@ -31,8 +34,17 @@ interface Task { icon: ReactNode; title: string; n?: number; status?: ReactNode;
 const R_LABEL = { scheduled: "예정", drawn: "추첨 완료", held: "보류", skipped: "미운용" } as const;
 const R_TONE = { scheduled: "navy", drawn: "green", held: "red", skipped: "gray" } as const;
 
-export default function ProbeHome({ onGo }: { onGo: (tab: string) => void }) {
-  const [ov, setOv] = useState<{ stores?: StoreMetric[] } | null>(null);
+export default function ProbeHome({ user, onGo }: { user: string; onGo: (tab: string) => void }) {
+  /** 목표 막대와 이번 달 입금(1228 메인에서 옮김) — undefined 는 읽는 중, null 은 못 읽음 */
+  const [goalStores, setGoalStores] = useState<StoreRow[] | null | undefined>(undefined);
+  const [paidNow, setPaidNow] = useState<number | null | undefined>(undefined);
+  useEffect(() => {
+    // 매장 원본이나 청구를 못 읽으면 서버가 200 에 빈 목록 · 임시 목록을 준다 — 0 이 아니라 못 읽은 것이다
+    const s = fetchJson<{ stores?: StoreRow[]; restaurants_source?: string }>("/api/astro/stores");
+    s.then((d) => setGoalStores(d?.restaurants_source === "unavailable" ? null : d?.stores ?? null));
+    Promise.all([s, fetchJson<{ invoices?: TaxInvoice[]; draft?: boolean }>(`/api/astro/invoices?period=${periodLocal()}`)]).then(([st, d]) => setPaidNow(d?.invoices && (!d.draft || st?.restaurants_source === "preview-snapshot") ? d.invoices.filter((i) => !["CANCELED", "REJECTED"].includes(i.status) && i.paid_at).reduce((a, i) => a + (i.total ?? 0), 0) : null));
+  }, []);
+  const [ov, setOv] = useState<{ stores?: StoreMetric[]; stores_unreadable?: boolean } | null>(null);
   const [q, setQ] = useState<{ issues?: QualityIssue[]; backend_reachable?: boolean } | null>(null);
   const [app, setApp] = useState<{ groups?: { metrics: { key: string; value: number | null; unit?: string }[] }[] } | null>(null);
   const [ins, setIns] = useState<{ insights?: { store: string; due?: boolean; sent_report: { id: string } | null }[]; papillon_reachable?: boolean } | null>(null);
@@ -206,11 +218,19 @@ export default function ProbeHome({ onGo }: { onGo: (tab: string) => void }) {
         )}
       </Card>
 
+      <section aria-label="목표" className="mb-4">
+        <HomeGoals user={user} stores={goalStores} metrics={!ov ? undefined : ov.stores_unreadable ? null : ov.stores ?? null} users={!app ? undefined : metric("signups_total")?.value ?? null} onGo={onGo} />
+      </section>
+
       <div className="flex flex-wrap gap-2" aria-label="지표 한 줄">
         {nowUsers !== null && stat("지금 앱을 쓰는 사람", `${nowUsers.toLocaleString()}명`, "probe-live")}
         {stat("주간 활성(WAU)", val(wau, "명"), "probe-app?grp=usage", wauTag)}
         {stat("이번 달 쿠폰 사용", storesRead ? `${couponStore.toLocaleString()}건` : null, "probe-metrics", couponTag)}
         {stat("조용한 유료 매장", storesRead ? `${silentPaid}곳` : null, "probe-metrics?scope=silent")}
+        {stat("쿠폰 전환율", val(metric("coupon_rate"), "%"), "probe-app?grp=funnel")}
+        {stat("첫 주 재방문", val(metric("retention_w1"), "%"), "probe-app?grp=usage")}
+        {stat("앱에서 매장까지", val(metric("open_to_store"), "%"), "probe-app?grp=funnel")}
+        {stat("이번 달 입금", paidNow == null ? null : `${paidNow.toLocaleString()}원`, "astro-billing")}
         {stat("7일 안 만료 쿠폰", val(expiring, "장"), "probe-app?grp=funnel")}
       </div>
     </>
