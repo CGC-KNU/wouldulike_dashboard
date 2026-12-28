@@ -1,5 +1,6 @@
 import { campaignCodes } from "@/lib/coupons/campaignPrefill";
 import { campusOf, matchSat, type BoardCampaign, type BoardStore, type SatStore } from "@/app/dashboard/admin/campaign/campaignApi";
+import { tidy, titled } from "./auto";
 import { codeCard, cover, emptyDeck, place, ticketSpot, type Deck } from "./deck";
 
 /**
@@ -7,7 +8,7 @@ import { codeCard, cover, emptyDeck, place, ticketSpot, type Deck } from "./deck
  * 못 찾은 값은 지어내지 않고 빈칸으로 둔다 — 화면이 「채울 것」으로 알린다.
  */
 
-export interface CodeRow { code: string; state: "open" | "scheduled" | "closed"; wallet: string; title: string }
+export interface CodeRow { code: string; state: "open" | "scheduled" | "closed"; wallet: string; title: string; start_at?: string | null; end_at?: string | null }
 
 /** 「연말」 → 「연말 기획전」. 이미 기획전 · 캠페인 · 이벤트로 끝나면 그대로 */
 export const eventName = (name: string) => {
@@ -15,12 +16,23 @@ export const eventName = (name: string) => {
   return !n || /(기획전|캠페인|이벤트|페스티벌|축제)$/.test(n) ? n : `${n} 기획전`;
 };
 
+/**
+ * 이름이 똑같은 코드가 없으면 이름을 품고 캠페인 기간 내내 쓸 수 있는 특별쿠폰을 찾는다 — 실제 연말 코드 이름은 「[연말 캠페인 쿠폰]」이었다(1228).
+ * 후보가 둘 이상이면 고르지 않는다.
+ */
+function looseCode(c: Pick<BoardCampaign, "name" | "start" | "end">, open: CodeRow[]): string {
+  const n = c.name.replace(/\s/g, "");
+  if (n.length < 2 || !c.start || !c.end) return "";
+  const hit = open.filter((x) => x.wallet === "special" && x.title.replace(/\s/g, "").includes(n) && x.start_at && x.end_at && x.start_at.slice(0, 10) <= c.start && x.end_at.slice(0, 10) >= c.end);
+  return hit.length === 1 ? hit[0].code : "";
+}
 /** 이 캠페인 코드 — 열린 것, 시작 전 순. 닫힌 코드는 넣지 않는다(지난번 같은 이름 캠페인의 코드가 섞인다). 앱은 대소문자를 가리지 않아 아윤 카드처럼 소문자로 쓴다 */
-export function codeFor(c: Pick<BoardCampaign, "name">, codes: CodeRow[] | null, titleMax: number): string {
+export function codeFor(c: Pick<BoardCampaign, "name" | "start" | "end">, codes: CodeRow[] | null, titleMax: number): string {
   if (!codes) return "";
   const rank = { open: 0, scheduled: 1, closed: 2 };
-  const mine = campaignCodes(codes.filter((x) => x.state !== "closed"), c, titleMax).sort((a, b) => rank[a.state] - rank[b.state]);
-  return mine[0]?.code.toLowerCase() ?? "";
+  const open = codes.filter((x) => x.state !== "closed");
+  const mine = campaignCodes(open, c, titleMax).sort((a, b) => rank[a.state] - rank[b.state]);
+  return (mine[0]?.code ?? looseCode(c, open)).toLowerCase();
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -41,7 +53,7 @@ export function safeBoard(raw: unknown): { campaigns: BoardCampaign[]; stores: B
 }
 
 export function deckFromCampaign(c: BoardCampaign, boardStores: BoardStore[], sat: SatStore[], code: string): { deck: Deck; unmatched: string[] } {
-  const ev = eventName(str(c.name));
+  const cn = tidy(str(c.name)), ev = eventName(cn);
   const stores = c.links.flatMap((l) => {
     const s = boardStores.find((x) => x.id === l.storeId && !x.deleted);
     return s ? [{ s, l }] : [];
@@ -50,13 +62,13 @@ export function deckFromCampaign(c: BoardCampaign, boardStores: BoardStore[], sa
   const cards = stores.map(({ s, l }, i) => {
     const hit = matchSat(s, sat);
     if (!hit) unmatched.push(str(s.name));
-    return place({ name: str(s.name), school: s.area ? campusOf(s) : "", addr: str(s.location), a: ev ? `${ev} 쿠폰` : "쿠폰", b: str(l.coupon), c: str(l.conditions), rid: hit?.restaurant_id ?? null, ...ticketSpot(i) });
+    return place({ name: tidy(str(s.name)), school: s.area ? campusOf(s) : "", addr: tidy(s.location), a: ev ? `${ev} 쿠폰` : "쿠폰", b: tidy(l.coupon), c: tidy(l.conditions), rid: hit?.restaurant_id ?? null, ...ticketSpot(i) });
   });
   const period = c.start && c.end ? `${c.start} ~ ${c.end}` : "";
   const deck = emptyDeck("camp", [
-    cover({ side: ev ? `${str(c.name)} 쿠폰 혜택` : "쿠폰 혜택" }),
+    cover({ side: ev ? `${cn} 쿠폰 혜택` : "쿠폰 혜택" }),
     ...(cards.length ? cards : [place()]),
     codeCard({ a: ev ? `${ev} 쿠폰 코드` : "쿠폰 코드", b: code, c: period }),
-  ], { name: ev, from: str(c.name) });
-  return { deck, unmatched };
+  ], { name: ev, from: cn, topic: cn ? `${cn} ${/학기|방학|시험/.test(c.name) ? "약속" : "모임"}` : "" });
+  return { deck: titled(deck), unmatched };
 }

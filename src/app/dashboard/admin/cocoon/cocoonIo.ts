@@ -1,5 +1,7 @@
 import { loadImage } from "@/lib/cocoon/draw";
-import { photoKey, type Deck, type PhotoData } from "@/lib/cocoon/deck";
+import { H, W, photoKey, type Deck, type PhotoData } from "@/lib/cocoon/deck";
+import type { StoreInfo } from "@/lib/cocoon/auto";
+import { campusOf } from "../campaign/campaignApi";
 
 /** Cocoon 이 브라우저 · 서버와 주고받는 것 (1223). 서버는 읽기만 한다 — 이 파일에 쓰기 요청은 없다. */
 
@@ -19,14 +21,35 @@ export async function readPhoto(f: Blob, name = ""): Promise<{ key: string; phot
 }
 
 const proxied = (u: string) => `/api/bannerlab/image-proxy?url=${encodeURIComponent(u)}`;
-/** 세틀라이트에 등록된 매장 사진(최대 5장). S3 가 다른 주소에서 그리는 걸 막아 중계 주소로 준다 */
-export async function storePhotos(rid: number): Promise<string[]> {
+const infos = new Map<number, Promise<StoreInfo>>();
+/** 세틀라이트 매장 상세에서 카드에 쓰는 칸만 추린다 — 나머지 칸(PIN 등)은 여기서 버린다. 사진은 S3 가 다른 주소에서 그리는 걸 막아 중계 주소로 준다 */
+export function storeInfo(rid: number): Promise<StoreInfo> {
+  const had = infos.get(rid);
+  if (had) return had;
+  const p = readStore(rid);
+  infos.set(rid, p);
+  p.catch(() => infos.delete(rid)); // 실패는 다음에 다시 읽는다
+  return p;
+}
+async function readStore(rid: number): Promise<StoreInfo> {
   const res = await fetch(`/api/dashboard/restaurant?rid=${rid}`, { cache: "no-store" }).catch(() => null);
   if (!res) throw new Error("연결을 확인해 주세요.");
-  if (res.status === 401 || res.status === 403) throw new Error("이 계정으로는 등록 사진을 볼 수 없습니다. 사진을 직접 올려 주세요.");
-  const j = (await res.json().catch(() => null)) as { s3_image_urls?: unknown } | null;
-  if (!res.ok || !j) throw new Error("등록 사진을 불러오지 못했습니다.");
-  return (Array.isArray(j.s3_image_urls) ? j.s3_image_urls : []).filter((u): u is string => typeof u === "string" && u.startsWith("https://")).map(proxied);
+  if (res.status === 401 || res.status === 403) throw new Error("이 계정으로는 매장 정보를 볼 수 없습니다. 직접 적고 사진을 올려 주세요.");
+  const j = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!res.ok || !j) throw new Error("매장 정보를 불러오지 못했습니다.");
+  const t = (k: string) => (typeof j[k] === "string" ? (j[k] as string).trim() : "");
+  return {
+    rid, name: t("name"), address: t("address"), description: t("description"), menu: t("main_menu"), campus: t("campus") ? campusOf({ area: t("campus") }) : "",
+    photos: (Array.isArray(j.s3_image_urls) ? j.s3_image_urls : []).filter((u): u is string => typeof u === "string" && u.startsWith("https://")).map(proxied),
+  };
+}
+export type Read = Awaited<ReturnType<typeof readPhoto>>;
+/** 카드 폭까지 몇 배로 늘어나는지 — 1.6배가 넘으면 흐릿하다 */
+export const stretch = (p: PhotoData) => Math.max(W / p.w, H / p.h);
+/** 등록 사진을 모두 읽어 큰 것부터. 못 읽은 사진은 뺀다 */
+export async function bestPhotos(info: StoreInfo): Promise<Read[]> {
+  const got = await Promise.all(info.photos.map((u) => fetchPhoto(u).then((b) => readPhoto(b)).catch(() => null)));
+  return got.filter((x): x is Read => !!x).sort((a, b) => stretch(a.photo) - stretch(b.photo));
 }
 export async function fetchPhoto(url: string): Promise<Blob> {
   const res = await fetch(url).catch(() => null);

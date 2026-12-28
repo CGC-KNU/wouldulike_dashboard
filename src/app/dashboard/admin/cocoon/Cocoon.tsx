@@ -2,32 +2,35 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconArrowLeft, IconDeviceFloppy, IconDownload, IconFolderOpen, IconRefresh } from "@tabler/icons-react";
-import { Button, Empty, Notice, Spinner, focusRing, surface } from "../_shared/ui";
-import { periodLabel, readWorkspace, stageOf, todayKst, type BoardCampaign, type SatStore } from "../campaign/campaignApi";
-import { StagePill } from "../campaign/CampaignPanels";
-import { CARD_MAX, H, PRESET, TYPE_LABEL, W, banned, clampPlaced, copyCard, frameOf, missing, parseWork, picksOnly, syncPhotos, type Card, type Deck, type DeckType, type Slot } from "@/lib/cocoon/deck";
+import { Button, Notice, Spinner, focusRing, surface } from "../_shared/ui";
+import { campusOf, readWorkspace, todayKst, type BoardCampaign, type SatStore } from "../campaign/campaignApi";
+import { loadHub, type HubFeed } from "../hub/hubApi";
+import { CARD_MAX, H, PRESET, TYPE_LABEL, W, banned, clampPlaced, copyCard, frameOf, missing, parseWork, picksOnly, syncPhotos, type Card, type Deck, type Slot } from "@/lib/cocoon/deck";
+import { deckFromHub, deckFromMonth, deckFromShop, nextTitle, photoSlots, storeName, storePatch, tidy, type StoreInfo, type Usual } from "@/lib/cocoon/auto";
 import { captionOf } from "@/lib/cocoon/caption";
 import { codeFor, deckFromCampaign, safeBoard, type CodeRow } from "@/lib/cocoon/campaign";
 import { palette } from "@/lib/cocoon/color";
 import { coverPixels, drawCard, hitTest, loadAssets, loadImage, ticketPos, type Art, type Hit } from "@/lib/cocoon/draw";
 import { zip } from "@/lib/cocoon/zip";
 import CardPanel from "./CardPanel";
-import { download, fetchPhoto, keepLate, keepWork, lastWork, readPhoto } from "./cocoonIo";
+import Start from "./Start";
+import { bestPhotos, download, fetchPhoto, keepLate, keepWork, lastWork, readPhoto, storeInfo, stretch } from "./cocoonIo";
 
 /**
  * Cocoon — 카드뉴스 만들기 (1223 민열님 · 쓰는 사람 아윤).
  *
- *   첫 화면: 캠페인을 고르면 매장 · 주소 · 쿠폰명 · 조건 · 기간 · 쿠폰 코드가 카드와 캡션에 채워진다. 다른 종류는 빈 틀로 시작.
+ *   첫 화면(Start): 종류를 고르고 캠페인 · 허브 혜택 · 매장을 고르면 표지부터 마지막 장까지 채워진다(1228). 매장 카드는 등록 사진까지 넣는다.
  *   편집 화면: 왼쪽 카드 목록 · 가운데 카드 · 오른쪽 사진과 글. 다 되면 PNG 와 캡션을 zip 으로 받는다.
  *
- * 캠페인 보드와 매장 정보는 **읽기만** 한다. 작업은 이 브라우저(IndexedDB)와 작업 파일에만 남고 서버에는 올라가지 않는다.
+ * 캠페인 보드, 허브, 매장 정보는 **읽기만** 한다. 작업은 이 브라우저(IndexedDB)와 작업 파일에만 남고 서버에는 올라가지 않는다.
  * Papillon 과는 데이터도 코드도 섞이지 않는다.
  */
 
 type Sat = { stores: SatStore[]; available: boolean } | null;
 type Board = ReturnType<typeof safeBoard>;
-type CodeInfo = { codes: CodeRow[]; titleMax: number } | null;
-const TYPES: DeckType[] = ["pop", "shop", "month", "notice"];
+type CodeInfo = { codes: CodeRow[]; titleMax: number; usual: Usual[] };
+/** 이보다 크게 늘려야 카드가 차는 사진은 흐릿하다 */
+const SOFT = 1.6;
 
 export default function Cocoon() {
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
@@ -45,7 +48,11 @@ export default function Cocoon() {
   const [sat, setSat] = useState<Sat>(null);
   const [codes, setCodes] = useState<CodeInfo | "none" | null>(null);
 
+  const [hub, setHub] = useState<HubFeed | "err" | null>(null);
+  const [filling, setFilling] = useState(false);
+
   const now = useRef<Deck | null>(null);
+  const job = useRef(0); // 사진을 넣는 동안 다른 작업을 열면 먼저 것은 버린다
   const imgs = useRef(new Map<string, HTMLImageElement>());
   const openFile = useRef<HTMLInputElement>(null);
   const getImg = useCallback((k: string) => imgs.current.get(k), []);
@@ -65,8 +72,10 @@ export default function Cocoon() {
     loadBoard();
     fetch("/api/campaign/stores", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d: Sat) => setSat(d ?? { stores: [], available: false }), () => setSat({ stores: [], available: false }));
     fetch("/api/dashboard/admin/issue-codes", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
-      .then((d: { codes?: CodeRow[]; limits?: { title_max?: number } } | null) => setCodes(d && Array.isArray(d.codes) ? { codes: d.codes, titleMax: d.limits?.title_max ?? 50 } : "none"), () => setCodes("none"));
+      .then((d: { codes?: CodeRow[]; pool?: Usual[]; limits?: { title_max?: number } } | null) => setCodes(d && Array.isArray(d.codes) ? { codes: d.codes, titleMax: d.limits?.title_max ?? 50, usual: Array.isArray(d.pool) ? d.pool : [] } : "none"), () => setCodes("none"));
   }, [loadBoard]);
+  // 허브는 6MB 가까이 돼서 「팝업과 세일」을 고를 때만 읽는다
+  const readHub = useCallback(() => { setHub(null); void loadHub().then((h) => setHub(h ?? "err")); }, []);
 
   /* ── 바꾸기: 규칙(사진) → 강조색 → 캡션을 늘 같은 순서로 맞춘다 ── */
   const settle = useCallback((d: Deck): Deck => {
@@ -117,7 +126,46 @@ export default function Cocoon() {
     return () => { window.removeEventListener("pagehide", leave); document.removeEventListener("visibilitychange", flush); flush(); };
   }, [flush]);
 
-  const start = useCallback((d: Deck, n: string[] = []) => { setCur(0); setNotes(n); setToast(null); put(d); }, [put]);
+  /* ── 등록 사진 자동으로 넣기 — 사진이 빈 매장 카드만. 그 사이 사람이 넣은 사진은 덮지 않는다 ── */
+  const setPhoto = useCallback((id: string, got: Awaited<ReturnType<typeof readPhoto>>, over = false) => {
+    const d = now.current, c = d?.cards.find((x) => x.id === id);
+    if (!d || !c || (c.photo && !over)) return false;
+    imgs.current.set(got.key, got.img);
+    put({ ...d, photos: { ...d.photos, [got.key]: got.photo }, cards: d.cards.map((x) => (x.id === id ? { ...x, photo: clampPlaced({ key: got.key, z: 1, x: 0, y: 0 }, got.photo, frameOf(c, "photo")) } : x)) });
+    return true;
+  }, [put]);
+  const fillPhotos = useCallback(async (d: Deck) => {
+    const run = ++job.current, slots = photoSlots(d), rids = [...new Set(slots.map((s) => s.rid))];
+    if (!rids.length) { setFilling(false); return; }
+    setFilling(true);
+    let put1 = 0; const soft: string[] = [], none: string[] = [];
+    const name = (rid: number) => d.cards.find((c) => c.k === "장소" && c.rid === rid)?.name || "매장";
+    const queue = [...rids];
+    await Promise.all(Array.from({ length: 3 }, async () => {
+      for (let rid = queue.shift(); rid !== undefined; rid = queue.shift()) {
+        const got = await storeInfo(rid).then(bestPhotos).catch(() => []);
+        if (run !== job.current) return;
+        if (!got.length) none.push(name(rid));
+        for (const s of slots.filter((x) => x.rid === rid)) {
+          const g = got[s.n];
+          if (!g || now.current?.cards.find((c) => c.id === s.id)?.rid !== rid || !setPhoto(s.id, g)) continue;
+          put1++;
+          if (stretch(g.photo) > SOFT && !soft.includes(name(rid))) soft.push(name(rid));
+        }
+      }
+    }));
+    if (run !== job.current) return;
+    setFilling(false);
+    const n: string[] = [];
+    if (put1) n.push(`등록 사진 ${put1}장을 넣었습니다. 와이파이 비밀번호나 QR이 없는지 봐 주세요.`);
+    if (put1 && d.cards.some((c) => c.k === "메뉴")) n.push("메뉴 이름과 사진이 서로 맞는지도 봐 주세요.");
+    if (soft.length) n.push(`사진이 작아 흐릴 수 있는 매장: ${soft.join(", ")}.`);
+    if (none.length) n.push(`등록 사진을 가져오지 못한 매장: ${none.join(", ")}. 사진을 직접 올려 주세요.`);
+    if (n.length) setNotes((l) => [...l, ...n]);
+  }, [setPhoto]);
+
+  const start = useCallback((d: Deck, n: string[] = []) => { job.current++; setFilling(false); setCur(0); setNotes(n); setToast(null); put(d); }, [put]);
+  const begin = useCallback((d: Deck, n: string[] = []) => { start(d, n); void fillPhotos(d); }, [start, fillPhotos]);
   const startCampaign = useCallback((c: BoardCampaign) => {
     if (!ws) return;
     const info = codes && codes !== "none" ? codes : null;
@@ -127,9 +175,78 @@ export default function Cocoon() {
     if (!c.links.length) n.push("이 캠페인은 참여 매장이 아직 없어 빈 매장 카드 한 장을 넣었습니다.");
     if (!code) n.push(info ? "이 캠페인 이름으로 지금 쓸 수 있는 쿠폰 코드를 찾지 못했습니다." : "쿠폰 코드 목록을 읽지 못했습니다. 코드를 직접 적어 주세요.");
     if (sat?.available && unmatched.length) n.push(`세틀라이트에서 같은 이름을 찾지 못한 매장: ${unmatched.join(", ")}. 등록 사진을 쓰려면 매장을 직접 골라 주세요.`);
-    start(d, n);
-  }, [ws, codes, sat, start]);
-  const home = useCallback(() => { flush(); setSaved(now.current); setNotes([]); setToast(null); put(null); }, [put, flush]);
+    begin(d, n);
+  }, [ws, codes, sat, begin]);
+  const startPop = useCallback((ids: number[]) => {
+    if (!hub || hub === "err") return;
+    const list = ids.flatMap((id) => hub.items.find((i) => i.id === id) ?? []);
+    start(deckFromHub(list), [`허브 혜택 ${list.length}건을 넣었습니다. 카드마다 출처와 기간을 열어 한 번 더 봐 주세요.`]);
+  }, [hub, start]);
+  /** 매장 정보를 못 읽은 곳은 목록에 있는 이름과 학교만 */
+  const readStores = useCallback(async (rids: number[]) => {
+    const bad: string[] = [];
+    const list = await Promise.all(rids.map((rid) => {
+      const s = sat?.stores.find((x) => x.restaurant_id === rid), school = s?.campus ? campusOf({ area: s.campus }) : "";
+      return storeInfo(rid).then((i): StoreInfo => ({ ...i, name: i.name || s?.name || "", campus: school || i.campus }), (): StoreInfo => { bad.push(s?.name ?? ""); return { rid, name: s?.name ?? "", address: "", description: "", menu: "", campus: school, photos: [] }; });
+    }));
+    return { list, notes: bad.length ? [`매장 정보를 읽지 못한 곳: ${bad.join(", ")}. 주소는 직접 적어 주세요.`] : [] };
+  }, [sat]);
+  const usual = codes && codes !== "none" ? codes.usual : null;
+  const startStores = useCallback(async (rids: number[], month?: number) => {
+    const run = ++job.current;
+    setBusy(true);
+    const { list, notes: n } = await readStores(rids);
+    setBusy(false);
+    if (run !== job.current || now.current) return; // 기다리는 동안 다른 작업을 열었으면 덮지 않는다
+    if (!month) { begin(deckFromShop(list[0]), n); return; }
+    const empty = list.filter((s) => !usual?.some((u) => u.restaurant_id === s.rid && u.benefit)).map((s) => s.name);
+    if (empty.length < list.length) n.push(`쿠폰 혜택은 지금 앱에 걸린 한정쿠폰 내용입니다. ${month}월에 바뀌는 매장이 있으면 고쳐 주세요.`);
+    if (empty.length) n.push(`한정쿠폰을 찾지 못한 매장: ${empty.join(", ")}. 혜택을 직접 적어 주세요.`);
+    begin(deckFromMonth(list, usual ?? [], month), n);
+  }, [readStores, usual, begin]);
+  /**
+   * 카드에서 매장을 고르거나 「이 매장 정보로 채우기」를 눌렀을 때.
+   * 이름이 비었거나 앞서 고른 매장 이름 그대로면 통째로 바꾸고, 손으로 적은 이름이면 빈칸만 채운다. 바꾸기 전으로 되돌릴 수 있다.
+   */
+  const picks = useRef(new Map<string, { base: Card; photos: Deck["photos"] }>());
+  const pickStore = useCallback(async (id: string, rid: number | null, force = false) => {
+    const d0 = now.current, c0 = d0?.cards.find((c) => c.id === id);
+    if (!d0 || !c0) return;
+    // 읽는 동안 또 고르면 마지막 것만 반영하고, 견주는 기준은 처음 고르기 전 카드다
+    const mine = { base: picks.current.get(id)?.base ?? c0, photos: picks.current.get(id)?.photos ?? d0.photos };
+    picks.current.set(id, mine);
+    patchCard(id, { rid });
+    if (!rid) { picks.current.delete(id); return; }
+    const { list: [s], notes: bad } = await readStores([rid]);
+    const got = await bestPhotos(s).catch(() => []);
+    if (picks.current.get(id) !== mine) return;
+    picks.current.delete(id);
+    const d = now.current, c = d?.cards.find((x) => x.id === id), base = mine.base;
+    if (!d || !c || c.rid !== rid) return;
+    const swap = force || !base.name?.trim() || base.name === tidy(storeName(sat?.stores ?? [], base.rid));
+    let set: Partial<Card> = {};
+    if (c.k === "장소") {
+      const u = d.type === "month" ? usual?.find((x) => x.restaurant_id === rid) : undefined;
+      const full: Partial<Card> = { ...storePatch(s), ...(d.type === "month" ? { b: tidy(u?.benefit), c: tidy(u?.benefit_subtitle) } : d.type === "shop" ? { body: tidy(s.description) } : {}) };
+      // 읽는 동안 손으로 고친 칸은 그대로 둔다
+      set = Object.fromEntries(Object.entries(full).filter(([k]) => { const f = k as keyof Card; return c[f] === base[f] ? swap || !c[f] : false; }));
+    }
+    const changed = base.rid !== rid && swap && c.k === "장소", first = got.find((g) => !d.photos[g.key]) ?? got[0];
+    const still = c.photo?.key === base.photo?.key; // 그 사이 사람이 올린 사진은 덮지 않는다
+    patchCard(id, set);
+    const put1 = Boolean(first && still && (!c.photo || changed)) && setPhoto(id, first, true);
+    const text = bad[0] ?? `${s.name} 정보를 넣었습니다.${put1 ? " 사진에 와이파이 비밀번호나 QR이 없는지 봐 주세요." : !got.length ? " 쓸 수 있는 등록 사진이 없습니다." : ""}`;
+    say(text + (changed && !put1 && still && c.photo ? " 사진은 앞 매장 것 그대로이니 바꿔 주세요." : ""), () => {
+      // 되돌리기는 자동으로 넣은 칸만 — 그 뒤 손으로 고친 것은 그대로
+      const n = now.current, x = n?.cards.find((y) => y.id === id);
+      if (!n || !x) return;
+      const back: Partial<Card> = Object.fromEntries(Object.keys(set).filter((k) => x[k as keyof Card] === set[k as keyof Card]).map((k) => [k, base[k as keyof Card]]));
+      if (put1 && x.photo?.key === first.key) back.photo = base.photo;
+      if (x.rid === rid) back.rid = base.rid;
+      put({ ...n, photos: { ...mine.photos, ...n.photos }, cards: n.cards.map((y) => (y.id === id ? { ...y, ...back } : y)) });
+    });
+  }, [patchCard, readStores, sat, usual, setPhoto, say, put]);
+  const home = useCallback(() => { job.current++; setFilling(false); flush(); setSaved(now.current); setNotes([]); setToast(null); put(null); }, [put, flush]);
 
   const openWork = useCallback(async (f: File) => {
     const d = await f.text().then((t) => restore(JSON.parse(t))).catch(() => null);
@@ -153,12 +270,14 @@ export default function Cocoon() {
   const card = deck?.cards[idx] ?? null;
   const art = useMemo<Art | null>(() => (logo && deck ? { logo, img: getImg, accent: deck.accent, label: deck.label, photos: deck.photos } : null), [logo, getImg, deck?.accent, deck?.label, deck?.photos]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const gaps = useMemo(() => (deck ? missing(deck) : []), [deck]);
+  const gaps = useMemo(() => (deck ? missing(deck, todayKst()) : []), [deck]);
   const bad = useMemo(() => (deck ? banned(deck) : []), [deck]);
 
   const exportAll = useCallback(async () => {
     const d = now.current;
     if (!d || !logo) return;
+    // 화면을 열어 둔 채 날이 바뀌면 아까 한 점검이 낡는다
+    if (missing(d, todayKst()).length) { put({ ...d }); say("채울 것이나 기간이 지난 혜택이 있습니다. 위 목록을 봐 주세요."); return; }
     setBusy(true);
     try {
       const a: Art = { logo, img: getImg, accent: d.accent, label: d.label, photos: d.photos }, files: { name: string; data: Uint8Array }[] = [], over: number[] = [];
@@ -174,7 +293,7 @@ export default function Cocoon() {
       download(new Blob([zip(files) as BlobPart], { type: "application/zip" }), `Cocoon_${(d.from || TYPE_LABEL[d.type]).replace(/[\\/:*?"<>|]/g, "")}.zip`);
       say(`카드 ${d.cards.length}장과 캡션을 받았습니다.`);
     } catch (e) { say((e as Error).message); } finally { setBusy(false); }
-  }, [logo, getImg, say]);
+  }, [logo, getImg, say, put]);
 
   const pickFile = <input ref={openFile} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void openWork(f); }} />;
 
@@ -183,28 +302,30 @@ export default function Cocoon() {
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-[22px] font-bold tracking-[-0.025em] text-gray-900">{deck ? `${deck.from || TYPE_LABEL[deck.type]} 카드뉴스` : "카드뉴스 만들기"}</h1>
-          <p className="mt-1 text-[12.5px] text-gray-500">{deck ? `카드 ${deck.cards.length}장, 이 브라우저에 자동 저장` : "캠페인을 고르면 매장, 쿠폰, 캡션이 채워집니다"}</p>
+          <p className="mt-1 text-[12.5px] text-gray-500">{deck ? `카드 ${deck.cards.length}장, 이 브라우저에 자동 저장` : "고르면 표지부터 마지막 장까지 채워집니다. 확인하고 고치기만 하세요"}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {pickFile}
           {deck && <Button variant="ghost" icon={<IconArrowLeft />} onClick={home}>처음으로</Button>}
           <Button variant="ghost" icon={<IconFolderOpen />} onClick={() => openFile.current?.click()}>작업 열기</Button>
           {deck && <Button icon={<IconDeviceFloppy />} onClick={() => download(new Blob([JSON.stringify(deck)], { type: "application/json" }), `Cocoon_${(deck.from || TYPE_LABEL[deck.type]).replace(/[\\/:*?"<>|]/g, "")}_작업.json`)}>작업 저장</Button>}
-          {deck && <Button variant="primary" icon={busy ? <Spinner size={14} /> : <IconDownload />} disabled={busy || !logo || gaps.length > 0 || bad.length > 0} onClick={() => void exportAll()}>PNG와 캡션 받기</Button>}
+          {deck && <Button variant="primary" icon={busy ? <Spinner size={14} /> : <IconDownload />} disabled={busy || filling || !logo || gaps.length > 0 || bad.length > 0} onClick={() => void exportAll()}>PNG와 캡션 받기</Button>}
           {!deck && <Button variant="ghost" icon={<IconRefresh />} onClick={loadBoard} aria-label="캠페인 새로고침" />}
         </div>
       </header>
 
       {assetErr && <div className="mb-4"><Notice tone="red" title="글꼴을 불러오지 못했습니다"><button type="button" className="underline" onClick={assets}>다시 불러오기</button></Notice></div>}
 
-      {!deck && <Start ws={ws} err={wsErr} waiting={!sat || !codes || !checked} checked={checked} saved={saved} onCampaign={startCampaign} onType={(t) => start(PRESET[t]())} onResume={() => saved && start(saved)} onReload={loadBoard} />}
+      {!deck && <Start ws={ws} err={wsErr} waiting={!sat || !codes || !checked} checked={checked} busy={busy} saved={saved} sat={sat} usual={usual} hub={hub} onHub={readHub}
+        onCampaign={startCampaign} onPop={startPop} onMonth={(r, m) => void startStores(r, m)} onShop={(r) => void startStores([r])} onBlank={(t) => start(PRESET[t]())} onResume={() => saved && start(saved)} onReload={loadBoard} />}
 
       {deck && card && (
         <>
-          {(gaps.length > 0 || bad.length > 0 || notes.length > 0) && (
+          {(filling || gaps.length > 0 || bad.length > 0 || notes.length > 0) && (
             <div className="mb-4 space-y-2">
               {notes.length > 0 && <Notice tone="blue" title="불러온 결과">{notes.map((n) => <p key={n}>{n}</p>)}<button type="button" className={`mt-1 rounded underline underline-offset-2 ${focusRing}`} onClick={() => setNotes([])}>확인했습니다</button></Notice>}
-              {gaps.length > 0 && (
+              {filling && <p role="status" className="flex items-center gap-2 text-[13px] text-gray-600"><Spinner size={16} />매장 등록 사진을 넣는 중</p>}
+              {!filling && gaps.length > 0 && (
                 <Notice tone="amber" title={`채울 것 ${gaps.length}개`}>
                   <span className="flex flex-wrap gap-x-3 gap-y-1">{gaps.map((g) => <button key={`${g.n}${g.what}`} type="button" className={`rounded underline underline-offset-2 ${focusRing}`} onClick={() => { if (g.n) setCur(g.n - 1); else document.getElementById("cocoon-caption")?.focus(); }}>{g.n ? `${g.n}번 ` : ""}{g.what}</button>)}</span>
                 </Notice>
@@ -229,7 +350,8 @@ export default function Cocoon() {
             </div>
             <aside className={`${surface} md:col-span-2 lg:col-span-1 lg:max-h-[calc(100vh-150px)] lg:overflow-y-auto`} aria-label="카드 고치기">
               <CardPanel deck={deck} i={idx} colors={colors} sat={sat} busy={busy} onSelect={setCur} onDeck={patch} onCard={(p) => patchCard(card.id, p)}
-                onFile={(f, s) => void addPhoto(async () => f, f.name, card.id, s)} onUrl={(u, s) => void addPhoto(() => fetchPhoto(u), "", card.id, s)}
+                onFile={(f, s) => void addPhoto(async () => f, f.name, card.id, s)} onStore={(rid, force) => void pickStore(card.id, rid, force)} onTitle={() => { const t = nextTitle(now.current!); if (t) patchCard(card.id, { t1: t[0], t2: t[1] }); }}
+                onUrl={(u, s) => void addPhoto(() => fetchPhoto(u), "", card.id, s)}
                 onDelete={() => { const { cards, photos } = now.current!;
                   put({ ...now.current!, cards: cards.filter((c) => c.id !== card.id) }); setCur(Math.max(0, idx - 1));
                   // 되돌리기는 지운 카드만 제자리에 넣는다 — 그 사이 고친 것은 그대로
@@ -247,55 +369,6 @@ export default function Cocoon() {
           {toast.undo && <button type="button" className={`shrink-0 rounded font-semibold underline underline-offset-2 ${focusRing}`} onClick={() => { toast.undo!(); setToast(null); }}>되돌리기</button>}
         </div>
       )}
-    </div>
-  );
-}
-
-/* ─────────────── 첫 화면 ─────────────── */
-
-function Start({ ws, err, waiting, checked, saved, onCampaign, onType, onResume, onReload }: {
-  ws: Board | null; err: string; waiting: boolean; checked: boolean; saved: Deck | null; onCampaign: (c: BoardCampaign) => void; onType: (t: DeckType) => void; onResume: () => void; onReload: () => void;
-}) {
-  // 하던 작업이 있으면 새로 시작하기 전에 한 번 묻는다 — 자동 저장 자리는 하나뿐이다
-  const [ask, setAsk] = useState<{ go: () => void; name: string } | null>(null);
-  const begin = (name: string, go: () => void) => (saved ? setAsk({ go, name }) : go());
-  const today = todayKst();
-  const list = (ws?.campaigns ?? []).filter((c) => stageOf(c, today) !== "종료").sort((a, b) => a.start.localeCompare(b.start));
-  const past = (ws?.campaigns ?? []).filter((c) => stageOf(c, today) === "종료").sort((a, b) => b.start.localeCompare(a.start)).slice(0, 6);
-  const Item = ({ c }: { c: BoardCampaign }) => (
-    <button type="button" disabled={waiting} onClick={() => begin(c.name, () => onCampaign(c))}
-      className={`${surface} p-4 text-left transition-[transform,box-shadow] duration-200 enabled:hover:-translate-y-0.5 enabled:hover:shadow-[0_14px_30px_-16px_rgba(5,0,114,0.35)] disabled:opacity-60 motion-reduce:hover:translate-y-0 ${focusRing}`}>
-      <span className="flex items-center gap-2"><StagePill stage={stageOf(c, today)} /><span className="text-[12px] tabular-nums text-gray-500">{periodLabel(c)}</span></span>
-      <span className="mt-2 block text-[16px] font-bold text-gray-900">{c.name || "이름 없는 캠페인"}</span>
-      <span className="mt-1 block text-[12px] text-gray-500">{c.links.length ? `매장 ${c.links.length}곳` : "참여 매장 없음"}</span>
-    </button>
-  );
-  return (
-    <div className="space-y-6">
-      {ask ? (
-        <Notice tone="amber" title={`「${ask.name}」로 새로 시작하면 하던 작업이 사라집니다`}>
-          <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="primary" onClick={ask.go}>새로 시작</Button><Button size="sm" onClick={onResume}>하던 작업 이어서 하기</Button><Button size="sm" variant="ghost" onClick={() => setAsk(null)}>취소</Button></div>
-        </Notice>
-      ) : saved && (
-        <div className={`${surface} flex flex-wrap items-center justify-between gap-3 px-4 py-3`}>
-          <p className="text-[13px] text-gray-700">하던 작업: <b className="text-gray-900">{saved.from || TYPE_LABEL[saved.type]}</b>, 카드 {saved.cards.length}장</p>
-          <Button size="sm" variant="primary" onClick={onResume}>이어서 하기</Button>
-        </div>
-      )}
-      <section>
-        <h2 className="mb-2 flex items-center gap-2 text-[12px] font-semibold text-gray-500">캠페인으로 시작{ws && waiting && <><Spinner size={14} />매장과 쿠폰 코드 읽는 중</>}</h2>
-        {err && !ws ? <div className={surface}><Empty title="캠페인을 불러오지 못했습니다" detail={err} action={<Button onClick={onReload}>다시 불러오기</Button>} /></div>
-          : !ws ? <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-gray-500"><Spinner size={18} />캠페인 읽는 중</div>
-          : list.length ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{list.map((c) => <Item key={c.id} c={c} />)}</div>
-          : <div className={surface}><Empty title="준비 중이거나 진행 중인 캠페인이 없습니다" detail="Campaign 에서 캠페인을 추가하면 여기에 보입니다." /></div>}
-      </section>
-      <section>
-        <h2 className="mb-2 text-[12px] font-semibold text-gray-500">다른 종류로 시작</h2>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {TYPES.map((t) => <button key={t} type="button" disabled={!checked} onClick={() => begin(TYPE_LABEL[t], () => onType(t))} className={`${surface} px-4 py-3.5 text-left text-[14px] font-semibold text-gray-900 enabled:hover:bg-navy/[0.03] disabled:opacity-60 ${focusRing}`}>{TYPE_LABEL[t]}</button>)}
-        </div>
-      </section>
-      {past.length > 0 && <section><h2 className="mb-2 text-[12px] font-semibold text-gray-500">끝난 캠페인</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{past.map((c) => <Item key={c.id} c={c} />)}</div></section>}
     </div>
   );
 }

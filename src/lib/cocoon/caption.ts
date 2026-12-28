@@ -15,7 +15,7 @@ const st = (s?: string) => (s ?? "").replace(/[[\]]/g, "").trim();
 
 const HOOKS: Record<DeckType, ((t: string) => string)[]> = {
   camp: [(t) => `${t}, 어디서 할지 고민이라면? 🥂`, (t) => `${t} 장소를 아직 못 정했다면 주목✨`, (t) => `${josa(t, "을", "를")} 앞두고 있다면 여기부터 보세요 👀`],
-  pop: [(t) => `이번 주 그냥 지나치기 아까운 ${t}🍰`, (t) => `이번 주말에 꼭 가봐야 할 ${t}✨`, (t) => `곧 끝나서 더 아쉬운 ${t} 👀`],
+  pop: [(t) => `이번 주 그냥 지나치기 아까운 ${t}🍰`, (t) => `이번 주말에 꼭 ${/팝업/.test(t) ? "가봐야" : "챙겨야"} 할 ${t}✨`, (t) => `곧 끝나서 더 아쉬운 ${t} 👀`],
   shop: [(t) => `${josa(t, "을", "를")} 찾고 있다면 주목✨`, (t) => `${t}, 여기 어때요? 💖`, (t) => `${t} 하면 떠오르는 곳 👀`],
   month: [(t) => `${t}, 어디서 먹을지 고민이라면? 🍚`, (t) => `${t} 고민, 이번 달 쿠폰으로 해결해요✨`],
   notice: [],
@@ -42,13 +42,15 @@ export function captionOf(d: Deck): string {
     o.push(hook, "");
     const names = P.map((c) => st(c.name)).filter(Boolean);
     if (names.length > 1) o.push(`${names[0]}부터 ${names[names.length - 1]}까지`);
-    o.push("저장해두고 놓치기 전에 방문해보세요!", "_", "");
+    o.push(P.length || d.topic.includes("팝업") ? "저장해두고 놓치기 전에 방문해보세요!" : "저장해두고 기간 안에 챙겨보세요!", "_", "");
     const g = new Map<string, Card[]>();
     for (const c of P) { const a = st(c.addr); g.set(a, [...(g.get(a) ?? []), c]); }
     for (const [a, list] of g) o.push(...opt(a && `📍 ${a}`), ...list.map((c) => [st(c.name) + (st(c.date) ? ` (${st(c.date)})` : ""), c.tk ? deal(c) : ""].filter(Boolean).join(" ")), "");
+    // 허브에서 온 혜택 — 제목, 기간, 내용, 조건, 장소
+    for (const c of d.cards) if (c.k === "혜택") o.push(...opt(st(c.t1) && `✔️ ${st(c.t1)}`), ...opt(st(c.date) && `기간 ${st(c.date)}`), ...opt(st(c.body)), ...opt(st(c.c) && `조건 ${st(c.c)}`), ...opt(st(c.who) && `대상 ${st(c.who)}`), ...opt(st(c.addr) && `📍 ${st(c.addr)}`), "");
   } else if (d.type === "shop") {
     o.push(hook, ...opt(st(P[0]?.name) && `비주얼부터 맛까지 완벽한 ${josa(st(P[0]?.name), "을", "를")} 소개할게요! 💖`), "", "_", "");
-    for (const c of P) o.push(...opt(st(c.name) && `【 ${st(c.name)} 】`), ...opt(st(c.addr) && `📍${st(c.addr)}`), ...opt(st(c.hours) && `⏰${st(c.hours)}`), "");
+    for (const c of P) o.push(...opt(st(c.name) && `【 ${st(c.name)} 】`), ...opt(st(c.addr) && `📍${st(c.addr)}`), ...opt(st(c.hours) && `⏰${st(c.hours)}`), ...opt(st(c.body)), "");
     for (const c of M) o.push(...opt(st(c.name) && `✔️ ${st(c.name)}`), ...opt(st(c.g1)), ...opt(st(c.g2)), "");
   } else if (d.type === "notice") {
     o.push(...opt(st(cv?.t1)), ...opt(st(cv?.t2)), "");

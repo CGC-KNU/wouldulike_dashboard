@@ -176,11 +176,42 @@ export function drawCard(cv: HTMLCanvasElement, c: Card, art: Art): boolean {
   photo(x, art, c.photo, 0, 0, W, H, c.bg);
   if (c.k === "표지") {
     if (!flat) shade(x, [[0, 0.28], [0.45, 0.18], [0.72, 0.66], [1, 0.76]]);
+    // 사진이 없는 표지 — 빈 자리에 담긴 것들의 이름을 적는다
+    if (flat) (c.body ?? "").split("\n").filter((t) => t.trim()).slice(0, 6).forEach((t, i) => {
+      const y = 250 + i * 104;
+      txt(x, String(i + 1), 79, y, 40, 700, P, { left: true, color: hi }); txt(x, t, 142, y, 46, 600, P, { left: true, max: 850 });
+      x.fillStyle = "rgba(255,255,255,.16)"; x.fillRect(79, y + 51, 922, 2);
+    });
     inset(x, art, c);
     const cw = wid(x, c.chip, 26, 500, N), n = Math.max(108, cw + 36);
     if (c.chip) { x.fillStyle = "#fff"; x.beginPath(); x.roundRect(79, 971, n, 40, 20); x.fill(); txt(x, c.chip, 79 + (n - cw) / 2, 990, 26, 500, N, { color: "#222", left: true }); }
     txt(x, c.side, c.chip ? 92 + n : 79, 991, 29, 500, N, { left: true, max: 1000 - (c.chip ? 92 + n : 79) });
     txt(x, c.t1, 79, 1078, 91, 700, N, { left: true, ls: -0.045, max: 940, hi }); txt(x, c.t2, 79, 1202, 91, 700, N, { left: true, ls: -0.045, max: 940, hi });
+  } else if (c.k === "혜택") {
+    if (!flat) shade(x, [[0, 0.72], [1, 0.8]]);
+    const rows = ([["기간", c.date], ["장소", c.addr], ["조건", c.c], ["대상", c.who]] as const).filter(([, v]) => v?.trim());
+    // 글이 많으면 전체를 조금씩 줄여 한 장에 담는다
+    let k = 1, A: string[] = [], B: string[] = [], R: string[][] = [], info = 0, main = 0;
+    for (; ; k -= 0.06) {
+      A = wrap(x, c.t1 ?? "", 74 * k, 700, 922, -0.02); B = c.body?.trim() ? wrap(x, c.body, 42 * k, 400, 922) : []; R = rows.map(([, v]) => wrap(x, v!, 35 * k, 400, 800));
+      info = R.reduce((a, r) => a + r.length * 50 * k + 16, 0); main = (c.chip ? 92 : 0) + (c.big ? 216 * k : 0) + A.length * 96 * k + (B.length ? 28 + B.length * 62 * k : 0);
+      if (main + info <= 1080 || k < 0.7) break;
+    }
+    over = main + info > 1130;
+    const top = 1360 - info;
+    let y = Math.max(160, 160 + (top - 60 - 160 - main) / 2);
+    if (c.chip) { const n = Math.min(900, wid(x, c.chip, 32, 700, P) + 48); x.fillStyle = hi; x.beginPath(); x.roundRect(79, y, n, 56, 28); x.fill(); txt(x, c.chip, 103, y + 28, 32, 700, P, { color: "#1d1c1a", left: true, max: n - 48 }); y += 92; }
+    if (c.big) { txt(x, c.big, 74, y + 96 * k, 196 * k, 700, P, { left: true, color: hi, ls: -0.03, max: 930 }); y += 216 * k; }
+    for (const t of A) { txt(x, t, 79, y + 46 * k, 74 * k, 700, P, { left: true, ls: -0.02, hi, max: 922 }); y += 96 * k; }
+    if (B.length) y += 28;
+    for (const t of B) { txt(x, t, 79, y + 31 * k, 42 * k, 400, P, { left: true, hi, bold: 700, color: "#f1effa", max: 922 }); y += 62 * k; }
+    if (rows.length) { x.fillStyle = "rgba(255,255,255,.22)"; x.fillRect(79, top - 30, 922, 2); }
+    let z = top;
+    rows.forEach(([n], i) => {
+      txt(x, n, 79, z + 25 * k, 33 * k, 700, P, { left: true, color: hi });
+      for (const t of R[i]) { txt(x, t, 190, z + 25 * k, 35 * k, 400, P, { left: true, max: 811 }); z += 50 * k; }
+      z += 16;
+    });
   } else if (c.k === "장소") {
     shade(x, [[0, 0.16], [0.14, 0], [0.62, 0], [0.82, 0.6], [1, 0.68]]); inset(x, art, c);
     const u = 57 * ((c.date ? 1 : 0) + (c.hours ? 1 : 0));
