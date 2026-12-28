@@ -11,7 +11,7 @@ const left = (today: string, d: string) => { const k = diff(today, d); return k 
 export const byEnd = (a: Flow, b: Flow) => (a.e || "9").localeCompare(b.e || "9");
 
 /** 준비하는 것들을 16주 위에 — 전체 보기와 홈이 같이 쓴다 */
-export function Axis({ road, today, onFlow }: { road: Road; today: string; onFlow: (id: string) => void }) {
+export function Axis({ road, today, onFlow, me }: { road: Road; today: string; onFlow: (id: string) => void; /** 있으면 이 사람 일이 묶인 흐름에 「내 일 있음」 */ me?: string }) {
   const s0 = mon(today), pc = (d: string) => Math.max(0, Math.min(100, ((diff(s0, d) + 0.5) / (WEEKS * 7)) * 100));
   const months: { m: string; x: number }[] = [];
   for (let m = mk(s0), i = 0; i < 6; i++, m = nextMonth(m)) {
@@ -28,7 +28,7 @@ export function Axis({ road, today, onFlow }: { road: Road; today: string; onFlo
         return (
           <button key={f.id} type="button" className="rd-fr" onClick={() => onFlow(f.id)}>
             <i style={{ left: `${a}%`, width: `${Math.max(1, b - a)}%` }} className={f.e ? (f.fix ? "" : "g") : "o"} aria-hidden="true" />
-            <b style={b > 62 ? { right: `${100 - b + 1.6}%` } : { left: `${b + 1.6}%` }}>{f.t} <em>{f.e ? `${md(f.e)}${f.fix ? "" : " 예상"}` : "날짜 정하기"}</em></b>
+            <b style={b > (me ? 48 : 62) ? { right: `${100 - b + 1.6}%` } : { left: `${b + 1.6}%` }}>{f.t} <em>{f.e ? `${md(f.e)}${f.fix ? "" : " 예상"}` : "날짜 정하기"}{me && road.items.some((x) => x.flow === f.id && x.st !== "done" && x.who.includes(me)) ? ", 내 일 있음" : ""}</em></b>
           </button>
         );
       })}

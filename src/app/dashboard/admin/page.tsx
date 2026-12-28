@@ -2694,7 +2694,7 @@ export default function AdminHomePage() {
           key={me.username} // 사용자가 바뀌면 지난 값 · 되돌리기까지 처음부터
           userName={me.display_name || me.username}
           username={me.username}
-          userTitle={me.title}
+          canStores={me.permissions.can_restaurants || me.is_superadmin}
           status={satStatus}
           onGo={go}
         />
@@ -2828,7 +2828,7 @@ export default function AdminHomePage() {
         >
           {/* Astro: 영업 */}
           {activeTab === "restaurants" && <RestaurantsTab />}
-          {activeTab === "astro-home" && <AstroHome onGo={go} />}
+          {activeTab === "astro-home" && <AstroHome user={me.username} actor={actorName} onGo={go} />}
           {activeTab === "astro-calendar" && <CalendarPage actor={actorName} onGo={go} />}
           {activeTab === "astro-spots" && <SpotBoard actor={actorName} />}
           {activeTab === "astro-ops" && <AstroOverview actor={actorName} onGo={go} />}
@@ -2846,7 +2846,7 @@ export default function AdminHomePage() {
             const groups = probeGroups(new Set(productTabs.map((t) => t.key)));
             return <ProbeSubTabs group={probeGroupOf(activeTab, groups)} active={activeTab} badges={navBadges(satStatus)} onSelect={(key) => { setActiveTab(key as Tab); syncUrl(key); }} />;
           })()}
-          {activeTab === "probe-home" && <ProbeHome onGo={go} />}
+          {activeTab === "probe-home" && <ProbeHome user={me.username} onGo={go} />}
           {/* 뒤로 가기 · 주소로 들어와도 남에게는 그리지 않는다 — 그리지 않으면 요청도 없다 */}
           {activeTab === "probe-agent" && canUseProbeAgent(me.username) && <ProbeAgent />}
           {activeTab === "probe-reports" && <Reports onGo={go} />}

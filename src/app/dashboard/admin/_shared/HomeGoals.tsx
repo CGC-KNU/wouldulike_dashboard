@@ -10,10 +10,10 @@ import { useLast } from "./useLast";
 import { lastLabel } from "@/lib/lastValue";
 
 /**
- * 메인 「현황」 — 목표 대비 (1121 민열님: "데이터 현황도 '목표 대비' 기준으로, 목표는 버튼 눌러 팝업으로").
+ * Probe 홈 「목표」 — 메인에 있던 것을 1228 에 옮겼다. 목표 대비 (1121 민열님: "데이터 현황도 '목표 대비' 기준으로, 목표는 버튼 눌러 팝업으로").
  *
  * 목표 숫자는 운영 로드맵 26-28 v2 「학기 숫자 한 장」 — 실적 · 목표라 이 저장소(공개)에 두지 않고 백엔드 home:goals 에서 읽는다.
- * 표에서 key 가 있는 줄만 메인 칸이 되고, 지금 값은 여기서 직접 센다:
+ * 표에서 key 가 있는 줄만 칸이 되고, 지금 값은 여기서 직접 센다:
  *   paid 유료 매장 · contracted 계약 매장(무료 포함) · users 실사용자(누적 가입) · store100 · store300 이번 달 쿠폰 + 스탬프가
  *   100 · 300건 넘은 매장 · revenue 월 구독 매출(유료 매장 월 이용료 합 — 매장에 적은 값, 없으면 정가)
  * 셀 수 없는 줄(유지율 · 교차 사용 · 업종 · 완성 상권)은 「목표 보기」 표에만 있다. 못 읽은 값은 0 이 아니라 「—」.
@@ -70,12 +70,11 @@ export default function HomeGoals({ user, stores, metrics, users, onGo }: {
     <>
       <div className="flex items-baseline justify-between gap-3 mb-2.5">
         <h2 className="text-[15px] font-bold text-gray-900 tracking-[-0.01em]">
-          현황 <span className="ml-1 text-[12px] font-medium text-gray-500">{focusCol ? `목표 대비 — ${focusCol} 기준` : goals === null ? "목표를 읽지 못했습니다" : "목표 읽는 중…"}</span>
+          목표 <span className="ml-1 text-[12px] font-medium text-gray-500">{focusCol ? `목표 대비 — ${focusCol} 기준` : goals === null ? "목표를 읽지 못했습니다" : "목표 읽는 중…"}</span>
           {oldAt.length > 0 && <span className="ml-2 text-[11.5px] font-medium text-periwinkle" role="status">{lastLabel(Math.min(...oldAt))} · {waiting ? "새로 읽는 중" : "새 값을 읽지 못했습니다"}</span>}
         </h2>
         <div className="flex items-center gap-3 shrink-0">
           <button type="button" onClick={() => setOpen(true)} disabled={!goals} className={`text-[12px] font-semibold text-navy hover:underline rounded disabled:text-gray-400 ${focusRing}`}>목표 보기 →</button>
-          <button type="button" onClick={() => onGo("probe-home")} className={`text-[12px] font-semibold text-navy hover:underline rounded ${focusRing}`}>Probe 열기 →</button>
         </div>
       </div>
       <div className="sat-stagger grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
@@ -144,7 +143,7 @@ function GoalsModal({ goals, now, onClose }: { goals: Goals; now: Record<string,
             </tbody>
           </table>
           {goals.note && <p className="mt-3 text-[12px] text-gray-500 leading-relaxed">{goals.note}</p>}
-          <p className="mt-1.5 text-[11.5px] text-gray-400">「지금 (세틀라이트)」는 화면이 지금 센 값 — 실사용자는 누적 가입자, 월 100 · 300건은 이번 달 쿠폰 + 스탬프, 월 구독 매출은 유료 매장 월 이용료 합. 메인 칸은 진한 초록 열이 기준입니다.</p>
+          <p className="mt-1.5 text-[11.5px] text-gray-400">「지금 (세틀라이트)」는 화면이 지금 센 값 — 실사용자는 누적 가입자, 월 100 · 300건은 이번 달 쿠폰 + 스탬프, 월 구독 매출은 유료 매장 월 이용료 합. 위 칸은 진한 초록 열이 기준입니다.</p>
         </div>
       </div>
     </div>,

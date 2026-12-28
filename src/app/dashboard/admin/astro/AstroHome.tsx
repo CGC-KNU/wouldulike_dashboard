@@ -9,6 +9,9 @@ import { TOOLS, slackUrl } from "@/lib/satellite";
 import { Button, Card, Chip, Empty, Kpi, PageHeader, Skeleton, agoLabel, daysSince, focusRing, todayLocal, type ChipTone, periodLocal } from "../_shared/ui";
 import CampusMark from "./CampusMark";
 import MonthlySnapshot from "./MonthlySnapshot";
+import HomeTodo from "../_shared/HomeTodo";
+import HomeStores from "../_shared/HomeStores";
+import { usePartnerDesk } from "../_shared/usePartnerDesk";
 
 /**
  * Astro · 홈. Pitchr 대시보드를 따랐다 — 상단 "지금 막힌 것" KPI, 파이프라인 요약(단계별 막대), 최근 기록.
@@ -19,7 +22,12 @@ const STAGE_TONE: Record<string, ChipTone> = {
   미컨택: "gray", "컨택 중": "blue", "미팅 조율": "blue", "미팅 예정": "navy", "미팅 완료": "navy", "구두 합의": "amber", "계약 완료": "green",
 };
 
-export default function AstroHome({ onGo }: { onGo: (tab: string) => void }) {
+export default function AstroHome({ user, actor, onGo }: { user: string; actor: string; onGo: (tab: string) => void }) {
+  /** 묶음 처리와 매장 표(1228 메인에서 옮김). 처리하면 아래 숫자와 목록도 다시 읽는다 */
+  const desk = usePartnerDesk();
+  const [tick, setTick] = useState(0);
+  const changed = () => { desk.reload(); setTick((n) => n + 1); };
+  const owners = useMemo(() => new Map((desk.stores ?? []).map((s) => [s.restaurant_id, s.ops?.sheet_owner?.trim() ?? ""])), [desk.stores]);
   const [stores, setStores] = useState<StoreRow[] | null>(null);
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [acts, setActs] = useState<Activity[] | null>(null);
@@ -38,19 +46,23 @@ export default function AstroHome({ onGo }: { onGo: (tab: string) => void }) {
   const [failed, setFailed] = useState<string[]>([]);
 
   useEffect(() => {
+    /** 처리한 뒤 다시 읽는 동안 앞선 조회가 늦게 와도 처리 전 값으로 되돌리지 않는다 */
+    let alive = true;
+    setFailed([]);
     const j = (u: string, label: string) =>
       fetch(u)
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null)
         .then((d) => {
-          if (d === null) setFailed((prev) => (prev.includes(label) ? prev : [...prev, label]));
+          if (alive && d === null) setFailed((prev) => (prev.includes(label) ? prev : [...prev, label]));
           return d;
         });
-    j("/api/astro/stores", "매장").then((d) => setStores(d?.stores ?? []));
-    j("/api/astro/leads", "후보").then((d) => setLeads(d?.leads ?? []));
-    j("/api/astro/activities", "활동 기록").then((d) => setActs(d?.activities ?? []));
-    j("/api/astro/invoices", "세금계산서").then((d) => setInvoices(d?.invoices ?? []));
-  }, []);
+    j(`/api/astro/stores${tick ? "?fresh=1" : ""}`, "매장").then((d) => { if (alive) setStores((old) => d?.stores ?? old ?? []); });
+    j("/api/astro/leads", "후보").then((d) => { if (alive) setLeads((old) => d?.leads ?? old ?? []); });
+    j("/api/astro/activities", "활동 기록").then((d) => { if (alive) setActs((old) => d?.activities ?? old ?? []); });
+    j("/api/astro/invoices", "세금계산서").then((d) => { if (alive) setInvoices((old) => d?.invoices ?? old ?? []); });
+    return () => { alive = false; };
+  }, [tick]);
 
   const loading = !stores || !leads;
   const paid = useMemo(() => (stores ?? []).filter((s) => s.is_affiliate && isPaidTier(s.tier) && !s.ops?.is_test), [stores]);
@@ -107,6 +119,8 @@ export default function AstroHome({ onGo }: { onGo: (tab: string) => void }) {
 
 
       <MonthlySnapshot />
+
+      <HomeTodo blockers={desk.blockers} period={desk.period} failed={desk.failed} user={user} actor={actor} owners={owners} onChanged={changed} onGo={onGo} />
 
       {/* ── 지금 막힌 것 (애딧 Pitchr '오늘 끝내야 할 일' 차용, 민열님 0914)
              숫자만 보여 주면 "그래서 뭘 하지"가 남는다. 무엇이 없어서 안 굴러가는지 한 줄과 버튼 하나. */}
@@ -186,6 +200,10 @@ export default function AstroHome({ onGo }: { onGo: (tab: string) => void }) {
             <p className="px-5 py-2.5 text-[11px] text-gray-400 border-t border-black/[0.05]">&lsquo;넘김&rsquo;은 이 화면에서만 감춥니다 — 데이터는 그대로입니다.</p>
           </>
         )}
+      </Card>
+
+      <Card title="매장별 이번 달" description="상권을 고르면 그 상권의 쿠폰 사용, 스탬프 적립, 재방문을 봅니다." className="mb-4">
+        <HomeStores user={user} stores={desk.stores} metrics={desk.metrics} blockers={desk.blockers ?? []} meetings={loading ? undefined : active.filter((l) => l.stage === "미팅 조율" || l.stage === "미팅 예정").length} onGo={onGo} actor={actor} onStoresChanged={changed} />
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-4">

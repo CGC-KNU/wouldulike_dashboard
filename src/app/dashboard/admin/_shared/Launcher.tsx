@@ -2,273 +2,166 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { growth } from "@/lib/polaris";
-import { buildBlockers } from "@/lib/draft/blockers";
-import type { Lead, StoreMetric, StoreRow, TaxInvoice } from "@/lib/draft/types";
-import { focusRing, periodLocal, todayLocal } from "./ui";
+import { isPaidTier, isUnpaidStore } from "@/lib/draft/types";
+import { lastLabel } from "@/lib/lastValue";
+import { billsToSend, campNow, headline, magPosts, monthUse, myTurns, splitTodos, topUse, usualReach, type MagPost, type TopUse } from "@/lib/home";
+import { md, PEOPLE, shortName } from "@/lib/teamroad";
+import { periodLocal, todayLocal } from "./ui";
 import { fetchJson } from "./fetchJson";
 import type { SatelliteStatus } from "./useSatelliteStatus";
 import { usePolaris } from "./usePolaris";
+import { usePartnerDesk } from "./usePartnerDesk";
+import { useLast } from "./useLast";
 import { greetingFor, addressee } from "./greeting";
 import Satty from "./Satty";
-import HomeStores from "./HomeStores";
 import HomeTodo from "./HomeTodo";
-import { useLast } from "./useLast";
-import RoadmapBoard from "./RoadmapBoard";
-import HomeRoad from "../roadmap/HomeRoad";
-import HomeGoals from "./HomeGoals";
+import { Axis } from "../roadmap/AllView";
+import { useRoad } from "../roadmap/useRoad";
+import MyTurn from "../home/MyTurn";
+import { Campaigns, Change, Magazine, NumStrip, Partners, Teams, type Cell, type Flow } from "../home/cards";
+import "../roadmap/roadmap.css";
+import "../home/home.css";
 
 /**
- * 세틀라이트 메인 (1121 민열님 개편).
+ * 세틀라이트 메인 (1228 민열님 새 홈, 정본 시안 v2).
  *
- *   1. Orbit · Atlas · Polaris 는 메인에서 뺀다.
- *   2. **현황이 맨 처음** — Probe 핵심 숫자 · 파트너 매장(막힌 일을 버튼 하나로) · 마케팅(인스타 매거진 성장 · 최근 동향)
- *   3. 앱으로 가는 길은 여기 두지 않는다(1218 「바로 가기」 삭제) — 넓으면 왼쪽 레일(AppRail), 폰이면 아래 바(AppBar).
+ *   인사와 방향 한 줄 → 숫자 한 줄 → 내 차례 · 함께 준비하는 것 → 팀 상황 → 파트너 현황 · 매거진 인사이트 → 지금 캠페인
  *
- * 숫자 계산은 원래 있던 것을 그대로 쓴다 — Probe · 매장은 usePolaris(lib/polaris growth), 막힌 일은 Astro 영업 홈과 같은 buildBlockers.
- * 못 읽은 칸은 0 이 아니라 「—」. 마케팅 요약은 백엔드 refs/summary(우리 팔로워 기록 · F&B 유행) + overview/performance(게시물 조회 흐름).
+ * 옮긴 것: 목표 막대와 매출은 Probe 홈(HomeGoals) · 상권 탭과 매장 표, 담당 없는 매장 할 일은 영업 홈(HomeStores, HomeTodo) · F&B 동향과 뜨는 계정은 Papillon 레퍼런스.
+ * 숫자 계산은 원래 있던 것을 쓴다 — usePolaris(growth), buildBlockers. 못 읽은 칸은 0 이 아니라 「–」와 이유다.
+ * 새 값을 읽는 동안에는 지난번에 본 값을 옅게 먼저 보여 준다(1224, lib/lastValue).
  */
 
 interface MarketingSummary {
-  followers: number | null; media_count: number | null; since: string | null;
-  growth_7d: number | null; growth_28d: number | null; spark: number[];
-  trends: { name: string; use: string; refs: { handle: string; permalink: string }[] }[]; trend_src: "ai" | "tags"; trends_at: string | null;
-  hot: { handle: string; name: string; followers: number | null; eng_rate: number | null }[];
-  /** 우리 최근 게시물 — 오래된 것부터. views 는 7일차(basis D7) 아니면 지금까지 누적. vs_median 은 D7 끼리만 */
-  posts?: RecentOwnPost[];
+  followers: number | null; growth_7d: number | null; growth_28d: number | null; spark: number[];
+  posts?: { posted_at: string; topic: string; permalink: string; saved: number | null; age_days: number }[];
 }
-interface RecentOwnPost { posted_at: string; format: string; topic: string; permalink: string; views: number | null; saved: number | null; likes: number | null; basis: string; age_days: number; vs_median: number | null }
-interface Momentum { available: boolean; delta_pct?: number; direction?: "up" | "down" | "flat"; format?: string; recent_median?: number; n?: number; min_n?: number }
+interface Win { from: string; to: string; reach: number | null; /** 참여 계정 — 백엔드가 아직 주지 않는다. 주기 시작하면 그대로 보인다 */ engaged?: number | null }
+interface Reach { now?: Win; ago?: Win }
+interface Trend { trend?: { points?: { permalink: string; reach?: number | null; saved?: number | null; basis: string }[] } }
 
 const nf = new Intl.NumberFormat("ko-KR");
-const won = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000) / 10}만` : nf.format(n));
-const pctTxt = (p: number | null | undefined) => (p === null || p === undefined ? null : `${p > 0 ? "+" : ""}${p}%`);
-const tile = "sat-glass rounded-[16px]";
+const pctOf = (a?: number | null, b?: number | null) => (a == null || !b ? null : Math.round(((a - b) / b) * 100));
+const LOAD = "읽는 중", DOWN = "읽지 못했습니다", DENY = "이 계정에는 보이지 않는 값입니다";
 
-export default function Launcher({ userName, username = "", userTitle, status, onGo }: { userName: string; username?: string; userTitle?: string | null; status?: SatelliteStatus | null; onGo?: (target: string) => void }) {
+/** undefined = 읽는 중, null = 못 읽음 */
+function useJson<T>(url: string | null, timeout?: number): T | null | undefined {
+  const [d, setD] = useState<T | null | undefined>(url ? undefined : null);
+  useEffect(() => { if (url) void fetchJson<T>(url, { timeout }).then(setD); }, [url, timeout]);
+  return d;
+}
+
+export default function Launcher({ userName, username = "", canStores = true, status, onGo }: { userName: string; username?: string; /** 매장 · 지표를 볼 수 있는 계정인가 */ canStores?: boolean; status?: SatelliteStatus | null; onGo?: (target: string) => void }) {
   const go = (t: string) => onGo?.(t);
+  const today = todayLocal(), period = periodLocal(), month = `${+period.slice(5)}월`;
   // 서버(UTC)에서 만들면 밤에 "좋은 아침" — 브라우저 시계로 붙은 뒤 한 번 정한다 (0919)
   const [greet, setGreet] = useState<string | null>(null);
   useEffect(() => { setGreet(greetingFor()); }, []);
-  const who = addressee(username, userName);
 
-  /* ── Probe · 매장 숫자 — Polaris 가 하던 계산 그대로 ── */
-  const pol = usePolaris(true);
+  /* ── 읽기 — 같은 주소는 fetchJson 이 한 번만 부른다 ── */
+  const { road, state, send } = useRoad(60000);
+  const desk = usePartnerDesk(), pol = usePolaris(true);
+  const app = useJson<{ groups?: { metrics: { key: string; value: number | null }[] }[] }>("/api/probe/app", 45000);
+  const mkt = useJson<MarketingSummary>("/api/satellite/refs/summary"), reach = useJson<Reach>("/api/probe/insights/reach"), trend = useJson<Trend>("/api/probe/insights/summary?months=1&weeks=1");
+  const board = useJson<{ campaigns?: Parameters<typeof campNow>[0] }>("/api/campaign/workspace");
+  const why = (v: unknown) => (v === undefined ? LOAD : canStores ? DOWN : DENY);
+
+  /* ── 나 ── */
+  const me = road?.me.name ?? shortName(userName), who = PEOPLE.includes(me) ? { name: me, suffix: "님" } : addressee(username, userName);
+  const todo = useMemo(() => (desk.blockers && desk.stores ? splitTodos(desk.blockers, desk.stores, me) : null), [desk.blockers, desk.stores, me]);
+  const turns = useMemo(() => (road ? myTurns(road, today) : []), [road, today]);
+  const mineN = todo?.mine.length ?? 0;
+  const say = headline({ now: turns.filter((t) => t.rank === 0).length + mineN, ask: turns.filter((t) => t.rank === 1).length, road: Boolean(road) && (!canStores || Boolean(todo)) });
+
+  /* ── 숫자 — 지난 값을 먼저 ── */
+  const metric = (k: string) => app?.groups?.flatMap((g) => g.metrics).find((m) => m.key === k)?.value ?? undefined;
   const wk = useMemo(() => Object.fromEntries(growth(pol.input, "week").map((g) => [g.key, g])), [pol.input]);
+  const real = useMemo(() => desk.stores?.filter((s) => s.is_affiliate && !s.ops?.is_test), [desk.stores]);
+  const use = useMemo(() => (desk.metrics && desk.stores ? monthUse(desk.metrics, desk.stores) : undefined), [desk.metrics, desk.stores]);
+  const top = useMemo(() => (desk.metrics && desk.stores && use ? topUse(desk.metrics, desk.stores) : undefined), [desk.metrics, desk.stores, use]);
+  const points = trend?.trend?.points;
+  const posts = useMemo(() => (mkt?.posts ? magPosts(mkt.posts, points) : undefined), [mkt, points]);
+  const flat = useLast(username, "home", {
+    users: metric("signups_total"), wau: pol.input.app.wau, wauPct: wk.wau?.pct ?? undefined,
+    total: real?.length, paid: real?.filter((s) => isPaidTier(s.tier)).length,
+    followers: mkt?.followers ?? undefined, reach: reach?.now?.reach ?? undefined, reachPct: pctOf(reach?.now?.reach, reach?.ago?.reach) ?? undefined,
+    engaged: reach?.now?.engaged ?? undefined, engagedPct: pctOf(reach?.now?.engaged, reach?.ago?.engaged) ?? undefined, posts: trend !== undefined ? posts : undefined,
+  }, { keep: canStores });
+  const mon = useLast<{ use?: typeof use; top?: TopUse[]; joined?: number }>(username, "home-month", { use, top, joined: metric("signups_month") }, { monthly: true, keep: canStores });
+  const v = flat.value, m = mon.value, old = (k: keyof typeof v) => flat.stale.has(k);
+  /** 견준 값은 견주는 숫자와 같은 때 것일 때만 — 새 숫자에 지난번 증감을 붙이지 않는다 */
+  const vs = (pct: "wauPct" | "reachPct" | "engagedPct", of: "wau" | "reach" | "engaged") => (old(pct) === old(of) ? v[pct] : undefined);
+  const joined = mon.stale.has("joined") === old("users") ? m.joined : undefined;
+  const invs = desk.invoices && !desk.failed ? desk.invoices : undefined;
 
-  /* ── 파트너 매장 막힌 일 — 영업 홈 「지금 막힌 것」과 같은 계산. fetchJson 이라 위 훅과 같은 주소는 한 번만 부른다 ── */
-  const [astro, setAstro] = useState<{ stores: StoreRow[] | null; leads: Lead[] | null; invoices: TaxInvoice[] | null; period: string; ok: boolean } | null>(null);
-  const [astroTick, setAstroTick] = useState(0);   // 팝업에서 매장 정보를 고치면 다시 읽는다
-  useEffect(() => {
-    let alive = true;
-    const fresh = astroTick > 0;
-    const period = periodLocal();
-    Promise.all([fetchJson<{ stores: StoreRow[]; draft?: boolean; restaurants_source?: string }>("/api/astro/stores", { fresh }), fetchJson<{ leads: Lead[] }>("/api/astro/leads"), fetchJson<{ invoices: TaxInvoice[]; draft?: boolean }>(`/api/astro/invoices?period=${period}`, { fresh })])
-      // 못 읽은 것은 null 로 둔다. 다시 읽다 실패하면 먼저 읽어 둔 것을 지우지 않는다
-      .then(([s, l, i]) => {
-        if (!alive) return;
-        // 할 일은 **이번에 다 읽었을 때만** 센다 — 옛 목록이나 임시 저장소 값으로 세면 이미 끝낸 매장을 다시 누르게 된다
-        const ok = Boolean(s && i) && (s!.restaurants_source === "preview-snapshot" || (s!.restaurants_source === "backend" && !s!.draft && !i!.draft));
-        setAstro((old) => ({ stores: s?.stores ?? old?.stores ?? null, leads: l?.leads ?? old?.leads ?? null, invoices: i?.invoices ?? old?.invoices ?? null, period, ok }));
-      });
-    return () => { alive = false; };
-  }, [astroTick]);
-  /** 매장이나 청구를 못 읽으면 null — 청구를 모른 채 세면 유료 매장이 전부 「청구 안 됨」으로 뜨고, 이제 그걸 한 번에 누를 수 있다 */
-  const blockers = useMemo(() => (astro?.ok && astro.stores && astro.invoices ? buildBlockers(astro.stores, astro.leads ?? [], astro.invoices, astro.period, todayLocal()) : null), [astro]);
-  const urgent = (blockers ?? []).filter((b) => b.rank <= 1).length;
-  const todoN = blockers?.filter((b) => b.kind !== "lead").length;
-  /** 이번 달 입금 — 위 목록과 같은 청구에서 센다. 한 번에 처리하면 이 숫자도 같이 움직인다 */
-  const paidNow = astro?.invoices?.filter((i) => !["CANCELED", "REJECTED"].includes(i.status) && i.paid_at).reduce((a, i) => a + (i.total ?? 0), 0);
-  /** 실사용자(누적 가입자) — Probe 앱 지표의 signups_total. usePolaris 와 같은 주소라 한 번만 부른다 */
-  const [appUsers, setAppUsers] = useState<number | null | undefined>(undefined);
-  useEffect(() => {
-    fetchJson<{ groups?: { metrics: { key: string; value: number | null }[] }[] }>("/api/probe/app", { timeout: 45000 }).then((d) => {
-      const v = d?.groups?.flatMap((g) => g.metrics).find((m) => m.key === "signups_total")?.value;
-      setAppUsers(typeof v === "number" ? v : null);
-    });
-  }, []);
-  /** 매장별 이번 달 쿠폰 · 스탬프 — Probe 매장 지표와 같은 응답(usePolaris 와 같은 주소라 한 번만 부른다). null = 못 읽음 */
-  const [metrics, setMetrics] = useState<StoreMetric[] | null | undefined>(undefined);
-  useEffect(() => { fetchJson<{ stores: StoreMetric[] }>("/api/probe/overview").then((d) => setMetrics(d ? d.stores : null)); }, []);
+  const usage = (k: "coupon" | "stamp", unit: string, label: string): Cell => {
+    const u = m.use, d = u?.prev ? u[k] - u.prev[k] : null;
+    return { label, value: u && `${nf.format(u[k])}${unit}`, old: mon.stale.has("use"), go: "probe-metrics",
+      sub: !u ? why(desk.stores === null || desk.metrics === null ? null : desk.stores === undefined || desk.metrics === undefined ? undefined : null)
+        : <>{month} 1일부터 오늘까지{d !== null && <><br />지난달 이맘때{d === 0 ? "와 같음" : <>보다 <span className={`!inline ${d > 0 ? "hm-up" : "hm-dn"}`}>{nf.format(Math.abs(d))}{unit} {d > 0 ? "많음" : "적음"}</span></>}</>}{u.missing > 0 && <><br />{u.missing}곳은 읽지 못해 뺐습니다</>}</> };
+  };
+  const cells: Cell[] = [
+    { label: "사용자", value: v.users === undefined ? undefined : `${nf.format(v.users)}명`, old: old("users"), go: "probe-app?grp=usage", sub: v.users === undefined ? why(app === undefined ? undefined : null) : joined === undefined ? "가입한 사람" : `${month}에 새로 ${nf.format(joined)}명` },
+    { label: "주간 활성(WAU)", value: v.wau === undefined ? undefined : `${nf.format(v.wau)}명`, old: old("wau"), go: "probe-app?grp=usage", sub: v.wau === undefined ? (pol.failed.ga4 ? "앱 사용 기록을 읽지 못했습니다" : why(pol.probeLoading ? undefined : null)) : vs("wauPct", "wau") === undefined ? "최근 7일" : <>최근 7일, <Change pct={vs("wauPct", "wau")} than="4주 전" /></> },
+    usage("coupon", "건", "쿠폰 사용"),
+    usage("stamp", "개", "스탬프 적립"),
+    { label: "계약 매장", value: v.total === undefined ? undefined : `${v.total}곳`, old: old("total"), go: "astro-ops", sub: v.total === undefined ? why(desk.stores) : `유료 ${v.paid}, 무료 ${v.total - (v.paid ?? 0)}` },
+  ];
 
-  /* ── 마케팅 ── */
-  const [mkt, setMkt] = useState<MarketingSummary | null | undefined>(undefined);
-  const [mom, setMom] = useState<Momentum | null | undefined>(undefined);
-  useEffect(() => {
-    fetchJson<MarketingSummary>("/api/satellite/refs/summary").then(setMkt);
-    fetchJson<{ momentum_by_format?: Momentum[] }>("/api/satellite/overview/performance").then((d) =>
-      setMom(d ? (d.momentum_by_format ?? []).find((m) => m.format === "carousel") ?? null : null));
-  }, []);
-
-  /* ── 지난 값 먼저(1224) — 새 값이 오기 전에는 지난번에 본 숫자를 옅게 보여 준다. 규칙은 lib/lastValue ── */
-  const last = useLast(username, "pulse", {
-    wau: pol.input.app.wau, wauPct: wk.wau?.pct ?? undefined, coupon: pol.input.coupon.rate, ret: pol.input.app.retentionW1, open: pol.input.app.openToStore,
-    reach: pol.input.reach.last7, reachPct: wk.reach?.pct ?? undefined, meetings: status?.leads?.meetings,
-  });
-  const lastPaid = useLast(username, "paid", { paid: paidNow }, { monthly: true });
-  const lastMkt = useLast<{ mkt?: MarketingSummary; mom?: Momentum }>(username, "mkt", { mkt: mkt ?? undefined, mom: mom ?? undefined });
-  const v = last.value, mk = lastMkt.value.mkt, mo = lastMkt.value.mom;
-  const dim = (k: keyof typeof v) => (last.stale.has(k) ? "opacity-55" : "");
+  /* ── 매거진 ── */
+  const growthSub = mkt?.growth_7d != null ? <Change pct={mkt.growth_7d} than="7일 전" /> : mkt?.growth_28d != null ? <Change pct={mkt.growth_28d} than="28일 전" /> : null;
+  const span = reach?.now ? `${md(reach.now.from)}부터 ${md(reach.now.to)}` : "";
+  const flow: Flow | undefined = mkt?.spark && mkt.spark.length > 2 ? { values: mkt.spark, from: `${mkt.spark.length}일 전`, to: "오늘", label: "팔로워 흐름" } : undefined;
+  const camps = useMemo(() => campNow(board?.campaigns ?? [], today), [board, today]);
+  const oldAt = [flat.at, mon.at].filter((x): x is number => x !== null);
+  const urgent = (todo ? [...todo.mine, ...todo.free] : []).filter((b) => b.rank <= 1).length;
+  const free = todo ? new Set(todo.free.map((b) => b.id.split(":")[1])).size : 0;
 
   return (
-    <div className="max-w-6xl mx-auto px-5 pt-6 md:pt-8 pb-28 md:pb-16">
-      <header className="mb-6 flex items-end justify-between gap-4 flex-wrap">
-        <div>
-          <p className="text-[13px] font-semibold text-navy tracking-wide inline-flex items-center gap-1.5">
-            <img src="/satellite/satellite_app.svg" alt="" width={18} height={18} className="w-[18px] h-[18px] rounded-[5px]" aria-hidden="true" />
-            Satellite
-          </p>
-          <h1 className="text-[28px] md:text-[32px] font-bold text-gray-900 tracking-[-0.02em] leading-[1.15] mt-1 text-balance break-keep">
-            {greet ?? "안녕하세요"}, <span className="bg-[linear-gradient(90deg,#050072,#6366E0)] bg-clip-text text-transparent">{who.name}</span>{who.suffix}.
-            {userTitle && <span className="ml-2 align-middle text-[14px] font-bold text-gray-500 tracking-[-0.01em]">{userTitle}</span>}
-          </h1>
+    <div className="pb-24 md:pb-10">
+      <div className="rd hm">
+        <header className="hm-hi">
+          <h1>{say ? `${who.name}${who.suffix}, ${say}` : `${greet ?? "안녕하세요"}, ${who.name}${who.suffix}`}</h1>
+          {road?.dir.all && <p>지금 가는 방향 <b>{road.dir.all}</b></p>}
+        </header>
+
+        <NumStrip cells={cells} onGo={go} />
+
+        <div className="hm-g2">
+          <MyTurn road={road} state={state} turns={turns} today={today} send={send} onRoad={() => go("roadmap")}
+            stores={todo?.mine.length || desk.blockers ? <HomeTodo bare blockers={todo?.mine ?? []} period={desk.period} failed={desk.failed} user={username} actor={userName || username} onChanged={desk.reload} onGo={go} /> : null}
+            storeN={canStores ? todo?.mine.length : 0}
+            storeNote={canStores && desk.failed ? <p className="hm-non">맡은 매장의 할 일을 읽지 못했습니다. 새로 고쳐 주세요.</p> : null} />
+          <section aria-labelledby="h-road" className="hm-c sat-glass">
+            <div className="hm-h"><h2 id="h-road">함께 준비하는 것</h2><button type="button" className="hm-lk" onClick={() => go("roadmap")}>로드맵 열기</button></div>
+            {road ? <Axis road={road} today={today} onFlow={() => go("roadmap")} me={road.me.boss ? undefined : me} />
+              : <p className="hm-non">{state === "load" ? "읽는 중입니다." : state === "off" ? "로드맵이 아직 연결 전입니다. 이어지면 팀이 준비하는 큰 일과 팀마다 하는 일이 여기에 보입니다." : "로드맵을 읽지 못했습니다. 잠시 뒤 저절로 다시 읽습니다."}</p>}
+          </section>
         </div>
-        <p className="hidden sm:block text-[12.5px] text-gray-500">어디서든 <kbd className="px-1.5 py-0.5 rounded-md bg-black/[0.06] text-[11px] font-semibold text-gray-700">⌘K</kbd> 로 매장 · 화면 찾기</p>
-      </header>
 
-      {/* ① Probe 핵심 숫자 */}
-      {/* ① 현황 — 목표 대비(1121 2차). 목표 표는 「목표 보기」 팝업 */}
-      <section aria-label="현황">
-        <HomeGoals user={username} stores={astro ? astro.stores : undefined} metrics={metrics} users={appUsers} onGo={go} />
-        {/* 앱 지표는 목표 칸 밑에 한 줄로 — 목표 표에는 없지만 매주 보는 숫자 */}
-        <p className="mt-2 text-[12px] text-gray-500 flex flex-wrap gap-x-4 gap-y-1">
-          <span>WAU <b className={`text-gray-800 tabular-nums ${dim("wau")}`}>{v.wau ?? "—"}</b>{pctTxt(v.wauPct) && <span className="ml-1 tabular-nums">{pctTxt(v.wauPct)}</span>}</span>
-          <span>쿠폰 전환율 <b className={`text-gray-800 tabular-nums ${dim("coupon")}`}>{v.coupon ?? "—"}%</b></span>
-          <span>첫 주 재방문 <b className={`text-gray-800 tabular-nums ${dim("ret")}`}>{v.ret ?? "—"}%</b></span>
-          <span>앱 → 매장 <b className={`text-gray-800 tabular-nums ${dim("open")}`}>{v.open ?? "—"}%</b></span>
-          <span>이번 달 입금 <b className={`text-gray-800 tabular-nums ${lastPaid.stale.has("paid") ? "opacity-55" : ""}`}>{lastPaid.value.paid === undefined ? "—" : `${won(lastPaid.value.paid)}원`}</b></span>
+        {road && <Teams road={road} today={today} onRoad={() => go("roadmap")} />}
+
+        <div className="hm-g3">
+          <Partners total={v.total} paid={v.paid} old={old("total")} why={why(desk.stores)} onGo={go}
+            unpaid={real && invs ? real.filter((s) => isPaidTier(s.tier) && isUnpaidStore(s, invs, period)).length : undefined} bills={invs && billsToSend(invs, period)}
+            free={free} top={m.top} topWhy={why(desk.metrics === undefined || desk.stores === undefined ? undefined : null)} />
+          <Magazine old={old("posts")} posts={v.posts as MagPost[] | undefined} usual={usualReach(points)} why={why(mkt === undefined || trend === undefined ? undefined : null)} flow={flow} onGo={go} nums={[
+            { label: "팔로워", value: v.followers, old: old("followers"), sub: v.followers === undefined ? why(mkt === undefined ? undefined : null) : growthSub ?? "늘고 준 기록을 쌓는 중" },
+            { label: "7일 도달", value: v.reach, old: old("reach"), sub: v.reach === undefined ? why(reach === undefined ? undefined : null) : vs("reachPct", "reach") === undefined ? span : <Change pct={vs("reachPct", "reach")} than="4주 전" /> },
+            { label: "참여 계정", value: v.engaged, old: old("engaged"), sub: v.engaged === undefined ? (reach === undefined ? LOAD : reach === null ? why(null) : "아직 받아 오는 길이 없습니다") : <Change pct={vs("engagedPct", "engaged")} than="4주 전" /> },
+          ]} />
+        </div>
+
+        <Campaigns live={camps.live} next={camps.next} state={board === undefined ? "load" : board === null ? "down" : "ok"} onGo={go} />
+
+        <p className="hm-src">
+          쿠폰, 스탬프, 많이 쓴 매장은 {month} 1일부터 오늘까지 센 값입니다.{span && ` 7일 도달은 ${span}까지입니다.`} 글마다의 도달은 올린 뒤 지금까지 쌓인 값입니다. 「–」는 0이 아니라 읽지 못했다는 뜻입니다.
+          {oldAt.length > 0 && ` 옅은 숫자는 ${lastLabel(Math.min(...oldAt))}입니다.`}
         </p>
-      </section>
-
-      {/* ② 오늘 할 일 — 종류로 묶어 한 번에 (1224) */}
-      <HomeTodo blockers={blockers} period={astro?.period ?? null} failed={astro !== null && !blockers} user={username} actor={userName || username} onChanged={() => setAstroTick((n) => n + 1)} onGo={go} />
-
-      {/* 팀 로드맵 짧은 판(1228) — 방향 한 줄과 준비하는 것 */}
-      <HomeRoad onGo={go} />
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        {/* ② 파트너 매장 — 상권 탭 · 매장별 쿠폰 · 스탬프 · 할 일 (1121 2차) */}
-        <section aria-labelledby="h-stores" className={`${tile} p-4 min-w-0`}>
-          <SectionHead id="h-stores" title="파트너 매장" note={todoN === undefined ? undefined : `할 일 ${todoN}건`} action={{ label: "Astro 열기", onClick: () => go("astro-home") }} inner />
-          <HomeStores user={username} stores={astro ? astro.stores : undefined} metrics={metrics} blockers={blockers ?? []} meetings={v.meetings} onGo={go} actor={userName || username} onStoresChanged={() => setAstroTick((n) => n + 1)} />
-        </section>
-
-        {/* ③ 마케팅 — 인스타 매거진 성장 · 최근 동향 */}
-        <section aria-labelledby="h-mkt" className={`${tile} p-4 min-w-0`}>
-          <SectionHead id="h-mkt" title="마케팅 · 인스타 매거진" note="@w_ouldulike" action={{ label: "Papillon 열기", onClick: () => go("satellite") }} inner />
-          <div className="grid grid-cols-3 gap-2">
-            <Mini label="팔로워" value={mk?.followers ?? undefined} dim={!mkt} sub={!mk ? (mkt === undefined ? "읽는 중" : "읽지 못했습니다") : mk.growth_28d !== null && mk.growth_28d !== undefined ? `28일 ${pctTxt(mk.growth_28d)}` : mk.growth_7d !== null && mk.growth_7d !== undefined ? `7일 ${pctTxt(mk.growth_7d)}` : "성장률은 기록 쌓는 중"} />
-            <Mini label="7일 도달" value={v.reach} dim={last.stale.has("reach")} sub={v.reachPct !== undefined ? `4주 전 대비 ${pctTxt(v.reachPct)}` : wk.reach?.note ?? ""} title={wk.reach?.hint} />
-            <Mini label="게시물 조회 흐름" value={mo?.available ? `${(mo.delta_pct ?? 0) > 0 ? "+" : ""}${mo.delta_pct}%` : undefined} dim={!mom} sub={!mo && mom === undefined ? "읽는 중" : mo?.available ? "카드뉴스 최근 절반 vs 앞 절반" : "표본 모으는 중"} />
-          </div>
-          {mk?.spark && mk.spark.length > 2 && <Spark values={mk.spark} />}
-          {mk?.posts && mk.posts.length > 0 && <PostFlow posts={mk.posts} onMore={() => go("satellite?screen=post-list")} />}
-          <div className="mt-3 pt-3 border-t border-black/[0.06]">
-            <div className="flex items-baseline justify-between gap-2 mb-1.5">
-              <p className="text-[11.5px] font-semibold text-gray-500">요즘 F&B 동향 {mk?.trend_src === "tags" && "· 늘어난 해시태그"}</p>
-              <button type="button" onClick={() => go("satellite?screen=refs")} className={`shrink-0 text-[12px] font-semibold text-navy hover:underline rounded ${focusRing}`}>레퍼런스 열기 →</button>
-            </div>
-            {!mk?.trends?.length ? (
-              <p className="text-[12.5px] text-gray-500">{mkt === undefined ? "읽는 중…" : "아직 정리된 동향이 없습니다 — 매일 새벽 갱신됩니다."}</p>
-            ) : (
-              <ol className="space-y-1.5">
-                {mk.trends.map((t, i) => (
-                  <li key={i} className="text-[13px] leading-snug">
-                    <span className="font-semibold text-gray-900">{t.name}</span>
-                    {t.use && <span className="block text-[12px] text-gray-600 line-clamp-2">{t.use}</span>}
-                  </li>
-                ))}
-              </ol>
-            )}
-            {mk?.hot && mk.hot.length > 0 && (
-              <p className="mt-2.5 text-[12px] text-gray-500">뜨는 계정 · {mk.hot.map((h) => (
-                <a key={h.handle} href={`https://instagram.com/${h.handle}`} target="_blank" rel="noreferrer" className="text-navy font-semibold hover:underline mr-2">@{h.handle}</a>
-              ))}</p>
-            )}
-          </div>
-        </section>
       </div>
-
-      {/* 유스타티아 로드맵 — 업무 대시보드(1121) 자리. 정본은 리브라, 바뀌면 따라온다 (1216) */}
-      <RoadmapBoard />
 
       {/* Satty — 막힌 일이 많으면 지친다 */}
       <Satty status={status} weekItems={urgent} onGo={onGo} />
-    </div>
-  );
-}
-
-function SectionHead({ id, title, note, action, inner }: { id: string; title: string; note?: string; action?: { label: string; onClick: () => void }; inner?: boolean }) {
-  return (
-    <div className={`flex items-baseline justify-between gap-3 ${inner ? "mb-3" : "mb-2.5"}`}>
-      <h2 id={id} className="text-[15px] font-bold text-gray-900 tracking-[-0.01em]">{title}{note && <span className="ml-2 text-[12px] font-medium text-gray-500">{note}</span>}</h2>
-      {action && <button type="button" onClick={action.onClick} className={`shrink-0 text-[12px] font-semibold text-navy hover:underline rounded ${focusRing}`}>{action.label} →</button>}
-    </div>
-  );
-}
-
-function Mini({ label, value, sub, alert, onClick, title, dim }: { dim?: boolean; label: string; value: number | string | undefined; sub?: string; alert?: boolean; onClick?: () => void; title?: string }) {
-  const hot = alert && typeof value === "number" && value > 0;
-  const body = (
-    <>
-      <span className="block text-[11.5px] font-semibold text-gray-500 truncate">{label}</span>
-      <span className={`block text-[18px] font-bold tabular-nums leading-tight ${hot ? "text-red-600" : "text-gray-900"} ${dim ? "opacity-55" : ""}`}>{value === undefined ? "—" : typeof value === "number" ? nf.format(value) : value}</span>
-      {sub && <span className="block text-[11px] text-gray-500 truncate">{sub}</span>}
-    </>
-  );
-  const cls = `rounded-[12px] px-3 py-2 text-left min-w-0 ${hot ? "bg-red-500/[0.06]" : "bg-black/[0.03]"}`;
-  return onClick
-    ? <button type="button" onClick={onClick} title={title} className={`${cls} hover:bg-black/[0.06] ${focusRing}`}>{body}</button>
-    : <div className={cls} title={title}>{body}</div>;
-}
-
-/** 팔로워 28일 — 점 하나하나가 하루. 축 없이 흐름만. */
-function Spark({ values }: { values: number[] }) {
-  const w = 280, h = 36, min = Math.min(...values), max = Math.max(...values), span = Math.max(1, max - min);
-  const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - 3 - ((v - min) / span) * (h - 6)}`).join(" ");
-  return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 w-full h-9" role="img" aria-label={`팔로워 최근 ${values.length}일 흐름 ${nf.format(values[0])}에서 ${nf.format(values[values.length - 1])}`}>
-      <polyline points={pts} fill="none" stroke="#3B37C8" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={w} cy={pts.split(" ").pop()!.split(",")[1]} r="3" fill="#3B37C8" />
-    </svg>
-  );
-}
-
-/**
- * 우리 최근 게시물 흐름(1121) — 막대 하나가 한 편, 왼쪽이 오래된 것. 높이 = 조회.
- * 7일차가 찬 글은 진한 남색, 아직 차는 중(누적)인 글은 옅게 — 둘을 같은 잣대로 보면 새 글이 늘 못나 보인다.
- */
-function PostFlow({ posts, onMore }: { posts: RecentOwnPost[]; onMore: () => void }) {
-  const max = Math.max(1, ...posts.map((p) => p.views ?? 0));
-  const last = posts[posts.length - 1];
-  return (
-    <div className="mt-3 pt-3 border-t border-black/[0.06]">
-      <div className="flex items-baseline justify-between gap-2 mb-2">
-        <p className="text-[11.5px] font-semibold text-gray-500">우리 최근 게시물 {posts.length}편 · 조회 <span className="font-normal">(진한 막대 = 7일차 · 옅은 막대 = 아직 차는 중)</span></p>
-        <button type="button" onClick={onMore} className={`shrink-0 text-[12px] font-semibold text-navy hover:underline rounded ${focusRing}`}>게시물 상세 열기 →</button>
-      </div>
-      <ol className="flex items-end gap-1.5 h-20" aria-label="최근 게시물 조회">
-        {posts.map((p, i) => {
-          const h = p.views === null ? 4 : Math.max(4, Math.round(((p.views ?? 0) / max) * 72));
-          const d7 = p.basis === "D7";
-          return (
-            <li key={i} className="flex-1 min-w-0 h-full flex flex-col justify-end">
-              <a href={p.permalink || undefined} target="_blank" rel="noreferrer" title={`${p.posted_at.slice(5, 10).replace("-", "/")} · ${p.topic}\n조회 ${p.views === null ? "아직 없음" : nf.format(p.views)}${p.saved !== null ? ` · 저장 ${p.saved}` : ""}${d7 ? " · 7일차" : ` · 게시 ${p.age_days}일째 누적`}${p.vs_median !== null ? ` · 평소의 ${p.vs_median}배` : ""}`}
-                className={`block w-full rounded-t-[5px] ${d7 ? "bg-[#3B37C8]" : "bg-[#3B37C8]/35"} hover:opacity-80 ${focusRing}`} style={{ height: h }}>
-                <span className="sr-only">{p.topic} 조회 {p.views ?? "없음"}</span>
-              </a>
-            </li>
-          );
-        })}
-      </ol>
-      <div className="flex gap-1.5 mt-1">
-        {posts.map((p, i) => <span key={i} className="flex-1 min-w-0 text-center text-[10px] text-gray-400 tabular-nums">{p.posted_at.slice(5, 10).replace("-", "/")}</span>)}
-      </div>
-      {last && (
-        <p className="mt-1.5 text-[12px] text-gray-600 truncate">
-          최근 · <a href={last.permalink || undefined} target="_blank" rel="noreferrer" className="font-semibold text-gray-900 hover:underline">{last.topic || "(제목 없음)"}</a>
-          {" "}조회 {last.views === null ? "—" : nf.format(last.views)}{last.basis !== "D7" && ` (${last.age_days}일째)`}
-        </p>
-      )}
     </div>
   );
 }

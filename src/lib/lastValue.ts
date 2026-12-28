@@ -43,6 +43,11 @@ export function mergeLast<T extends object>(live: T, cells: LastCells): { value:
   return { value: value as T, stale: stale as Set<keyof T>, at };
 }
 
+/** 이 사람의 이 묶음을 지운다 — 볼 권한이 없어졌을 때 */
+export function dropLast(store: Store, user: string, name: string): void {
+  try { store.removeItem(keyOf(user, name)); } catch { /* 저장소 없음 */ }
+}
+
 /** 다른 사람이 남긴 것을 지운다 */
 export function dropOthers(store: Store, user: string): void {
   try {
