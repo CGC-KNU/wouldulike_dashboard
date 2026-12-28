@@ -14,8 +14,12 @@ test("오래 기록이 없는 후보는 「지금 막힌 것」에 서지 않는
   assert.deepEqual(buildBlockers([], [lead({})], [], "2026-12", "2026-12-28"), []);
 });
 
+test("담당자가 비어 있는 후보도 서지 않는다", () => {
+  assert.deepEqual(buildBlockers([], [lead({ owner: null }), lead({ id: "l2", owner: "" })], [], "2026-12", "2026-12-28"), []);
+});
+
 test("기한이 지났거나 날짜 없는 미팅은 그대로 선다", () => {
-  const ids = buildBlockers([], [lead({ id: "a", due: "2026-12-01" }), lead({ id: "b", stage: "미팅 예정" })], [], "2026-12", "2026-12-28").map((b) => b.id);
+  const ids = buildBlockers([], [lead({ id: "a", due: "2026-12-01", owner: null }), lead({ id: "b", stage: "미팅 예정" })], [], "2026-12", "2026-12-28").map((b) => b.id);
   assert.deepEqual(ids, ["due:a", "meet:b"]);
 });
 

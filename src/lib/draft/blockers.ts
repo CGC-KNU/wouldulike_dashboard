@@ -24,7 +24,7 @@ import { defaultMonthlyFee } from "./pricing";
  *     시트에서 넘어온 예전 매장까지 전부 세우면 큐가 133줄이 되고, 그러면 아무도 안 본다.
  *   · 아직 아무도 손대지 않은 후보(미컨택 · 기록 없음)는 '막힌 것'이 아니라 '안 한 것'이다.
  *     그건 파트너 후보 화면의 일이지 큐의 일이 아니다.
- *   · 오래 기록이 없는 후보도 세우지 않는다. 파트너는 캠페인마다 필요한 매장을 그때 전환한다 (민열님 1228).
+ *   · 오래 기록이 없거나 담당자가 비어 있는 후보도 세우지 않는다. 파트너는 캠페인마다 필요한 매장을 그때 전환한다 (민열님 1228).
  *   · **아무도 안 쓰는 칸으로 사람을 몰지 않는다.** 계약서 회수·사업자번호처럼 한 곳도 채워지지
  *     않은 칸은 "다 막혀 있다"가 아니라 "그 칸을 안 쓴다"는 뜻이다. 그런 규칙은 통째로 쉰다.
  *     한 곳이라도 채워지는 순간 규칙이 저절로 깨어난다.
@@ -156,16 +156,6 @@ export function buildBlockers(
     if (["미팅 조율", "미팅 예정"].includes(l.stage) && !l.meeting_at) {
       out.push({ id: `meet:${l.id}`, kind: "lead", rank: 3, name: l.name, note: campus,
         why: "미팅 단계인데 날짜가 잡혀 있지 않습니다.", action: { label: "일정에서 잡기", go: "astro-calendar" } });
-      continue;
-    }
-    // 아직 아무도 손대지 않은 후보는 '막힌 것'이 아니라 '안 한 것'이다 — 큐에 세우지 않는다.
-    const started = l.stage !== "미컨택" || Boolean(l.contacted_at);
-    if (!started) continue;
-
-    if (!l.owner) {
-      out.push({ id: `owner:${l.id}`, kind: "lead", rank: 4, name: l.name, note: campus,
-        why: "연락은 시작됐는데 담당자가 없습니다. 후속 영업이 이어지지 않습니다.", action: go });
-      continue;
     }
   }
 
