@@ -333,7 +333,7 @@ test("카톡용 텍스트에 채널 비교·순위·작은 숫자가 없다", ()
   assert.doesNotMatch(t, CHANNEL);
   assert.doesNotMatch(t, /댓글 2/, "10 미만은 싣지 않는다");
   assert.doesNotMatch(t, /쿠폰 0장/, "앱도 0 은 싣지 않는다");
-  assert.match(t, /스탬프 4개가 적립됐습니다\./);
+  assert.match(t, /스탬프가 4회 적립됐습니다\./);
   assert.match(t, /해당 콘텐츠는 총 20,000회의 조회수를 기록했습니다\./, "공개 리포트와 같은 글");
   assert.doesNotMatch(t, /성과를 (정리|분석)해 전달드립니다/, "첫 문장은 인사 줄이 대신한다");
   assert.match(t, /'대구 면 요리 맛집' 게시물에 라라더를 소개해/, "내부 표시 「(… 포함)」을 떼고 조사를 맞춘다");
