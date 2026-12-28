@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { REOPEN_SCRIPT } from "@/lib/reopen";
 
 /**
  * 브라우저 탭 이름. 여러 툴을 탭으로 열어 두니 **어느 게 어느 건지** 보여야 한다 (민열님 0915).
@@ -33,6 +34,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ko">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: REOPEN_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-background">{children}</body>
     </html>
   );
