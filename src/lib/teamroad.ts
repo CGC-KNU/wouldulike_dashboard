@@ -140,7 +140,7 @@ export function describe(r: Pick<Road, "items" | "flows">, title: string, before
   if (p.team) o.push(`팀을 ${TO[p.team] ?? p.team}`);
   if (p.st) o.push(before.st ? `${ST[before.st]}에서 ${ST_TO[p.st]}` : ST_TO[p.st]);
   if (p.who) o.push(`담당 ${p.who.join(", ") || "비움"}`);
-  if (p.e !== undefined) o.push(!p.e ? "날짜 비움" : p.s && p.s !== p.e ? `${md(p.s)}부터 ${md(p.e)}까지` : `${md(p.e)}까지`);
+  if (p.e !== undefined) o.push(!p.e ? "날짜 비움" : p.s ? (p.s !== p.e ? `${md(p.s)}부터 ${md(p.e)}까지` : `${md(p.e)} 하루로`) : `${md(p.e)}까지`);
   else if (p.s !== undefined) o.push(p.s ? `시작 ${md(p.s)}` : "시작 비움");
   if (p.fix !== undefined) o.push(p.fix ? "정해진 날짜로" : "예상 날짜로");
   if (p.flow !== undefined) o.push(`큰 흐름 ${r.flows.find((k) => k.id === p.flow)?.t ?? "없음"}`);
@@ -277,7 +277,13 @@ export function undoPlan(r: Road, l: Log): Exclude<Op, { op: "undo" }>[] {
   if (b.gone) return [{ op: l.kind === "flow" ? "flowdel" : "del", id: l.key }];
   if (l.kind === "item" && Object.keys(a).some((k) => !(ITEM_KEYS as readonly string[]).includes(k))) bad("되돌릴 수 없는 기록입니다.");
   if (Object.entries(a).some(([k, v]) => !same((x as unknown as Record<string, unknown>)[k], v))) bad(late);
-  return [{ op: l.kind, id: l.key, patch: Object.fromEntries(Object.keys(a).map((k) => [k, b[k]])) } as Op as Exclude<Op, { op: "undo" }>];
+  const patch: Record<string, unknown> = Object.fromEntries(Object.keys(a).map((k) => [k, b[k]]));
+  if (l.kind === "item" && ("s" in patch || "e" in patch)) { // 시작이 비어 있던 일은 끝나는 날 하루였던 일이고, 끝이 비면 날짜가 없는 일이다
+    const now = x as Item, e = String(("e" in patch ? patch.e : now.e) ?? "");
+    if (!e) patch.s = "";
+    else if ("s" in patch ? !patch.s : now.s === now.e && now.s > e) patch.s = e;
+  }
+  return [{ op: l.kind, id: l.key, patch } as Op as Exclude<Op, { op: "undo" }>];
 }
 export function canUndo(r: Road, l: Log): boolean {
   if (l.kind === "dir" && l.key === "all" && !r.me.boss) return false;

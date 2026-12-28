@@ -8,11 +8,14 @@ import type { Send } from "./useRoad";
 
 export type Pane = { k: "item"; id: string; fresh?: boolean } | { k: "goal"; team: TeamKey; month: string } | { k: "dir"; team: TeamKey | "all" } | { k: "flow"; id: string } | { k: "ask" };
 
-/** 적고 벗어나면 저장되는 칸. 적는 중에 다른 사람이 고친 값이 와도 적던 글은 그대로 둔다. 거절되면 까닭을 밑에 보이고 글은 남긴다 */
+/** 달력에서 고른 뒤 이만큼 더 바뀌지 않으면 저장한다 — 달력 안에서 화살표로 옮기는 동안에는 기다린다 */
+const PICK_MS = 600;
+
+/** 적고 벗어나면 저장되는 칸. 날짜도 같다 — 30 을 치면 3 이 먼저 들어와, 바뀔 때마다 저장하면 안 된다(1228). 달력에서 고른 것만 바로 저장한다. 적는 중에 다른 사람이 고친 값이 와도 적던 글은 그대로 둔다. 거절되면 까닭을 밑에 보이고 글은 남긴다 */
 function Field({ value, onSave, label, area, max, type = "text", placeholder, select, min, disabled }: {
   value: string; onSave: (v: string) => Promise<string | null>; label: string; area?: boolean; max?: number; type?: string; placeholder?: string; select?: boolean; min?: string; disabled?: boolean;
 }) {
-  const [v, setV] = useState(value), [err, setErr] = useState(""), dirty = useRef(false), ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const [v, setV] = useState(value), [err, setErr] = useState(""), dirty = useRef(false), typed = useRef(false), wait = useRef(0), ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   useEffect(() => { if (!dirty.current) { setV(value); setErr(""); } }, [value]);
   useEffect(() => { if (select) { ref.current?.focus(); ref.current?.select(); } }, [select]);
   const save = async (next: string) => {
@@ -21,14 +24,21 @@ function Field({ value, onSave, label, area, max, type = "text", placeholder, se
     const e = await onSave(t);
     if (e) setErr(e); else { dirty.current = false; setErr(""); }
   };
+  /** 다 적은 날짜이거나 일부러 비운 것 */
+  const okDay = () => { const el = ref.current; return !el || (!el.validity.badInput && (el.value === "" || /^20\d\d-/.test(el.value))); };
   const p = {
     ref, value: v, maxLength: max, placeholder, disabled, "aria-invalid": !!err,
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { dirty.current = true; setV(e.target.value); if (type === "date" && (e.target.value === "" || e.target.value > "2020")) void save(e.target.value); },
-    onBlur: () => { if (type !== "date") void save(v); },
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { dirty.current = true; const next = e.target.value; setV(next); window.clearTimeout(wait.current); if (type === "date" && !typed.current && okDay()) wait.current = window.setTimeout(() => void save(next), PICK_MS); },
+    onPointerDown: () => { typed.current = false; },
+    onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      window.clearTimeout(wait.current); typed.current = false;
+      if (type === "date" && !okDay()) { dirty.current = false; setErr(""); setV(value); if (ref.current) ref.current.value = value; return; } // 덜 적은 날짜는 버린다
+      void save(e.target.value); // 벗어나는 순간 브라우저가 칸을 마저 채울 수 있어 v 가 아니라 칸의 값을 쓴다
+    },
   };
   return (
     <label className="rd-f">{label}
-      {area ? <textarea {...p} /> : <input type={type} min={min} {...p} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); }} />}
+      {area ? <textarea {...p} /> : <input type={type} min={min} max={type === "date" ? "2099-12-31" : undefined} {...p} onKeyDown={(e) => { typed.current = true; if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); }} />}
       {err && <span className="rd-err" role="alert">{err}</span>}
     </label>
   );
