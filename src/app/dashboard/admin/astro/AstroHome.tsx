@@ -59,7 +59,6 @@ export default function AstroHome({ onGo }: { onGo: (tab: string) => void }) {
   const noReply = paid.filter((s) => s.ops?.invoice === "NO_REPLY");
   // 계약 완료는 후보에서 뺀다 — 칸반(LeadPipeline)과 같은 기준이어야 두 화면의 '진행 중'이 맞는다.
   const active = (leads ?? []).filter((l) => !["재컨택", "보류", "거절", "계약 완료"].includes(l.stage));
-  const stale = active.filter((l) => (daysSince(l.last_touch_at) ?? 0) >= 7);
   const due = active.filter((l) => l.due).slice(0, 6);
   /** 단계별 후보 수와 **월 합계** — Pitchr 파이프라인이 단계마다 금액을 달아 놓은 것을 옮겼다.
    *  금액은 제안 플랜 글자에서 숫자를 읽은 것만 센다. 플랜 이름만 있고 숫자가 없으면 '금액 미정'으로 따로 센다. */
@@ -100,10 +99,9 @@ export default function AstroHome({ onGo }: { onGo: (tab: string) => void }) {
         }
       />
 
-      <div className="sat-stagger grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-5">
+      <div className="sat-stagger grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-5">
         <Kpi label="입금 미확인" value={loading ? "-" : unpaid.length} tone="alert" hint="유료 매장 중" onClick={() => onGo("astro-billing")} />
         <Kpi label="계산서 미회신" value={loading ? "-" : noReply.length} tone="alert" hint="다시 연락할 차례" onClick={() => onGo("astro-billing")} />
-        <Kpi label="7일 이상 멈춘 후보" value={loading ? "-" : stale.length} tone="alert" hint="기록이 없는 곳" onClick={() => onGo("astro-leads")} />
         <Kpi label="진행 중 후보" value={loading ? "-" : active.length} hint={`유료 매장 ${paid.length}곳`} onClick={() => onGo("astro-leads")} />
       </div>
 

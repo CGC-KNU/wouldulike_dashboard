@@ -12,8 +12,7 @@ const store = (id: number, o: Partial<BackendRestaurant> = {}): BackendRestauran
 });
 const benefit = (restaurant_id: number): Benefit => ({ id: restaurant_id, restaurant_id, kind: "coupon", active: true, title: "쿠폰" });
 const ops = (id: number, o: Partial<StoreOps> = {}): StoreOps => ({ ...seedStoreOps()[0], id, campus: "경북대", billing: "PAID", kit_delivered: true, semester_active: true, vacation_active: false, is_test: false, ...o });
-const lead = (id: number, stage: Lead["stage"], last: string | null): Lead => ({ id, name: `후보${id}`, stage, last_touch_at: last }) as unknown as Lead;
-const run = (o: Partial<QualityInput>) => checkQuality({ restaurants: [], benefits: [], featured: [], ops: [], leads: [], now: NOW, ...o });
+const run = (o: Partial<QualityInput>) => checkQuality({ restaurants: [], benefits: [], featured: [], ops: [], now: NOW, ...o });
 const rules = (r: ReturnType<typeof checkQuality>) => r.issues.map((i) => i.rule).sort();
 
 test("운영 기록을 못 읽으면(null) 입금·비치물·학기 규칙은 침묵한다 — 시드로 대신 판정하지 않는다", () => {
@@ -68,18 +67,6 @@ test("테스트 매장은 점검에서 뺀다 — 매장 지표·Astro 와 같�
   assert.equal(r.test_excluded, 2);
 });
 
-test("방치된 컨택 — 7일 보통 · 14일 높음, 거절·보류·계약 완료와 못 읽은 후보(null)는 뺀다", () => {
-  const leads = [
-    lead(1, "컨택 중", "2026-10-05T00:00:00Z"), // 8일
-    lead(2, "미팅 조율", "2026-09-20T00:00:00Z"), // 23일
-    lead(3, "거절", "2026-09-01T00:00:00Z"),
-    lead(4, "컨택 중", "2026-10-10T00:00:00Z"), // 3일
-  ];
-  const r = run({ leads });
-  assert.deepEqual(r.issues.map((i) => [i.subject, i.severity]), [["후보2", "high"], ["후보1", "medium"]]);
-  assert.deepEqual(rules(run({ leads: null })), []);
-});
-
 test("높음이 먼저, 개수는 심각도별로 센다", () => {
   const r = run({
     restaurants: [store(1, { tier: null }), store(2, { campus: "" })],
@@ -96,16 +83,12 @@ test("매장 이름은 그 매장을 고치는 자리로 간다 — 혜택은 �
     benefits: [benefit(3)],
     featured: [{ id: 9, restaurant_id: 3, is_active: true }],
     ops: [ops(1), ops(2), ops(3)],
-    leads: [lead(7, "미팅 예정", "2026-09-01T00:00:00Z")],
   });
   const at = (rule: string) => storeFixTarget(r.issues.find((i) => i.rule === rule)!);
   assert.deepEqual(at("TIER_MISSING"), { tab: "astro-ops?open=1" });
   assert.deepEqual(at("PAID_NO_BENEFIT"), { href: "/dashboard/owner/coupons?rid=2" });
   assert.deepEqual(at("INACTIVE_HAS_BENEFIT"), { href: "/dashboard/owner/coupons?rid=3" });
   assert.equal(at("INACTIVE_STILL_EXPOSED"), null);
-  // 후보는 매장이 아니다 — 매장 id 를 싣지 않는다
-  assert.equal(r.issues.find((i) => i.rule === "LEAD_STALE")!.restaurant_id, undefined);
-  assert.equal(at("LEAD_STALE"), null);
 });
 
 test("방학(1·2월)에는 청구가 없는 유료 매장을 입금 미확인으로 올리지 않는다 — 대기·무응답은 그대로", () => {

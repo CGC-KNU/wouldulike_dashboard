@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { fetchBackendJson } from "@/lib/draft/toolProxy";
 import { readDraft } from "@/lib/draft/store";
-import { seedLeads, seedStoreOps } from "@/lib/draft/seed";
-import type { BackendRestaurant, Lead, StoreOps } from "@/lib/draft/types";
+import { seedStoreOps } from "@/lib/draft/seed";
+import type { BackendRestaurant, StoreOps } from "@/lib/draft/types";
 import { requireTool } from "@/lib/draft/guard";
 import { isPreview, previewRestaurants } from "@/lib/draft/previewStores";
 import { backendConfigured, remoteGet } from "@/lib/draft/remote";
@@ -24,7 +24,7 @@ import { checkQuality, type Benefit, type FeaturedCampaign } from "@/lib/draft/q
 export async function GET() {
   const deny = await requireTool("restaurants");
   if (deny) return deny;
-  const [restaurantsRes, benefitsRes, featuredRes, opsRes, leadsRes] = await Promise.all([
+  const [restaurantsRes, benefitsRes, featuredRes, opsRes] = await Promise.all([
     fetchBackendJson<{ restaurants?: BackendRestaurant[] }>("/api/dashboard/restaurants/"),
     fetchBackendJson<Benefit[] | { benefits?: Benefit[] }>("/api/dashboard/restaurant-benefits/", "all=1"),
     fetchBackendJson<FeaturedCampaign[] | { results?: FeaturedCampaign[] }>(
@@ -32,7 +32,6 @@ export async function GET() {
     ),
     // Astro 화면과 같은 원본 — 백엔드. 1013 전에는 여기만 9/3 초안 시드를 읽었다(lib/draft/quality.ts 머리말)
     remoteGet<{ ops?: StoreOps[] }>("/api/astro/stores/ops/"),
-    remoteGet<{ leads?: Lead[] }>("/api/astro/leads/"),
   ]);
 
   // 200 인데 모양이 다르면(`{}` 등) "읽었다"고 치면 안 된다 — 규칙이 전부 침묵하면서 '이상 없음'이 뜬다
@@ -46,20 +45,19 @@ export async function GET() {
     : (featuredRes?.results ?? []);
 
   /**
-   * 운영 기록·후보 — 백엔드가 답하면 그것. 백엔드가 설정돼 있는데 못 읽었으면 null(그 규칙은 침묵)이다.
+   * 운영 기록 — 백엔드가 답하면 그것. 백엔드가 설정돼 있는데 못 읽었으면 null(그 규칙은 침묵)이다.
    * 초안 시드로 떨어지면 안 된다: 시드는 9/3 보고라 그걸로 판정하면 끝난 입금이 「확인 안 됨」으로 뜬다.
    * 백엔드 없이 띄운 로컬·미리보기에서만 초안 저장소를 쓴다.
    */
-  const pick = <T,>(r: { handled: boolean; ok: boolean; data: unknown }, field: "ops" | "leads", draft: () => T[]): T[] | null => {
+  const pick = <T,>(r: { handled: boolean; ok: boolean; data: unknown }, field: "ops", draft: () => T[]): T[] | null => {
     const list = (r.data as Record<string, unknown> | null)?.[field];
     if (r.handled) return r.ok && Array.isArray(list) ? (list as T[]) : null;
     return backendConfigured() ? null : draft();
   };
   const ops = pick<StoreOps>(opsRes, "ops", () => readDraft<StoreOps[]>("astro_store_ops", seedStoreOps));
-  const leads = pick<Lead>(leadsRes, "leads", () => readDraft<Lead[]>("astro_leads", seedLeads));
   const fromDraft = !backendConfigured();
 
-  const { issues, counts, test_excluded } = checkQuality({ restaurants, benefits, featured, ops, leads });
+  const { issues, counts, test_excluded } = checkQuality({ restaurants, benefits, featured, ops });
 
   return NextResponse.json({
     issues,
@@ -68,14 +66,12 @@ export async function GET() {
       restaurants: restaurants.length - test_excluded,
       benefits: benefits.length,
       featured: featured.length,
-      leads: leads?.length ?? 0,
       test_excluded,
     },
     /** 백엔드를 못 읽으면 규칙 대부분이 침묵한다. "이상 없음"과 구별해야 한다. */
     backend_reachable: restaurantsOk || isPreview(),
-    /** 운영 기록(입금·비치물·학기·캠퍼스)·후보를 못 읽으면 그 규칙만 침묵한다 */
+    /** 운영 기록(입금·비치물·학기·캠퍼스)을 못 읽으면 그 규칙만 침묵한다 */
     ops_reachable: ops !== null,
-    leads_reachable: leads !== null,
     generated_at: new Date().toISOString(),
     draft: fromDraft,
     ...(fromDraft ? { draft_note: "백엔드 없이 띄운 화면이라 운영 필드(입금·비치물·학기)는 초안 저장소 기준입니다." } : {}),

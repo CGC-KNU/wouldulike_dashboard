@@ -30,11 +30,11 @@ interface Row {
 /** 지난 값으로 남기는 것 — 이름과 숫자만 */
 type LastRow = Omit<Row, "todo" | "todoCount">;
 
-export default function HomeStores({ user, stores, metrics, blockers, leadStale, meetings, onGo, actor, onStoresChanged }: {
+export default function HomeStores({ user, stores, metrics, blockers, meetings, onGo, actor, onStoresChanged }: {
   user: string;
   /** undefined = 읽는 중, null = 못 읽음 */
   stores: StoreRow[] | null | undefined; metrics: StoreMetric[] | null | undefined; blockers: Blocker[];
-  leadStale?: number; meetings?: number; onGo: (t: string) => void;
+  meetings?: number; onGo: (t: string) => void;
   /** 쿠폰 · 스탬프 팝업에서 영업 기록을 저장할 때 「누가」 */
   actor: string; onStoresChanged?: () => void;
 }) {
@@ -193,11 +193,8 @@ export default function HomeStores({ user, stores, metrics, blockers, leadStale,
       </div>
       {metrics === null && <p className="mt-2 text-[11.5px] text-gray-500">쿠폰 · 스탬프를 읽지 못했습니다 — 「—」는 0 이 아니라 모름입니다.</p>}
 
-      {/* 후보는 매장이 아니라 한 줄로 */}
+      {/* 멈춘 후보 수는 띄우지 않는다 — 파트너는 캠페인마다 필요한 매장을 그때 전환한다 (1228) */}
       <div className="mt-3 pt-3 border-t border-black/[0.06] flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]">
-        <button type="button" onClick={() => onGo("astro-leads")} className={`font-semibold hover:underline ${focusRing} rounded text-gray-700`}>
-          7일 넘게 멈춘 후보 {leadStale ?? "—"}곳 →
-        </button>
         <button type="button" onClick={() => onGo("astro-calendar")} className={`font-semibold text-gray-700 hover:underline ${focusRing} rounded`}>
           이번 주 미팅 {meetings ?? "—"} →
         </button>

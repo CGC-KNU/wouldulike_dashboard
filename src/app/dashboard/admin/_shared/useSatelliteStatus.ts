@@ -19,7 +19,7 @@ export interface SatelliteStatus {
   /** `byCampus` · `funnel` · `amount` · `weeks` 는 그림을 그리기 위한 묶음이다. 숫자 자체는 위 값들과 같은 원본에서 나온다. */
   stores?: { total: number; paid: number; byCampus: { campus: string; paid: number; free: number }[]; weeks: number[];
              recent: { id: number; name: string; tier: string | null; campus: string | null; signed: string | null; updated: string | null }[] };
-  leads?: { active: number; meetings: number; stale: number; funnel: { stage: string; n: number }[]; side: number;
+  leads?: { active: number; meetings: number; funnel: { stage: string; n: number }[]; side: number;
             recent: { id: string; name: string; stage: string; owner: string | null; at: string | null }[] };
   billing?: { period: string; billed: number; paid: number; unpaid: number; pendingApprove: number;
               amount: { billed: number; paid: number };
@@ -85,7 +85,6 @@ export function useSatelliteStatus(enabled = true): SatelliteStatus | null {
           out.leads = {
             active: active.length,
             meetings: active.filter((l) => l.stage === "미팅 조율" || l.stage === "미팅 예정").length,
-            stale: active.filter((l) => l.stage !== "계약 완료" && l.last_touch_at && Date.now() - Date.parse(l.last_touch_at) > 7 * 86_400_000).length,
             // 단계별 인원 — 어디에 몰려 있는지가 '진행 후보 86' 한 숫자보다 훨씬 많은 걸 말한다
             funnel: LEAD_OPEN_STAGES.map((st) => ({ stage: st, n: active.filter((l) => l.stage === st).length })),
             side: ls.length - active.length,
@@ -131,7 +130,6 @@ export function useSatelliteStatus(enabled = true): SatelliteStatus | null {
 export function navBadges(st: SatelliteStatus | null): Record<string, number> {
   if (!st) return {};
   const b: Record<string, number> = {};
-  if (st.leads?.stale) b["astro-leads"] = st.leads.stale;
   if (st.billing?.unpaid) b["astro-billing"] = st.billing.unpaid;
   if (st.billing?.pendingApprove) b["astro-tax"] = st.billing.pendingApprove;
   { const n = (st.reports ? st.reports.draft + st.reports.linked : 0) + (st.probe?.due ?? 0); if (n) b["probe-reports"] = n; }

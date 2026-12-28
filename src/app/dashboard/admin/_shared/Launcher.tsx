@@ -101,7 +101,7 @@ export default function Launcher({ userName, username = "", userTitle, status, o
   /* ── 지난 값 먼저(1224) — 새 값이 오기 전에는 지난번에 본 숫자를 옅게 보여 준다. 규칙은 lib/lastValue ── */
   const last = useLast(username, "pulse", {
     wau: pol.input.app.wau, wauPct: wk.wau?.pct ?? undefined, coupon: pol.input.coupon.rate, ret: pol.input.app.retentionW1, open: pol.input.app.openToStore,
-    reach: pol.input.reach.last7, reachPct: wk.reach?.pct ?? undefined, stale: status?.leads?.stale, meetings: status?.leads?.meetings,
+    reach: pol.input.reach.last7, reachPct: wk.reach?.pct ?? undefined, meetings: status?.leads?.meetings,
   });
   const lastPaid = useLast(username, "paid", { paid: paidNow }, { monthly: true });
   const lastMkt = useLast<{ mkt?: MarketingSummary; mom?: Momentum }>(username, "mkt", { mkt: mkt ?? undefined, mom: mom ?? undefined });
@@ -145,7 +145,7 @@ export default function Launcher({ userName, username = "", userTitle, status, o
         {/* ② 파트너 매장 — 상권 탭 · 매장별 쿠폰 · 스탬프 · 할 일 (1121 2차) */}
         <section aria-labelledby="h-stores" className={`${tile} p-4 min-w-0`}>
           <SectionHead id="h-stores" title="파트너 매장" note={todoN === undefined ? undefined : `할 일 ${todoN}건`} action={{ label: "Astro 열기", onClick: () => go("astro-home") }} inner />
-          <HomeStores user={username} stores={astro ? astro.stores : undefined} metrics={metrics} blockers={blockers ?? []} leadStale={v.stale} meetings={v.meetings} onGo={go} actor={userName || username} onStoresChanged={() => setAstroTick((n) => n + 1)} />
+          <HomeStores user={username} stores={astro ? astro.stores : undefined} metrics={metrics} blockers={blockers ?? []} meetings={v.meetings} onGo={go} actor={userName || username} onStoresChanged={() => setAstroTick((n) => n + 1)} />
         </section>
 
         {/* ③ 마케팅 — 인스타 매거진 성장 · 최근 동향 */}

@@ -35,7 +35,6 @@ const FIX_TAB: Record<string, { tab: string; label: string }> = {
   PAID_TIER_UNSETTLED: { tab: "astro-billing", label: "입금 현황에서 처리" },
   PAID_NO_KIT: { tab: "astro-ops", label: "매장 현황에서 체크" },
   SEASON_UNSET: { tab: "astro-ops", label: "매장 현황에서 설정" },
-  LEAD_STALE: { tab: "astro-leads", label: "입점 후보에서 연락" },
   APP_CAMPUS_MISSING: { tab: "astro-ops", label: "파트너 매장에서 캠퍼스 지정" },
   CAMPUS_MISMATCH: { tab: "astro-ops", label: "파트너 매장에서 캠퍼스 확인" },
 };
@@ -43,11 +42,10 @@ const FIX_TAB: Record<string, { tab: string; label: string }> = {
 interface Payload {
   issues: QualityIssue[];
   counts: Record<QualitySeverity, number>;
-  checked: { restaurants: number; benefits: number; featured: number; leads: number; test_excluded?: number };
+  checked: { restaurants: number; benefits: number; featured: number; test_excluded?: number };
   backend_reachable: boolean;
   /** 옛 응답엔 없다 — 없으면 읽은 것으로 본다 */
   ops_reachable?: boolean;
-  leads_reachable?: boolean;
   generated_at: string;
   draft?: boolean;
   draft_note?: string;
@@ -166,12 +164,11 @@ export default function DataQuality({ onGo, actor }: { onGo?: (tab: string) => v
         </div>
       )}
 
-      {/* 운영 기록·후보만 못 읽은 경우 — 그 규칙만 침묵한다. 1013 전에는 이때 9/3 시드로 판정했다 */}
-      {data && data.backend_reachable && (data.ops_reachable === false || data.leads_reachable === false) && (
+      {/* 운영 기록만 못 읽은 경우 — 그 규칙만 침묵한다. 1013 전에는 이때 9/3 시드로 판정했다 */}
+      {data && data.backend_reachable && data.ops_reachable === false && (
         <div className="mb-4">
-          <Notice tone="amber" title={`${[data.ops_reachable === false && "Astro 운영 기록", data.leads_reachable === false && "입점 후보"].filter(Boolean).join(" · ")}을(를) 읽지 못했습니다`}>
-            {data.ops_reachable === false && "입금·비치물·학기·캠퍼스 비교 규칙이 침묵합니다. "}
-            {data.leads_reachable === false && "방치된 컨택 규칙이 침묵합니다. "}
+          <Notice tone="amber" title="Astro 운영 기록을 읽지 못했습니다">
+            입금·비치물·학기·캠퍼스 비교 규칙이 침묵합니다.{" "}
             해당 항목이 없어도 <strong>이상 없음이 아닙니다.</strong>
           </Notice>
         </div>
@@ -181,7 +178,7 @@ export default function DataQuality({ onGo, actor }: { onGo?: (tab: string) => v
         <Kpi soft label="높음" value={loading ? "-" : data ? counts.high : "미확인"} tone="alert" hint="사용자에게 이미 보이는 문제" onClick={() => setSev(sev === "high" ? "all" : "high")} active={sev === "high"} />
         <Kpi soft label="보통" value={loading ? "-" : data ? counts.medium : "미확인"} hint="곧 문제가 됨" onClick={() => setSev(sev === "medium" ? "all" : "medium")} active={sev === "medium"} />
         <Kpi soft label="낮음" value={loading ? "-" : data ? counts.low : "미확인"} hint="비어 있는 칸" onClick={() => setSev(sev === "low" ? "all" : "low")} active={sev === "low"} />
-        <Kpi label="점검 범위" value={loading ? "-" : data ? data.checked.restaurants : "미확인"} suffix="매장" hint={data ? `혜택 ${data.checked.benefits} · 기획전 ${data.checked.featured} · 후보 ${data.checked.leads}${data.checked.test_excluded ? ` · 테스트 매장 ${data.checked.test_excluded}곳 제외` : ""}${doneN ? ` · 처리함 ${doneN}건은 위 숫자에서 뺐습니다` : ""}` : undefined} />
+        <Kpi label="점검 범위" value={loading ? "-" : data ? data.checked.restaurants : "미확인"} suffix="매장" hint={data ? `혜택 ${data.checked.benefits} · 기획전 ${data.checked.featured}${data.checked.test_excluded ? ` · 테스트 매장 ${data.checked.test_excluded}곳 제외` : ""}${doneN ? ` · 처리함 ${doneN}건은 위 숫자에서 뺐습니다` : ""}` : undefined} />
       </div>
       <div className="mb-4">
         <FilterPills soft label="담당" value={owner} onChange={setOwner} options={[{ key: "all", label: "담당 전체", count: data ? ownerCount("all") : undefined }, ...OWNERS.map((o) => ({ key: o, label: o, count: data ? ownerCount(o) : undefined }))]} />
