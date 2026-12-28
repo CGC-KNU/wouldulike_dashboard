@@ -6,8 +6,8 @@ import { IconFolder, IconMoodSmile, IconStar } from "@tabler/icons-react";
  * 앱을 넣고 빼는 건 여기 한 곳에서만 한다. Orbit · Atlas 는 목록에서 뺐다(주소로는 열린다).
  */
 
-/** 홈 바로 아래 — 흰 바탕 남색 선 아이콘(1209 · 1213 · 1214) */
-export const TOP_APPS = ["hub", "campaign", "hubble", "cocoon"];
+/** 홈 바로 아래 — 흰 바탕 남색 선 아이콘(1209 · 1213 · 1214). 팀 로드맵(1228)이 맨 앞 */
+export const TOP_APPS = ["roadmap", "hub", "campaign", "hubble", "cocoon"];
 /** 일 순서 — 영업 · 마케팅이 위, 개발이 아래. Polaris 방향 지도(1122) · Drive 는 맨 아래(1123) */
 export const WORK_APPS = ["astro", "papillon", "probe", "aether", "castor", "polaris", "playroom", "drive"];
 
