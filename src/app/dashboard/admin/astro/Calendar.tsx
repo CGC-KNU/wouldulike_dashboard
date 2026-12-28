@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { IconChevronLeft, IconChevronRight, IconFileDownload, IconMessage2, IconPlus, IconSearch } from "@tabler/icons-react";
 import type { Lead, StoreRow, TaxInvoice } from "@/lib/draft/types";
-import { billingMonthsAt, invoiceCovers, invoiceMonths, isBillingMonth, isPaidTier, isVacationMonth, periodRangeLabel } from "@/lib/draft/types";
+import { billingMonthsAt, invoiceCovers, invoiceMonths, isBillingMonth, isPaidTier, isVacationMonth, periodRangeLabel, vacationLabel } from "@/lib/draft/types";
 import type { MsgContext } from "@/lib/draft/message";
 import { Input, focusRing, todayLocal } from "../_shared/ui";
 import MessageComposer from "./MessageComposer";
@@ -168,7 +168,7 @@ export function buildEvents(
     }
   }
 
-  if (onBreak) out.push({ date: `${ym}-01`, kind: "vacation", label: "방학, 3월 재개", sub: `유료 ${onBreak}곳 구독료 0원` });
+  if (onBreak) out.push({ date: `${ym}-01`, kind: "vacation", label: vacationLabel(ym), sub: `유료 ${onBreak}곳 구독료 0원` });
 
   // 계산서와 스팟은 캠퍼스를 스스로 갖고 있지 않다 — 그 매장에서 빌려 온다.
   const campusOf = new Map(stores.map((s) => [s.restaurant_id, s.ops?.campus ?? null]));
