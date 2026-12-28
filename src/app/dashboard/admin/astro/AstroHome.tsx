@@ -135,7 +135,7 @@ export default function AstroHome({ onGo }: { onGo: (tab: string) => void }) {
                 detail={`${failed.join(" · ")} 을(를) 읽지 못했습니다. 막힌 것이 없는 게 아니라 확인하지 못한 것입니다 — 새로고침해 주세요.`}
               />
             ) : (
-              <Empty title="막힌 것이 없습니다" detail="청구·계약서·비치물·후보 연락이 모두 제 자리에 있습니다." />
+              <Empty title="막힌 것이 없습니다" detail="입금, 계약서, 비치물, 후보 일정에 걸린 것이 없습니다." />
             )}
           </div>
         ) : (
