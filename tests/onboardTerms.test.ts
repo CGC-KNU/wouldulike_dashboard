@@ -34,6 +34,14 @@ test("약관의 방학 달은 청구 규칙과 같다 — 어긋나면 0원이�
   for (let m = 1; m <= 12; m++) assert.equal(isFreeMonth(m), isVacationMonth(`2027-${String(m).padStart(2, "0")}`), `${m}월 — vacation.ts VACATION_RULE 과 draft/types.ts 를 같이 맞추세요`);
 });
 
+test("확정값(12/28): 여름도 0원, 배너와 캠페인은 방학에도 지킨다", () => {
+  assert.deepEqual(VACATION_RULE, { SUMMER_FREE: true, PROMISE_IN_VACATION: true });
+  assert.equal(startsOnAfter("2026-12-28", "BOOST"), "2027-03-01");
+  assert.equal(startsOnAfter("2027-06-20", "BOOST"), "2027-09-01");
+  assert.equal(scheduleFrom("2026-12-01").campaign_due, "2027-01-30");
+  assert.match(vacationNotice("BOOST")!, /1·2월과 7·8월은 이용료가 0원이고 3월과 9월에 자동으로/);
+});
+
 test("개시일: 유료는 방학에 시작하지 않고, 무료와 v4 는 다음 달 1일 그대로", () => {
   const at = (d: string, r = WINTER) => startsOnAfter(d, "BOOST", TERMS_VERSION, r);
   assert.deepEqual(["2026-11-30", "2026-12-28", "2027-01-15", "2027-02-10", "2027-03-02"].map((d) => at(d)), ["2026-12-01", "2027-03-01", "2027-03-01", "2027-03-01", "2027-04-01"]);

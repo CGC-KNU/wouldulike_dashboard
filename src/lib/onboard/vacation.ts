@@ -1,7 +1,6 @@
 /**
- * 약관에서 **방학을 다루는 두 가지 값** — 바꿀 곳은 여기뿐이다 (12/28).
- *
- * 문장·개시일·캠페인 기한이 전부 이 두 값을 따라간다. 아직 민열님 확정 전이라 두 답을 모두 만들어 두었다.
+ * 약관에서 **방학을 다루는 두 가지 값** — 바꿀 곳은 여기뿐이다. 문장·개시일·캠페인 기한이 전부 따라간다.
+ * 12/28 민열님 확정: 방학 0원은 1·2월과 7·8월, 월 1회 배너와 60일 캠페인은 방학에도 지킨다.
  *   · SUMMER_FREE          true = 7·8월도 이용료 0원(여름 가입은 9월 1일 개시), false = 1·2월만
  *   · PROMISE_IN_VACATION  true = 월 1회 배너와 60일 캠페인을 방학에도 센다, false = 방학은 빼고 센다
  *
@@ -9,7 +8,7 @@
  * tests/onboardTerms.test.ts 가 두 곳을 견준다. v5 로 동의한 매장이 생긴 뒤에는 이 값을 바꾸지 말고 약관 버전을 올린다.
  */
 export interface VacationRule { SUMMER_FREE: boolean; PROMISE_IN_VACATION: boolean }
-export const VACATION_RULE: VacationRule = { SUMMER_FREE: false, PROMISE_IN_VACATION: false };
+export const VACATION_RULE: VacationRule = { SUMMER_FREE: true, PROMISE_IN_VACATION: true };
 
 export const isFreeMonth = (month: number, r: VacationRule = VACATION_RULE): boolean =>
   month === 1 || month === 2 || (r.SUMMER_FREE && (month === 7 || month === 8));
