@@ -400,7 +400,7 @@ function Step2({ d, patch, meta, token, busy, run, post, onBack, onNext }: StepP
   return (
     <section>
       <H title="계약" time="2분" />
-      <p className="text-[13px] text-gray-600 mb-2">아래 약관을 끝까지 읽으신 뒤, 중요 내용 5가지에 각각 체크하고 성함을 적어 주세요. <b>종이 계약서는 따로 없습니다.</b></p>
+      <p className="text-[13px] text-gray-600 mb-2">아래 약관을 끝까지 읽으신 뒤, 중요 내용 {meta.terms.checks.length}가지에 각각 체크하고 성함을 적어 주세요. <b>종이 계약서는 따로 없습니다.</b></p>
       <div ref={box} onScroll={onScroll} className="h-64 overflow-y-auto rounded-2xl border border-gray-200 bg-white p-4 text-[12.5px] text-gray-700 leading-relaxed">
         {meta.terms.articles.map((a) => (<div key={a.no} className="mb-3"><p className="font-bold text-gray-900">{a.no} ({a.title})</p><ol className="list-decimal pl-5 space-y-1">{a.body.map((b, i) => <li key={i}>{boldParts(b).map((t, j) => (j % 2 ? <b key={j}>{t}</b> : t))}</li>)}</ol></div>))}
         <p className="text-[11px] text-gray-400 mt-2">약관 버전 {meta.terms.version} · {meta.terms.hash.slice(0, 16)}</p>
