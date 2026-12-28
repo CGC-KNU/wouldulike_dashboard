@@ -13,13 +13,19 @@ import { Button, Field, Input, Notice, Spinner, Stepper } from "@/app/dashboard/
  * 문구는 사장님이 하실 일 기준 · 기호 축약 없이 · 「첫 기획전 1회 무료」는 아직 쓰지 않는다(결정 5).
  */
 type Plan = "FREE" | "BOOST" | "PREMIUM";
-interface Terms {
-  version: string; hash: string; starts_on: string;
+interface TermsView {
+  starts_on: string;
   schedule: { starts_on: string; min_term_to: string; campaign_due: string };
-  fees: Record<string, Record<Plan, number>>;
-  articles: { no: string; title: string; body: string[] }[];
   checks: { id: string; article: string; text: string }[];
 }
+interface Terms extends TermsView {
+  version: string; hash: string;
+  /** 유료 플랜의 날짜 — 방학에는 개시하지 않아 무료와 다를 수 있다 */
+  paid: TermsView;
+  fees: Record<string, Record<Plan, number>>;
+  articles: { no: string; title: string; body: string[] }[];
+}
+const viewOf = (t: Terms, p: Plan): TermsView => (p === "FREE" ? t : t.paid);
 interface Found { id: string; name: string; address: string; category: string }
 interface Draft {
   step: number; source: string;
@@ -28,7 +34,7 @@ interface Draft {
   plan: Plan;
   stamps: Record<string, string>; stamp_note: string; coupons: { benefit: string; cond: string }[];
   pin: string; pin2: string;
-  checks: Record<string, string>; signature: string; open_terms: boolean;
+  terms_hash?: string; checks: Record<string, string>; signature: string; open_terms: boolean;
   submitted: { id: number; status: string; message: string } | null;
 }
 const KEY = "wl_join_v1";
@@ -81,7 +87,11 @@ export default function JoinClient() {
   }, [sp]);
   useEffect(() => { if (ready) try { localStorage.setItem(KEY, JSON.stringify({ ...d, pin: "", pin2: "" })); } catch { /* 무시 */ } }, [d, ready]);
   useEffect(() => {
-    fetch("/api/join/terms").then((r) => r.json()).then(setTerms).catch(() => setErr("화면을 불러오지 못했습니다. 새로고침해 주세요."));
+    fetch("/api/join/terms").then((r) => r.json()).then((t: Terms) => {
+      setTerms(t);
+      // 적어 두고 나간 사이 약관이 바뀌었으면 체크와 서명을 다시 받는다
+      setD((x) => (x.terms_hash === t.hash ? x : { ...x, terms_hash: t.hash, checks: {}, signature: "" }));
+    }).catch(() => setErr("화면을 불러오지 못했습니다. 새로고침해 주세요."));
     fetch("/api/join/me", { cache: "no-store" }).then((r) => r.json()).then((j) => setLogged(Boolean(j.logged))).catch(() => setLogged(false));
   }, []);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [d.step]);
@@ -106,7 +116,7 @@ export default function JoinClient() {
         owner_name: d.owner_name, phone: d.phone, biz_no: d.biz_no, rep_name: d.rep_same ? d.owner_name : d.rep_name, email: d.email,
         plan: d.plan, source: d.source || "direct", pin: d.pin,
         benefits: { stamps: Object.entries(d.stamps).map(([n, r]) => ({ stamps: Number(n), reward: r })), stamp_note: d.stamp_note, coupons: d.coupons.filter((c) => c.benefit.trim()) },
-        consent: { checks: d.checks, signature: d.signature, signed_at: new Date().toISOString() },
+        consent: { terms_hash: terms?.hash, starts_on: terms ? viewOf(terms, d.plan).starts_on : undefined, checks: d.checks, signature: d.signature, signed_at: new Date().toISOString() },
         website: (document.getElementById("wl-website") as HTMLInputElement | null)?.value ?? "",
       };
       const r = await fetch("/api/join/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -308,7 +318,7 @@ function StepPlan({ d, patch, terms, onBack, onNext }: { d: Draft; patch: (p: Pa
       <H title="플랜을 골라 주세요" sub="처음엔 무료로 시작하시는 걸 권합니다. 유료 플랜은 담당자가 연락드린 뒤 시작합니다." />
       <div className="space-y-2">
         {rows.map(({ p, what }) => (
-          <button key={p} type="button" onClick={() => patch({ plan: p })} aria-pressed={d.plan === p}
+          <button key={p} type="button" onClick={() => patch(p === d.plan ? { plan: p } : { plan: p, checks: {} })} aria-pressed={d.plan === p}
             className={`w-full text-left rounded-xl border p-3 ${d.plan === p ? "border-navy ring-2 ring-navy/15 bg-navy/[0.03]" : "border-gray-200"}`}>
             <span className="flex justify-between items-baseline"><b className="text-[15px] text-gray-900">{PLAN_LABEL[p]}</b>
               <span className="text-[14px] font-bold text-gray-900 tabular-nums">{fees[p] ? `월 ${won(fees[p])}` : "0원"}</span></span>
@@ -317,7 +327,7 @@ function StepPlan({ d, patch, terms, onBack, onNext }: { d: Draft; patch: (p: Pa
           </button>
         ))}
       </div>
-      <p className="text-[12px] text-gray-400 mt-3">시작은 다음 달 1일({kdate(terms.starts_on)})이고, 그때까지는 준비 기간이라 이용료가 없습니다. 위약금은 없습니다.</p>
+      <p className="text-[12px] text-gray-400 mt-3">시작은 {kdate(viewOf(terms, d.plan).starts_on)}이고, 그때까지는 준비 기간이라 이용료가 없습니다. 위약금은 없습니다.</p>
       <Nav onBack={onBack} onNext={onNext} />
     </section>
   );
@@ -374,7 +384,8 @@ function StepPin({ d, patch, onBack, onNext }: { d: Draft; patch: (p: Partial<Dr
 }
 
 function StepTerms({ d, patch, terms, fee, busy, onBack, onSubmit }: { d: Draft; patch: (p: Partial<Draft>) => void; terms: Terms; fee: number; busy: boolean; onBack: () => void; onSubmit: () => void }) {
-  const all = terms.checks.every((c) => d.checks[c.id]);
+  const view = viewOf(terms, d.plan);
+  const all = view.checks.every((c) => d.checks[c.id]);
   const signOk = d.signature.trim().length >= 2;
   const toggle = (id: string) => { const c = { ...d.checks }; if (c[id]) delete c[id]; else c[id] = new Date().toISOString(); patch({ checks: c }); };
   return (
@@ -382,10 +393,10 @@ function StepTerms({ d, patch, terms, fee, busy, onBack, onSubmit }: { d: Draft;
       <H title="약관 동의" sub="중요한 내용을 하나씩 확인해 주세요. 전부 확인하신 뒤 성함을 적으시면 신청이 들어갑니다." />
       <div className="rounded-xl bg-gray-50 p-3 text-[12.5px] text-gray-600 space-y-0.5 mb-3">
         <p><b className="text-gray-900">{d.store_name}</b> · {d.campus} · {PLAN_LABEL[d.plan]}{fee ? ` 월 ${won(fee)}(부가세 별도)` : " (이용료 없음)"}</p>
-        <p>개시일 {kdate(terms.starts_on)} · 최소 이용기간 {kdate(terms.schedule.min_term_to)}까지</p>
+        <p>개시일 {kdate(view.starts_on)} · 최소 이용기간 {kdate(view.schedule.min_term_to)}까지</p>
       </div>
       <ul className="space-y-2">
-        {terms.checks.map((c) => (
+        {view.checks.map((c) => (
           <li key={c.id}><label className={`flex gap-2.5 rounded-xl border p-3 cursor-pointer ${d.checks[c.id] ? "border-navy bg-navy/[0.03]" : "border-gray-200"}`}>
             <input type="checkbox" checked={Boolean(d.checks[c.id])} onChange={() => toggle(c.id)} className="mt-0.5 accent-[#060073] w-4 h-4 shrink-0" />
             <span className="text-[13px] text-gray-800 leading-relaxed">{c.text}<span className="block text-[11px] text-gray-400 mt-0.5">약관 {c.article}</span></span></label></li>))}

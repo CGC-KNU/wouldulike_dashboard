@@ -18,7 +18,7 @@ type Plan = "FREE" | "BOOST" | "PREMIUM";
 interface Meta {
   ok: boolean; short_id: string;
   store: { rid: number; lid: string | null; name: string; campus: string; plan: Plan; plan_label: string; fee: number; vat: number };
-  terms: { version: string; hash: string; schedule: { starts_on: string; min_term_to: string; campaign_due: string }; articles: { no: string; title: string; body: string[] }[]; checks: { id: string; article: string; text: string }[] };
+  terms: { version: string; hash: string; schedule: { starts_on: string; min_term_to: string; campaign_due: string }; vacation: string | null; articles: { no: string; title: string; body: string[] }[]; checks: { id: string; article: string; text: string }[] };
   examples: { stamp: readonly string[]; coupon: readonly { benefit: string; cond: string }[] };
   session: { ok: boolean; kakao_id: string | null };
   progress: { consent: boolean };
@@ -36,6 +36,8 @@ interface Draft {
   owner_name: string; biz_no: string; phone: string; email: string; pin_set: boolean;
   /** 서버가 알려 준 현재 PIN — 정한 걸 잊어도 이 화면에서 본다 */
   pin_known?: string | null;
+  /** 체크할 때 보고 있던 약관 — 약관이 바뀌면 체크와 서명을 다시 받는다 */
+  terms_hash?: string;
   checks: Record<string, string>; signature: string; consent_at: string | null; contract_url: string | null;
   /** 고른 스탬프 칸(1~10) → 그 칸의 보상 문구 */
   stamp_steps: Record<string, string>;
@@ -99,6 +101,7 @@ export default function OnboardClient({ token }: { token: string }) {
     const r = await fetch(`/api/onboard/${token}${sp.get("preview") === "1" ? "?preview=1" : ""}`, { cache: "no-store" });
     if (!r.ok) { setFatal(r.status === 410 ? "이 링크는 기한이 지났습니다." : "유효하지 않은 링크입니다."); return null; }
     const m = (await r.json()) as Meta; setMeta(m);
+    if (!m.progress.consent) setD((x) => (x.terms_hash === m.terms.hash ? x : { ...x, terms_hash: m.terms.hash, checks: {}, signature: "" }));
     if (m.pin_set) patch({ pin_set: true, pin_known: m.pin ?? null });
     return m;
   }, [token, sp]);
@@ -377,8 +380,8 @@ function Step1({ s, paid, terms, onBack, onNext }: { s: Meta["store"]; paid: boo
         </ul>
       </div>
       <div className="rounded-xl bg-navy/[0.04] border border-navy/10 p-3 text-[12.5px] text-gray-700">
-        <p className="mb-1"><b>시작은 다음 달 1일({kdate(terms.schedule.starts_on)})입니다.</b> 그때까지는 준비 기간이라 {paid ? "이용료를 받지 않습니다" : "부담하실 것이 없습니다"}. 저희가 매장 정보·혜택 등록과 포스터 제작을 마쳐 둡니다.</p>
-        <p className="mb-1"><b>정해진 종료일이 없습니다.</b> 개시일부터 그만두겠다고 말씀하실 때까지 매월 이어집니다. 최소 이용기간은 <b>1개월 — {kdate(terms.schedule.starts_on)} ~ {kdate(terms.schedule.min_term_to)}</b>입니다.</p>
+        <p className="mb-1"><b>시작은 {kdate(terms.schedule.starts_on)}입니다.</b> 그때까지는 준비 기간이라 {paid ? "이용료를 받지 않습니다" : "부담하실 것이 없습니다"}. 저희가 매장 정보·혜택 등록과 포스터 제작을 마쳐 둡니다.</p>
+        <p className="mb-1"><b>정해진 종료일이 없습니다.</b> 개시일부터 그만두겠다고 말씀하실 때까지 매월 이어집니다. {terms.vacation && `${terms.vacation} `}최소 이용기간은 <b>1개월 — {kdate(terms.schedule.starts_on)} ~ {kdate(terms.schedule.min_term_to)}</b>입니다.</p>
         <p style={{marginBottom:0}}>그 뒤에는 <b>매월 말일까지 말씀만 하시면 다음 달 1일자로 끝나고, 위약금은 없습니다.</b></p>
       </div>
       <p className="text-[12px] text-gray-400 mt-2">플랜을 바꾸고 싶으시면 담당자에게 말씀해 주세요. 미팅에서 정한 값이 들어가 있습니다.</p>
@@ -421,7 +424,7 @@ function Step2({ d, patch, meta, token, busy, run, post, onBack, onNext }: StepP
         <Field label="계약서·세금계산서 받을 이메일" hint="비워두셔도 됩니다. 있으면 사본을 바로 보내드립니다"><Input type="email" name="owner_email" autoComplete="off" value={d.email} onChange={(e) => patch({ email: e.target.value })} placeholder="owner@example.com" /></Field>
         {done ? <Notice tone="blue" title="계약이 체결되었습니다">{d.consent_at ? `동의 시각 ${new Date(d.consent_at).toLocaleString("ko-KR")}` : "동의 기록이 저장되어 있습니다."}{d.consent_at && <> · <a className="underline" href={`/onboard/${token}/contract`} target="_blank" rel="noreferrer">계약서 사본 열기</a></>}</Notice>
           : <Button variant="primary" size="md" className="w-full" disabled={busy || !allChecked || d.signature.trim().length < 2} onClick={() => run(async () => {
-              const j = await post(`/api/onboard/${token}/consent`, { checks: d.checks, signature: d.signature, owner_name: d.owner_name, biz_no: d.biz_no, phone: d.phone, email: d.email, terms_hash: meta.terms.hash }) as { at: string; starts_on: string; contract_url: string | null };
+              const j = await post(`/api/onboard/${token}/consent`, { checks: d.checks, signature: d.signature, owner_name: d.owner_name, biz_no: d.biz_no, phone: d.phone, email: d.email, terms_hash: meta.terms.hash, starts_on: meta.terms.schedule.starts_on }) as { at: string; starts_on: string; contract_url: string | null };
               patch({ consent_at: j.at, starts_on: j.starts_on, contract_url: j.contract_url });
             }, "계약을 기록하고 있습니다")}>위 내용에 동의하며 계약을 체결합니다</Button>}
       </div>

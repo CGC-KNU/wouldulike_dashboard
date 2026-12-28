@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { decodeJwt } from "@/lib/jwt";
 import { verifyOnboardToken, shortId, stepStampOk } from "@/lib/onboard/token";
-import { CHECKS, PLAN_LABEL, TERMS_VERSION, articles, scheduleFrom, startsOnAfter, termsHash, todaySeoul } from "@/lib/onboard/contract";
+import { PLAN_LABEL, TERMS_VERSION, articles, checksOf, scheduleFrom, startsOnAfter, termsHash, todaySeoul, vacationNotice } from "@/lib/onboard/contract";
+import { agreedCookie, agreedTerms } from "@/lib/onboard/agreed";
 import { COUPON_EXAMPLES, STAMP_EXAMPLES } from "@/lib/onboard/records";
 
 /**
@@ -73,15 +74,20 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ token: stri
   }
 
   // 아직 동의 전이므로 "오늘 동의한다면" 기준으로 날짜를 미리 보여 준다. 확정은 consent 에서 한다.
-  const sched = scheduleFrom(startsOnAfter(todaySeoul()));
+  // 이미 동의했으면 새 약관이 아니라 **동의한 판**을 보여 준다.
+  const consented = stepStampOk(p.n, "consent", jar.get(`ob_consent_${p.rid}`)?.value);
+  const { version, starts_on } = consented
+    ? agreedTerms(p.n, jar.get(agreedCookie(p.rid))?.value, p.plan, todaySeoul())
+    : { version: TERMS_VERSION, starts_on: startsOnAfter(todaySeoul(), p.plan) } as const;
+  const sched = scheduleFrom(starts_on, version);
   return NextResponse.json({
     ok: true,
     short_id: shortId(p),
     store: { rid: p.rid, lid: p.lid, name: p.name, campus: p.campus, plan: p.plan, plan_label: PLAN_LABEL[p.plan], fee: p.fee, vat: Math.round(p.fee * 0.1) },
-    terms: { version: TERMS_VERSION, hash: termsHash(), schedule: sched, articles: articles(), checks: CHECKS.map((c) => ({ id: c.id, article: c.article, text: c.text(sched) })) },
+    terms: { version, hash: termsHash(version), schedule: sched, vacation: vacationNotice(p.plan, version), articles: articles(version), checks: checksOf(version).map((c) => ({ id: c.id, article: c.article, text: c.text(sched) })) },
     examples: { stamp: STAMP_EXAMPLES, coupon: COUPON_EXAMPLES },
     session,
-    progress: { consent: stepStampOk(p.n, "consent", jar.get(`ob_consent_${p.rid}`)?.value) },
+    progress: { consent: consented },
     expires_at: new Date(p.exp * 1000).toISOString(),
     sms_enabled: Boolean(process.env.ONBOARD_SMS_PROVIDER),
     // 0925: 이 링크에 미팅 때 받아 둔 번호가 실려 있는가. 실려 있으면 **세션을 만들기 전에**

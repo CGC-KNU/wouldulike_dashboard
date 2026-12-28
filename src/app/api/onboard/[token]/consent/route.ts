@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { decodeJwt } from "@/lib/jwt";
 import { phoneMatches, shortId, stepStamp, verifyOnboardToken } from "@/lib/onboard/token";
 import { CHECKS, TERMS_VERSION, contractHtml, startsOnAfter, termsHash, todaySeoul } from "@/lib/onboard/contract";
+import { agreedCookie, agreedValue } from "@/lib/onboard/agreed";
 import { anyCopy, clientMeta, persistRecord, type ConsentRecord } from "@/lib/onboard/records";
 
 /**
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   try { const j = decodeJwt<{ kakao_id?: number | string }>(access); kakao_id = j.kakao_id != null ? String(j.kakao_id) : null; } catch { /* 무시 */ }
 
   const b = (await req.json().catch(() => ({}))) as {
-    checks?: Record<string, string>; signature?: string; owner_name?: string; biz_no?: string; phone?: string; phone_verified?: boolean; email?: string; terms_hash?: string;
+    checks?: Record<string, string>; signature?: string; owner_name?: string; biz_no?: string; phone?: string; phone_verified?: boolean; email?: string; terms_hash?: string; starts_on?: string;
   };
 
   // 개별 체크 전부 있어야 한다 — 약관규제법 설명의무의 증거가 이 다섯 줄이다.
@@ -52,15 +53,17 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
 
   const { ip, ua } = clientMeta(req);
   const at = new Date().toISOString();
-  // 개시일은 동의한 날이 아니라 **다음 달 1일**이다 (lib/onboard/contract.ts 머리말 — 청구 주기를 매장마다 갈라놓지 않으려는 것).
+  // 개시일은 동의한 날이 아니라 **다음 달 1일**이고, 유료 플랜은 방학이면 방학이 끝난 달 1일이다 (lib/onboard/contract.ts 머리말 — 청구 주기를 매장마다 갈라놓지 않으려는 것).
   // 여기서 확정되어 사본과 기록에 그대로 박힌다.
-  const starts_on = startsOnAfter(todaySeoul());
+  const starts_on = startsOnAfter(todaySeoul(), p.plan);
+  // 화면을 열어 둔 채 달이 넘어가면 본 날짜와 저장될 날짜가 달라진다
+  if (b.starts_on && b.starts_on !== starts_on) return NextResponse.json({ detail: "개시일이 바뀌었습니다. 화면을 새로고침한 뒤 다시 확인해 주세요.", reload: true }, { status: 409 });
   const rec: ConsentRecord = {
     kind: "consent", short_id: shortId(p), rid: p.rid, lid: p.lid, name: p.name, campus: p.campus, plan: p.plan, fee: p.fee,
     terms_version: TERMS_VERSION, terms_hash: hash, checks: b.checks!, signature, owner_name, biz_no, phone, starts_on,
     phone_verified: Boolean(b.phone_verified) && Boolean(process.env.ONBOARD_SMS_PROVIDER), email, kakao_id, ip, ua, at,
   };
-  const html = contractHtml({ name: p.name, campus: p.campus, plan: p.plan, fee: p.fee, owner_name, biz_no: fmtBiz(biz_no), phone: fmtPhone(phone), email, starts_on, signed_at: at.replace("T", " ").slice(0, 19) + " (UTC)", signature }, rec.checks);
+  const html = contractHtml({ name: p.name, campus: p.campus, plan: p.plan, fee: p.fee, owner_name, biz_no: fmtBiz(biz_no), phone: fmtPhone(phone), email, starts_on, signed_at: at.replace("T", " ").slice(0, 19) + " (UTC)", signature }, rec.checks, TERMS_VERSION);
 
   const copies = await persistRecord(rec, { ownerToken: access, contractHtml: html });
   if (!anyCopy(copies)) {
@@ -70,6 +73,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
 
   const secure = process.env.NODE_ENV === "production";
   jar.set(`ob_consent_${p.rid}`, stepStamp(p.n, "consent"), { httpOnly: true, secure, sameSite: "lax", maxAge: 60 * 60 * 24 * 14 });
+  // 동의한 약관 판과 개시일 — 완료 때 다시 계산하면 그 사이 달이나 약관이 바뀐 매장의 기록이 달라진다
+  jar.set(agreedCookie(p.rid), agreedValue(p.n, TERMS_VERSION, starts_on), { httpOnly: true, secure, sameSite: "lax", maxAge: 60 * 60 * 24 * 14 });
   // 완료 단계에서 다시 쓰려고 당사자 값을 서명된 쿠키 없이 짧게 들고 간다 — 민감값(사업자번호 전체·이메일)은 서버가 다시 받는다.
   return NextResponse.json({ ok: true, at, starts_on, copies: { ...copies, errors: copies.errors }, contract_url: copies.drive_contract });
 }

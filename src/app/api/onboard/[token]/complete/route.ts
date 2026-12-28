@@ -4,7 +4,8 @@ import { cookies } from "next/headers";
 import { decodeJwt } from "@/lib/jwt";
 import { backendUrl, getAccessToken } from "@/lib/apiProxy";
 import { shortId, stepStamp, stepStampOk, verifyOnboardToken } from "@/lib/onboard/token";
-import { PLAN_LABEL, TERMS_VERSION, kdate, startsOnAfter, termsHash, todaySeoul } from "@/lib/onboard/contract";
+import { PLAN_LABEL, kdate, termsHash, todaySeoul } from "@/lib/onboard/contract";
+import { agreedCookie, agreedTerms } from "@/lib/onboard/agreed";
 import { anyCopy, clientMeta, notifyOnboard, persistRecord, type ConsentRecord } from "@/lib/onboard/records";
 
 const API = () => process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -52,12 +53,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   try { const j = decodeJwt<{ kakao_id?: number | string }>(access); kakao_id = j.kakao_id != null ? String(j.kakao_id) : null; } catch { /* 무시 */ }
   const { ip, ua } = clientMeta(req);
   const at = new Date().toISOString();
-  const starts_on = startsOnAfter(todaySeoul());
+  const { version: terms_version, starts_on } = agreedTerms(p.n, jar.get(agreedCookie(p.rid))?.value, p.plan, todaySeoul());
   const billing_period = starts_on.slice(0, 7);
   const paid = p.plan !== "FREE";
   const rec: ConsentRecord = {
     kind: revision ? "revise" : "complete", short_id: shortId(p), rid: p.rid, lid: p.lid, name: p.name, campus: p.campus, plan: p.plan, fee: p.fee,
-    terms_version: TERMS_VERSION, terms_hash: termsHash(), checks: {}, signature: (b.signature ?? "").trim(),
+    terms_version, terms_hash: termsHash(terms_version), checks: {}, signature: (b.signature ?? "").trim(),
     owner_name: (b.owner_name ?? "").trim(), biz_no: (b.biz_no ?? "").replace(/\D/g, ""), phone: (b.phone ?? "").replace(/\D/g, ""),
     phone_verified: false, email: (b.email ?? "").trim(), kakao_id, ip, ua, at, stamp_ok, kit_address, starts_on,
   };
