@@ -73,7 +73,7 @@ import { probeGroupOf, probeGroups } from "./probe/nav";
 import { useWeekIssues } from "./_shared/useWeekIssues";
 import Satty from "./_shared/Satty";
 import { Spinner } from "@/app/dashboard/admin/_shared/ui";
-import { adminMeDenied, fetchAdminMe } from "@/lib/adminMe";
+import { askAdminMe, fetchAdminMe } from "@/lib/adminMe";
 
 /* ─── 타입 ─── */
 interface Restaurant {
@@ -2489,8 +2489,8 @@ const FALLBACK_ME: AdminMe = {
 
 export default function AdminHomePage() {
   const [me, setMe] = useState<AdminMe | null>(null);
-  /** 내 계정을 끝내 못 읽었다(거부가 아니라 연결) */
-  const [meDown, setMeDown] = useState(false);
+  /** 내 계정을 못 읽었다(거부가 아니라 연결) — again 이면 저절로 다시 묻는 중 */
+  const [meDown, setMeDown] = useState<false | "again" | "stop">(false);
   const [activeTab, setActiveTab] = useState<Tab | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   // Orbit 에서 열 큰 일 — 런처 카드에서 누른 것, 또는 슬랙 「Orbit에서 보기」 링크의 ?p= (1011)
@@ -2500,15 +2500,10 @@ export default function AdminHomePage() {
 
   useEffect(() => {
     // AdminHeader 와 같은 요청을 같이 기다린다(lib/adminMe) — 받은 객체는 나눠 쓰므로 고치기 전에 복사한다
-    fetchAdminMe<AdminMe>()
-      .then((got) => {
-        const d = got ? { ...got } : null;
-        if (!d) {
-          // 거부당했으면 최소 권한으로 취급한다. 연결이 안 된 것이면 권한이 없는 척하지 않고 다시 열게 한다(1228)
-          if (adminMeDenied()) setMe(FALLBACK_ME);
-          else setMeDown(true);
-          return;
-        }
+    // 거부당했으면(null) 최소 권한으로 취급한다. 연결이 안 된 것이면 권한이 없는 척하지 않고 저절로 다시 묻는다(1228)
+    return askAdminMe<AdminMe>((got) => {
+        if (!got) { setMe(FALLBACK_ME); return; }
+        const d = { ...got };
         // 구 토큰 호환 — permissions 가 없으면 is_admin/is_marketing 으로 역산
         if (!d.permissions) {
           d.permissions = {
@@ -2519,7 +2514,7 @@ export default function AdminHomePage() {
           };
         }
         setMe(d);
-      });
+      }, (again) => setMeDown(again ? "again" : "stop"));
   }, []);
 
   // 권한이 정해지면 기본 제품/탭 결정 — ?tab= 이 있으면 그쪽을 우선하고,
@@ -2642,7 +2637,7 @@ export default function AdminHomePage() {
         <div className="h-40 bg-white rounded-2xl border border-gray-100 animate-pulse" />
         {/* 오래 걸릴 때만 보인다. 시간은 CSS 가 잰다 — 배포 직후처럼 화면 코드가 늦게 와도 멈춘 화면으로 남지 않게(1228) */}
         <p role="status" className={`mt-5 text-center text-[15px] text-gray-600 ${meDown ? "" : "sat-late"}`}>
-          {meDown ? "내 계정을 확인하지 못했습니다. " : "불러오는 중이 길어지고 있습니다. "}
+          {meDown === "again" ? "내 계정을 아직 확인하지 못했습니다. 잠시 뒤 저절로 다시 확인합니다. " : meDown ? "내 계정을 확인하지 못했습니다. " : "불러오는 중이 길어지고 있습니다. "}
           <a href="" className="font-semibold text-navy underline underline-offset-2">다시 열기</a>
         </p>
       </div>

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import NotificationBell from "./NotificationBell";
 import AccountMenu from "./AccountMenu";
 import { useThemeToggle } from "./ThemeClock";
-import { fetchAdminMe } from "@/lib/adminMe";
+import { askAdminMe } from "@/lib/adminMe";
 
 type Department = "SUPERADMIN" | "ADMIN" | "MARKETING" | "SALES";
 
@@ -31,7 +31,7 @@ export default function AdminHeader() {
   const { theme, toggle } = useThemeToggle();
 
   useEffect(() => {
-    fetchAdminMe<Me>().then(setMe);
+    return askAdminMe<Me>(setMe);
   }, []);
 
   return (

@@ -10,11 +10,11 @@ import {
 test("매장 QR 주소는 브릿지 + type=restaurant + 번호 + 인쇄물", () => {
   assert.equal(
     restaurantQrLink(317),
-    "https://cgc-knu.github.io/wouldulike_deeplink/?type=restaurant&id=317&src=sticker",
+    "https://link.wouldulike.kr/?type=restaurant&id=317&src=sticker",
   );
   assert.equal(
     restaurantQrLink(30, "poster"),
-    "https://cgc-knu.github.io/wouldulike_deeplink/?type=restaurant&id=30&src=poster",
+    "https://link.wouldulike.kr/?type=restaurant&id=30&src=poster",
   );
 });
 
