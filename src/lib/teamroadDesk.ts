@@ -46,9 +46,21 @@ const DRIFT: Record<string, (v: unknown) => string> = {
   who: (v) => `담당 ${(val("who", v) as string[]).join(", ")}`, t: (v) => `이름 「${str(v)}」`, note: (v) => `메모 「${str(v)}」`, team: (v) => `팀 ${TEAM[val("team", v) as TeamKey]?.n ?? str(v)}`,
 };
 
+/**
+ * 로드맵 기록에 보일 줄만. 장부에는 로드맵에 올리지 않은 건의 기록도 섞여 있다(1228 「지운 일」).
+ * 로드맵에서 내린 일은 내린 때까지만 보인다 — 거기서 되살릴 수 있어야 한다.
+ */
+function seen(v: DeskView): DeskLog[] {
+  const on = new Set((v.items ?? []).map((x) => x.id)), rows = [...(v.log ?? [])].sort((a, b) => b.at - a.at), off = new Map<string, number>();
+  for (const r of rows) if (r.key === "onroad" && !off.has(r.id)) off.set(r.id, r.at);
+  return rows.filter((r) => !CASE.test(str(r.id)) || on.has(r.id) || r.at <= (off.get(r.id) ?? -1));
+}
+/** 할 일 번호 — 목표 · 방향 · 흐름 · 결재 줄과 가른다 */
+const CASE = /^(fab|mer|the|un|lead)-\d+$/;
+
 /** 기록 — 막대를 옮겨 시작과 끝이 같이 바뀐 것은 한 줄로 묶고, 새로 만들 때 채운 칸은 「추가」 한 줄에 넣는다 */
 function logs(v: DeskView, items: Item[], flows: Road["flows"]): Log[] {
-  const out: Log[] = [], rows = [...(v.log ?? [])].sort((a, b) => b.at - a.at), born = rows.filter((x) => x.key === "new");
+  const out: Log[] = [], rows = seen(v), born = rows.filter((x) => x.key === "new");
   let last: { l: Log; row: DeskLog } | null = null;
   for (const row of rows) {
     const id = str(row.id), k = row.key;
@@ -61,8 +73,12 @@ function logs(v: DeskView, items: Item[], flows: Road["flows"]): Log[] {
     if (kind === "goal" || kind === "dir") { const b = str(row.before); before = b.length < 200 && key ? { text: b } : null; after = { text: str(row.after) }; }
     else if (kind === "appr") { before = null; after = null; }
     else if (k === "new") { before = { gone: true }; after = { gone: false }; }
-    else if (k === "onroad" || k === "off") { const gone = k === "off" ? Number(row.after) === 1 : Number(row.after) !== 1; before = { gone: !gone }; after = { gone }; }
+    else if (k === "onroad" || k === "off") {
+      if (str(row.before) === str(row.after)) continue;
+      const gone = k === "off" ? Number(row.after) === 1 : Number(row.after) !== 1; before = { gone: !gone }; after = { gone }; }
     else { const b = cell(k, row.before); before = b === undefined ? null : { [k]: b }; after = { [k]: cell(k, row.after) }; }
+    // 장부에서만 다르고(run · wait) 화면에서는 같은 줄
+    if (kind !== "appr" && before && JSON.stringify(before) === JSON.stringify(after)) continue;
     const was: Log | null = last?.l ?? null, day = (x: string) => x === "s" || x === "e";
     if (was?.before && was.after && before && after && was.kind === kind && was.key === key && last!.row.by === row.by && !(k in was.after) && !("gone" in was.after) && !("gone" in before)
       && (kind === "flow" ? last!.row.at - row.at < 300 : kind === "item" && day(k) && Object.keys(was.after).every(day) && last!.row.at - row.at < 4000)) {
@@ -74,12 +90,13 @@ function logs(v: DeskView, items: Item[], flows: Road["flows"]): Log[] {
     if (kind === "appr") l.text = `결재: ${v.ap?.find((a) => a.id === id)?.sum ?? (str(row.after) || "정함")}`;
   }
   const r = { items, flows };
+  const name = (id: string) => items.find((x) => x.id === id)?.t ?? (str(rows.map((x) => (x.id === id && (x.key === "t" || x.key === "new") ? cell("t", x.after) : null)).find(Boolean)) || "지운 일");
   for (const l of out) {
     if (l.kind === "goal" && !l.key) l.text = `월 목표: ${str(l.after?.text) || "비움"}`;
     else if (l.kind === "goal") { const [t, m] = l.key.split(":"); l.key = `${val("team", t)}:${m}`; l.text = `${TEAM[val("team", t) as TeamKey]?.n ?? t} ${+m.slice(5)}월 목표: ${str(l.after?.text) || "비움"}`; }
     else if (l.kind === "dir") l.text = `${l.key === "all" ? "지금 가는 방향" : `${TEAM[l.key as TeamKey].n} 큰 방향`}: ${str(l.after?.text) || "비움"}`;
     else if (l.kind === "flow") l.text = describeFlow(flows.find((f) => f.id === l.key)?.t ?? "지운 흐름", l.after as Bag);
-    else if (l.kind === "item") l.text = describe(r, str(l.before?.t) || (items.find((x) => x.id === l.key)?.t ?? "지운 일"), (l.before ?? {}) as ItemPatch, l.after as ItemPatch);
+    else if (l.kind === "item") l.text = describe(r, str(l.before?.t) || name(l.key), (l.before ?? {}) as ItemPatch, l.after as ItemPatch);
   }
   return out;
 }

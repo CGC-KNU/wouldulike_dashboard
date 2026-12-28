@@ -199,3 +199,38 @@ test("추가 되돌리기 — 다른 사람이 그 뒤에 고쳤으면 막는다
   assert.equal(canUndo(mine, mine.log[1]), true);
   assert.equal(canUndo(other, other.log[1]), false);
 });
+
+test("기록 — 로드맵에 올리지 않은 건과 앞뒤가 같은 줄은 숨기고, 내린 일은 내린 때까지만", () => {
+  const r = real([
+    { at: 9000, by: "아기", id: "fab-20", key: "st", before: "run", after: "wait" },
+    { at: 8900, by: "아기", id: "fab-21", key: "st", before: "run", after: "dec" },
+    { at: 8800, by: "아기", id: "fab-03", key: "st", before: "run", after: "wait" }, // 화면에서는 둘 다 하는 중
+    { at: 8700, by: "아기", id: "fab-03", key: "", before: "", after: "" },
+    { at: 8600, by: "아기", id: "the-09", key: "st", before: "run", after: "done" }, // 내린 뒤의 것
+    { at: 8550, by: "아기", id: "fab-22", key: "onroad", before: "0", after: "0" },
+    { at: 8500, by: "서연", id: "the-09", key: "onroad", before: "1", after: "0" },
+    { at: 8000, by: "서연", id: "the-09", key: "t", before: '"예시 옛 이름"', after: '"예시 내린 일"' },
+    { at: 7000, by: "민찬", id: "fab-03", key: "st", before: '"todo"', after: '"doing"' },
+  ]);
+  assert.deepEqual(r.log.map((l) => l.text), ["「예시 내린 일」 지움", "「예시 옛 이름」 이름을 「예시 내린 일」로 바꿈", "「예시 일」 할 일에서 하는 중으로"]);
+  assert.equal(canUndo(r, r.log[0]), true);
+  assert.equal(canUndo(r, r.log[2]), true); // 숨긴 줄이 되돌리기를 막지 않는다
+});
+
+test("되돌리기 — 시작이 비어 있던 일도 한 번에 전으로 돌아간다", () => {
+  const d = desk(); d.items[0].s = "2027-01-03"; d.items[0].e = "2027-01-03";
+  d.log = [{ at: 5000, by: "민찬", id: "fab-03", key: "e", before: '"2027-01-20"', after: '"2027-01-03"' }, { at: 4600, by: "민찬", id: "fab-03", key: "s", before: '""', after: '"2027-01-03"' }];
+  const r = normalize(fromDesk(d))!;
+  assert.equal(r.log.length, 1);
+  assert.equal(r.log[0].text, "「예시 일」 1/3 하루로");
+  const back = applyOp(r, { op: "undo", n: r.log[0].n }).road;
+  assert.deepEqual([it(back, "fab-03").s, it(back, "fab-03").e], ["2027-01-20", "2027-01-20"]);
+  // 시작 없이 끝만 뒤로 미룬 것
+  d.items[0].s = null; d.items[0].e = "2027-01-15"; d.log = [{ at: 5000, by: "민찬", id: "fab-03", key: "e", before: '"2027-01-10"', after: '"2027-01-15"' }];
+  const m = normalize(fromDesk(d))!, day = applyOp(m, { op: "undo", n: m.log[0].n }).road;
+  assert.deepEqual([it(day, "fab-03").s, it(day, "fab-03").e], ["2027-01-10", "2027-01-10"]);
+  // 날짜가 없던 일에 끝만 적은 것
+  d.items[0].s = null; d.items[0].e = "2027-01-15"; d.log = [{ at: 5000, by: "민찬", id: "fab-03", key: "e", before: '""', after: '"2027-01-15"' }];
+  const q = normalize(fromDesk(d))!, none = applyOp(q, { op: "undo", n: q.log[0].n }).road;
+  assert.deepEqual([it(none, "fab-03").s, it(none, "fab-03").e], ["", ""]);
+});
