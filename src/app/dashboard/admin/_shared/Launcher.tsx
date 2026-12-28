@@ -106,7 +106,7 @@ export default function Launcher({ userName, username = "", canStores = true, st
     { label: "사용자", value: v.users === undefined ? undefined : `${nf.format(v.users)}명`, old: old("users"), go: "probe-app?grp=usage", sub: v.users === undefined ? why(app === undefined ? undefined : null) : joined === undefined ? "가입한 사람" : `${month}에 새로 ${nf.format(joined)}명` },
     { label: "주간 활성(WAU)", value: v.wau === undefined ? undefined : `${nf.format(v.wau)}명`, old: old("wau"), go: "probe-app?grp=usage", sub: v.wau === undefined ? (pol.failed.ga4 ? "앱 사용 기록을 읽지 못했습니다" : why(pol.probeLoading ? undefined : null)) : vs("wauPct", "wau") === undefined ? "최근 7일" : <>최근 7일, <Change pct={vs("wauPct", "wau")} than="4주 전" /></> },
     usage("coupon", "건", "쿠폰 사용"),
-    usage("stamp", "개", "스탬프 적립"),
+    usage("stamp", "회", "스탬프 적립"),
     { label: "계약 매장", value: v.total === undefined ? undefined : `${v.total}곳`, old: old("total"), go: "astro-ops", sub: v.total === undefined ? why(desk.stores) : `유료 ${v.paid}, 무료 ${v.total - (v.paid ?? 0)}` },
   ];
 

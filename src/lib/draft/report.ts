@@ -562,7 +562,7 @@ export function buildReportText(s: ReportSnapshot, checkpoint: "D2" | "D7" | "D1
     lines.push(`(${new Date(s.as_of).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 기준 인스타그램 수치)`, "");
   }
   // 앱은 0 이 아닌 것만 — "쿠폰 0장" 을 보내지 않는다
-  const appBits = s.app ? [s.app.coupon_redeemed > 0 ? `쿠폰 ${s.app.coupon_redeemed}장이 사용됐고` : "", s.app.stamp_earned > 0 ? `스탬프 ${s.app.stamp_earned}개가 적립됐습니다` : ""].filter(Boolean) : [];
+  const appBits = s.app ? [s.app.coupon_redeemed > 0 ? `쿠폰 ${s.app.coupon_redeemed}장이 사용됐고` : "", s.app.stamp_earned > 0 ? `스탬프가 ${s.app.stamp_earned}회 적립됐습니다` : ""].filter(Boolean) : [];
   if (appBits.length) {
     lines.push(`같은 달 앱에서는 ${appBits.join(" ").replace(/됐고$/, "됐습니다")}. 게시물과 직접 연결된 수치는 아니고, 같은 기간에 일어난 일입니다.`, "");
   }
@@ -616,7 +616,7 @@ const RULES: { rule: string; title: string; when: (s: ReportSnapshot) => boolean
   {
     rule: "P6", title: "스탬프 목표 개수 조정",
     when: (s) => Boolean(s.app && s.app.stamp_earned > 0 && s.app.revisit === 0),
-    text: (s) => `스탬프가 ${s.app?.stamp_earned ?? 0}개 모였습니다. 목표 개수를 조금 낮추면 첫 보상을 받는 분이 더 빨리 나옵니다.`,
+    text: (s) => `스탬프가 ${s.app?.stamp_earned ?? 0}회 적립됐습니다. 목표 개수를 조금 낮추면 첫 보상을 받는 분이 더 빨리 나옵니다.`,
     basis: (s) => ({ signal: `이번 달 스탬프 적립 ${s.app?.stamp_earned ?? 0} / 재방문 ${s.app?.revisit ?? 0}`, reading: "스탬프는 쌓이는데 재방문 0", tone: "gray" }),
   },
 ];
