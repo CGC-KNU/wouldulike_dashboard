@@ -9,6 +9,7 @@ import { frameDoc, heightOf, packHtml, unpackHtml } from "./damoaMock";
 /**
  * 허브 「다모아」(1218 민열님) — 앱 혜택 탭 목업 + 그 근거 · 아직 확인할 것.
  *
+ *   맨 위: 「앱에 보이기」(12/28) — 앱 왼쪽 탭을 다모아로 바꿀지. 기본 꺼짐, 관리자만 바꾼다.
  *   위: 민찬 「다모아 최종 목업」(12/24) — 단독 HTML 파일을 격리된 iframe 에 그대로 띄운다. 눌러 보기 · 상태 바꾸기 · 표는 전부 그 파일 안에 있다.
  *     파일은 백엔드 hub:damoa:mock 에 있다 — 제휴 매장 이름 · 사진이 들어 있어 이 저장소(공개)에 두지 않는다.
  *     새 판은 관리자가 「목업 바꾸기」로 올린다(코드 배포 없음).
@@ -18,9 +19,62 @@ import { frameDoc, heightOf, packHtml, unpackHtml } from "./damoaMock";
 export function Damoa() {
   return (
     <div className="min-w-0 space-y-3">
+      <AppSwitch />
       <Mock />
       <Notes />
     </div>
+  );
+}
+
+/* ───────────────────────── 앱에 보이기 ───────────────────────── */
+
+interface SwitchState { on: boolean; updated_at: string | null; updated_by: string | null; can_edit: boolean }
+
+function AppSwitch() {
+  const [state, setState] = useState<SwitchState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [bad, setBad] = useState("");
+
+  const call = useCallback(async (init?: RequestInit) => {
+    setBusy(true); setBad("");
+    try {
+      const r = await fetch("/api/hub/damoa/app", { cache: "no-store", ...init });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || typeof d?.on !== "boolean") setBad(d?.detail ?? `서버가 ${r.status} 응답을 냈습니다.`);
+      else setState(d as SwitchState);
+    } catch (e) {
+      setBad((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => { void call(); }, [call]);
+
+  const toggle = () => {
+    if (!state) return;
+    const on = !state.on;
+    if (!window.confirm(on ? "앱에 다모아를 보일까요? 모든 사용자에게 보입니다." : "앱에서 다모아를 숨길까요? 예전 이벤트 탭으로 돌아갑니다.")) return;
+    void call({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) });
+  };
+
+  return (
+    <section aria-label="앱에 보이기" className={`${surface} flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4`}>
+      <div className="min-w-0 flex-1 basis-[240px]">
+        <h3 className="text-[14px] font-extrabold text-gray-900">
+          앱에 보이기{state && <span className={`ml-2 text-[12px] font-bold ${state.on ? "text-emerald-700 [:root[data-theme=dark]_&]:text-emerald-300" : "text-gray-500"}`}>{state.on ? "켜짐" : "꺼짐"}</span>}
+        </h3>
+        <p className="mt-0.5 text-[12px] leading-relaxed text-gray-500">
+          켜면 앱 왼쪽 탭이 다모아로 바뀝니다. 다모아가 들어간 앱 버전에서, 앱을 다시 열 때 적용됩니다.
+          {state?.updated_at && ` ${atShort(state.updated_at)} ${state.updated_by ?? ""} 바꿈.`}
+          {state && !state.can_edit && " 관리자만 바꿀 수 있습니다."}
+        </p>
+        {bad && <p role="alert" className="mt-1 text-[12px] font-semibold text-red-600">{state ? "바꾸지 못했습니다" : "읽지 못했습니다"} — {bad} {!state && <button type="button" onClick={() => void call()} className={`underline underline-offset-2 ${focusRing}`}>다시 읽기</button>}</p>}
+      </div>
+      <button type="button" role="switch" aria-checked={state?.on ?? false} aria-label="앱에 보이기" disabled={busy || !state?.can_edit} onClick={toggle}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 motion-reduce:transition-none ${focusRing} ${state?.on ? "bg-navy [:root[data-theme=dark]_&]:bg-[#5B5DE0]" : "bg-gray-300"}`}>
+        <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform motion-reduce:transition-none ${state?.on ? "translate-x-5" : "translate-x-0"}`} />
+      </button>
+    </section>
   );
 }
 
