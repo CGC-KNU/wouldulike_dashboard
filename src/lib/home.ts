@@ -67,6 +67,11 @@ export function billsToSend(invoices: TaxInvoice[], period: string): number {
   return new Set(invoices.filter((i) => invoiceCovers(i, period) && !["ISSUED", "CANCELED", "REJECTED"].includes(i.status)).map((i) => i.restaurant_id)).size;
 }
 
+/** 입금을 기다리는 매장 가운데 그 달 청구를 아직 만들지 않은 곳. 일시납은 달마다 만들지 않으므로 뺀다 */
+export function notBilled(unpaid: StoreRow[], invoices: TaxInvoice[], period: string): number {
+  return unpaid.filter((s) => s.ops?.pay_cycle !== "LUMP" && !invoices.some((i) => i.restaurant_id === s.restaurant_id && invoiceCovers(i, period) && !["CANCELED", "REJECTED"].includes(i.status))).length;
+}
+
 /* ── 매거진 ── */
 export interface MagPost { title: string; day: string; url: string; age: number; reach?: number; saved?: number }
 interface OwnPost { posted_at: string; topic: string; permalink: string; saved: number | null; age_days: number }

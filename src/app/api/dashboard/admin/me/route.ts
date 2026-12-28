@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { isPreview } from "@/lib/draft/previewStores";
+import { koyebRead } from "@/lib/draft/koyeb";
 
 /**
  * 미리보기 모드(`ASTRO_PREVIEW=1`)에서는 백엔드 계정 없이도 화면을 돌려볼 수 있게
@@ -32,7 +33,7 @@ export async function GET() {
 
   if (process.env.NEXT_PUBLIC_API_URL) {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/dashboard/admin/me/`, {
+      const res = await koyebRead(`${process.env.NEXT_PUBLIC_API_URL}/api/dashboard/admin/me/`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
       });

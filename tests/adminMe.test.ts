@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { _resetAdminMe, fetchAdminMe } from "../src/lib/adminMe";
+import { _resetAdminMe, adminMeDenied, fetchAdminMe } from "../src/lib/adminMe";
 
 /** 첫 진입에 런처 · AdminHeader 가 같이 불러도 me 요청은 한 번(1210). 못 읽은 값은 기억하지 않는다. */
 test("동시에 부르면 한 번만 나가고 같은 값을 받는다 · 잠깐 기억한다", async () => {
@@ -33,9 +33,26 @@ test("못 읽으면(401 · 네트워크) null 이고 다음 호출이 다시 시
   }) as typeof fetch;
   try {
     assert.equal(await fetchAdminMe(), null);
+    assert.equal(adminMeDenied(), true, "거부는 거부로");
     assert.equal(await fetchAdminMe(), null);
+    assert.equal(adminMeDenied(), false, "연결 문제를 거부로 읽지 않는다");
     assert.deepEqual(await fetchAdminMe(), { username: "b" });
     assert.equal(calls, 3);
+  } finally {
+    globalThis.fetch = orig;
+    _resetAdminMe();
+  }
+});
+
+test("요청 제한(429)과 시간 초과(408)는 거부가 아니다", async () => {
+  const orig = globalThis.fetch;
+  try {
+    for (const [status, want] of [[403, true], [429, false], [408, false], [502, false]] as const) {
+      _resetAdminMe();
+      globalThis.fetch = (async () => new Response("{}", { status })) as typeof fetch;
+      assert.equal(await fetchAdminMe(), null);
+      assert.equal(adminMeDenied(), want, String(status));
+    }
   } finally {
     globalThis.fetch = orig;
     _resetAdminMe();

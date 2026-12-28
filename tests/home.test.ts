@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { billsToSend, campNow, headline, magLine, magPosts, monthUse, myTurns, ownedBy, splitTodos, topUse, usualReach } from "../src/lib/home";
+import { billsToSend, campNow, headline, magLine, magPosts, monthUse, myTurns, notBilled, ownedBy, splitTodos, topUse, usualReach } from "../src/lib/home";
 import { sampleRoad } from "../src/lib/teamroadSample";
 import { dropLast, readLast, writeLast } from "../src/lib/lastValue";
 import type { Blocker } from "../src/lib/draft/blockers";
@@ -56,6 +56,12 @@ test("이번 달 사용 — 테스트 매장과 못 읽은 매장은 빼고, 뺀
 test("계산서 — 이번 달을 덮는 것 중 발행 전만, 매장으로 센다", () => {
   const i = (rid: number, status: string, period = "2026-12", months = 1) => ({ id: `${rid}${status}`, restaurant_id: rid, status, period, months }) as unknown as TaxInvoice;
   assert.equal(billsToSend([i(1, "PENDING"), i(1, "APPROVED"), i(2, "ISSUED"), i(3, "CANCELED"), i(4, "FAILED", "2026-11", 2), i(5, "PENDING", "2026-11")], "2026-12"), 2);
+});
+
+test("청구 전인 곳 — 취소한 계산서는 없는 것으로, 여러 달치는 덮은 것으로, 일시납은 세지 않는다", () => {
+  const i = (id: number, status: string, period = "2026-12", months = 1) => ({ restaurant_id: id, status, period, months }) as TaxInvoice;
+  const lump = store(4, null, { ops: { pay_cycle: "LUMP" } as StoreRow["ops"] });
+  assert.equal(notBilled([store(1), store(2), store(3), lump, store(5)], [i(1, "ISSUED"), i(2, "CANCELED"), i(3, "ISSUED", "2026-10", 3)], "2026-12"), 2);
 });
 
 test("매거진 — 주소로 도달을 잇고, 덜 찬 글을 못했다고 말하지 않는다", () => {

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { growth } from "@/lib/polaris";
 import { isPaidTier, isUnpaidStore } from "@/lib/draft/types";
 import { lastLabel } from "@/lib/lastValue";
-import { billsToSend, campNow, headline, magPosts, monthUse, myTurns, splitTodos, topUse, usualReach, type MagPost, type TopUse } from "@/lib/home";
+import { billsToSend, campNow, headline, magPosts, monthUse, myTurns, notBilled, splitTodos, topUse, usualReach, type MagPost, type TopUse } from "@/lib/home";
 import { md, PEOPLE, shortName } from "@/lib/teamroad";
 import { periodLocal, todayLocal } from "./ui";
 import { fetchJson } from "./fetchJson";
@@ -36,7 +36,7 @@ interface MarketingSummary {
   followers: number | null; growth_7d: number | null; growth_28d: number | null; spark: number[];
   posts?: { posted_at: string; topic: string; permalink: string; saved: number | null; age_days: number }[];
 }
-interface Win { from: string; to: string; reach: number | null; /** 참여 계정 — 백엔드가 아직 주지 않는다. 주기 시작하면 그대로 보인다 */ engaged?: number | null }
+interface Win { from: string; to: string; reach: number | null; /** 참여 계정 — 못 읽으면 null, 옛 백엔드는 아예 주지 않는다 */ engaged?: number | null }
 interface Reach { now?: Win; ago?: Win }
 interface Trend { trend?: { points?: { permalink: string; reach?: number | null; saved?: number | null; basis: string }[] } }
 
@@ -113,6 +113,7 @@ export default function Launcher({ userName, username = "", canStores = true, st
   const span = reach?.now ? `${md(reach.now.from)}부터 ${md(reach.now.to)}` : "";
   const flow: Flow | undefined = mkt?.spark && mkt.spark.length > 2 ? { values: mkt.spark, from: `${mkt.spark.length}일 전`, to: "오늘", label: "팔로워 흐름" } : undefined;
   const camps = useMemo(() => campNow(board?.campaigns ?? [], today), [board, today]);
+  const unpaid = real && invs ? real.filter((s) => isPaidTier(s.tier) && isUnpaidStore(s, invs, period)) : undefined;
   const oldAt = [flat.at, mon.at].filter((x): x is number => x !== null);
   const urgent = (todo ? [...todo.mine, ...todo.free] : []).filter((b) => b.rank <= 1).length;
   const free = todo ? new Set(todo.free.map((b) => b.id.split(":")[1])).size : 0;
@@ -143,12 +144,12 @@ export default function Launcher({ userName, username = "", canStores = true, st
 
         <div className="hm-g3">
           <Partners total={v.total} paid={v.paid} old={old("total")} why={why(desk.stores)} onGo={go}
-            unpaid={real && invs ? real.filter((s) => isPaidTier(s.tier) && isUnpaidStore(s, invs, period)).length : undefined} bills={invs && billsToSend(invs, period)}
+            unpaid={unpaid?.length} unbilled={unpaid && invs ? notBilled(unpaid, invs, period) : 0} month={month} bills={invs && billsToSend(invs, period)}
             free={free} top={m.top} topWhy={why(desk.metrics === undefined || desk.stores === undefined ? undefined : null)} />
           <Magazine old={old("posts")} posts={v.posts as MagPost[] | undefined} usual={usualReach(points)} why={why(mkt === undefined || trend === undefined ? undefined : null)} flow={flow} onGo={go} nums={[
             { label: "팔로워", value: v.followers, old: old("followers"), sub: v.followers === undefined ? why(mkt === undefined ? undefined : null) : growthSub ?? "늘고 준 기록을 쌓는 중" },
             { label: "7일 도달", value: v.reach, old: old("reach"), sub: v.reach === undefined ? why(reach === undefined ? undefined : null) : vs("reachPct", "reach") === undefined ? span : <Change pct={vs("reachPct", "reach")} than="4주 전" /> },
-            { label: "참여 계정", value: v.engaged, old: old("engaged"), sub: v.engaged === undefined ? (reach === undefined ? LOAD : reach === null ? why(null) : "아직 받아 오는 길이 없습니다") : <Change pct={vs("engagedPct", "engaged")} than="4주 전" /> },
+            { label: "참여 계정", value: v.engaged, old: old("engaged"), sub: v.engaged === undefined ? (reach === undefined ? LOAD : reach === null ? why(null) : "아직 받아 온 값이 없습니다") : <Change pct={vs("engagedPct", "engaged")} than="4주 전" /> },
           ]} />
         </div>
 
