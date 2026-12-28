@@ -6,7 +6,7 @@ import type { StoreRow } from "@/lib/draft/types";
 import {
   ISSUER_FALLBACK, PLAN_DESC, PLAN_NAME, addDays, bizNo, defaultQuoteFee, dotDate, kdate, minTermTo, nextMonthFirst, planFromTier, quoteNo, todaySeoul, won,
   type IssuerInfo, type QuotePlan, type QuoteValues,
-  quotePay, quoteTotal, quoteVat, VACATION_NOTE, quotePeriod, quoteStart,
+  quotePay, quoteTotal, quoteVat, quotePeriod, quoteStart, resumeText, vacationNote,
 } from "@/lib/quote/quote";
 import { Button, Card, Field, Input, Notice, PageHeader, Select, Textarea } from "../_shared/ui";
 import StorePicker from "./StorePicker";
@@ -241,7 +241,7 @@ export default function QuoteBoard({ actor }: { actor: string }) {
                   </div>
                 </Field>
               )}
-              <Field label="개시일" hint="동의한 달의 다음 달 1일 · 유료는 방학이면 3월 1일이나 9월 1일"><Input type="date" value={v.starts_on} onChange={(e) => set("starts_on", e.target.value)} /></Field>
+              <Field label="개시일" hint={`동의한 달의 다음 달 1일 · 유료는 방학이면 ${resumeText("월 1일", "이나 ")}`}><Input type="date" value={v.starts_on} onChange={(e) => set("starts_on", e.target.value)} /></Field>
               <Field label="플랜 내용"><Textarea rows={3} value={v.plan_desc} onChange={(e) => set("plan_desc", e.target.value)} /></Field>
             </div>
           </Card>
@@ -390,7 +390,7 @@ const Sheet = forwardRef<HTMLDivElement, { v: QuoteValues; issuer: IssuerInfo; m
           <span>유효기간 <V k="valid" on={mark}><b style={{ color: INK }}>{dotDate(v.valid_to)}까지</b></V></span>
         </div>
       </div>
-      <div style={{ height: 2, background: NAVY }} />
+      <div style={{ height: 2, flexShrink: 0, background: NAVY }} />
 
       {/* 공급자 · 수신 */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, alignItems: "start" }}>
@@ -404,7 +404,7 @@ const Sheet = forwardRef<HTMLDivElement, { v: QuoteValues; issuer: IssuerInfo; m
           ["매장명", <V k="store" on={mark}><b style={{ fontSize: 14 }}>{v.store_name || "매장을 고르세요"}</b>{v.campus ? <span style={{ color: SOFT }}> · {v.campus}</span> : null} <span style={{ color: SOFT }}>귀중</span></V>],
           ["대표자", <V k="owner" on={mark}>{[v.owner_name, v.biz_no && bizNo(v.biz_no)].filter(Boolean).join(" · ") || <span style={{ color: "#A3A6BF" }}>—</span>}</V>],
           ["이용 플랜", <V k="plan" on={mark} block><b>{PLAN_NAME[v.plan]}</b> — {v.plan_desc}</V>],
-          ["개시일", <V k="starts" on={mark}><b>{kdate(v.starts_on)}</b> · 최소 이용기간 {dotDate(v.starts_on)} ~ {dotDate(endMin)} (1개월) · 이후 해지 시까지 월 단위{paid ? ` · ${VACATION_NOTE}(쿠폰·스탬프는 그대로)` : ""}</V>],
+          ["개시일", <V k="starts" on={mark}><b>{kdate(v.starts_on)}</b> · 최소 이용기간 {dotDate(v.starts_on)} ~ {dotDate(endMin)} (1개월) · 이후 해지 시까지 월 단위{paid ? ` · ${vacationNote()}(쿠폰·스탬프는 그대로)` : ""}</V>],
         ]} />
       </div>
 
@@ -422,8 +422,8 @@ const Sheet = forwardRef<HTMLDivElement, { v: QuoteValues; issuer: IssuerInfo; m
                 {paid ? (
                   <>
                     <tr><th style={th}>납부 시기</th><td style={td}>{prepaid
-                      ? <><b>개시일부터 7일 이내 {months}개월분 일괄</b>. {VACATION_NOTE}이라 뺐습니다. 이후 계속하시면 매월 <b>전월 말일까지</b>. 일할 계산 없음</>
-                      : <>첫 달은 <b>개시일부터 7일 이내</b>, 이후 매월 <b>전월 말일까지</b>. <b>{VACATION_NOTE}</b>이고 3월분과 9월분부터 다시 냅니다. 일할 계산 없음(개시일이 매월 1일)</>}</td></tr>
+                      ? <><b>개시일부터 7일 이내 {months}개월분 일괄</b>. {vacationNote()}. 이후 매월 <b>전월 말일까지</b>. 일할 계산 없음</>
+                      : <>첫 달은 <b>개시일부터 7일 이내</b>, 이후 매월 <b>전월 말일까지</b>. <b>{vacationNote()}</b>이고 {resumeText("월분", "과 ")}부터 다시 냅니다. 일할 계산 없음(개시일이 매월 1일)</>}</td></tr>
                     <tr><th style={th}>그만둘 때</th><td style={{ ...td, borderBottom: 0 }}>매월 말일까지 문자·카톡·메일로 알려 주시면 <b>다음 달 1일자로 종료</b>. 위약금·해지 수수료 없음, 쓰지 않은 달은 <b>14일 안에 전액 환급</b></td></tr>
                   </>
                 ) : (
@@ -448,9 +448,8 @@ const Sheet = forwardRef<HTMLDivElement, { v: QuoteValues; issuer: IssuerInfo; m
         </div>
       </div>
 
-      <div style={{ flex: 1 }} />
-      {/* 합계 띠 */}
-      <div style={{ background: NAVY, color: "#fff", borderRadius: 10, padding: "14px 22px", display: "flex", alignItems: "baseline", gap: 14 }}>
+      {/* 합계 띠 — 남는 자리는 위에 둔다 */}
+      <div style={{ marginTop: "auto", background: NAVY, color: "#fff", borderRadius: 10, padding: "14px 22px", display: "flex", alignItems: "baseline", gap: 14 }}>
         <span style={{ fontSize: 13, opacity: 0.8 }}>{!paid ? "무료 플랜" : prepaid ? `${PLAN_NAME[v.plan]} ${months}개월 선결제` : `${PLAN_NAME[v.plan]} 월 이용료`}</span>
         <span style={{ fontSize: 26, fontWeight: 800, letterSpacing: "-0.01em" }}>{won(pay)}</span>
         <span style={{ fontSize: 12, opacity: 0.8 }}>{prepaid ? `월 ${won(total)} × ${months}개월${v.vat ? " · 부가세 포함" : ""}` : `/ 월${paid && v.vat ? ` · 부가세 포함 (공급가 ${won(v.fee)} + 부가세 ${won(vat)})` : ""}`}</span>
@@ -459,7 +458,7 @@ const Sheet = forwardRef<HTMLDivElement, { v: QuoteValues; issuer: IssuerInfo; m
       {/* 하단 */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 15rem", gap: 16, alignItems: "end" }}>
         <ul style={{ margin: 0, paddingLeft: 16, fontSize: 11, color: SOFT, lineHeight: 1.7 }}>
-          <li>계약은 온보딩 화면의 약관 동의로 성립하며, 기간의 정함 없이 해지할 때까지 월 단위로 계속됩니다{paid && "(방학 뒤 3월·9월 자동 재개)"}. 계속을 이유로 이용료가 오르지 않습니다.</li>
+          <li>계약은 온보딩 화면의 약관 동의로 성립하며, 기간의 정함 없이 해지할 때까지 월 단위로 계속됩니다{paid && `(방학 뒤 ${resumeText("월", "·")} 자동 재개)`}. 계속을 이유로 이용료가 오르지 않습니다.</li>
           <li>입금이 확인되면 해당 월분 <b style={{ color: INK }}>세금계산서</b>를 발행합니다. 이용료를 바꾸려면 30일 전에 알려 드립니다.</li>
           {paid && <li><V k="bank" on={mark}>입금 계좌 <b style={{ color: INK }}>{issuer.bank_account ? `${issuer.bank_name} ${issuer.bank_account}` : "세금계산서에 기재"}</b>{issuer.bank_holder ? ` · 예금주 ${issuer.bank_holder}` : ""}</V> — 세금계산서에 적힌 계좌 외로는 입금을 요청하지 않습니다.</li>}
           {v.note && <li style={{ color: INK }}>{v.note}</li>}

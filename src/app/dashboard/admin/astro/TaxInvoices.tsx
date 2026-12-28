@@ -114,7 +114,7 @@ export default function TaxInvoices({ actor, isAdmin, onGo }: { actor: string; i
     return true;
   }, [actor]);
 
-  // 방학(1·2월, 7·8월)은 구독료 0원 — 묶음은 방학 앞에서 자르고, 방학에 고른 묶음은 학기 선납이라 개강 달부터 끊는다
+  // 방학은 구독료 0원 — 묶음은 방학 앞에서 자르고, 방학에 고른 묶음은 학기 선납이라 개강 달부터 끊는다
   const bundleN = bundle ? Number(bundle) : 1;
   const from = bundleN > 1 ? resumePeriod(period) : period;
   const months = chargeableMonths(from, bundleN);

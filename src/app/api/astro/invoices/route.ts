@@ -4,7 +4,7 @@ import { readDraft, writeDraft } from "@/lib/draft/store";
 import { seedInvoices, seedIssuer, seedStoreOps } from "@/lib/draft/seed";
 import { fetchBackendJson } from "@/lib/draft/toolProxy";
 import { isPreview, previewRestaurants } from "@/lib/draft/previewStores";
-import { chargeableMonths, emptyStoreOps, invoiceCovers, invoiceMonths, isPaidTier, isVacationMonth, openMonths, periodRangeLabel, planBilling, resumeMonth, resumePeriod, type BackendRestaurant, type IssuerSettings, type StoreOps, type TaxInvoice } from "@/lib/draft/types";
+import { chargeableMonths, emptyStoreOps, invoiceAmounts, invoiceCovers, invoiceMonths, isPaidTier, isVacationMonth, openMonths, periodRangeLabel, planBilling, resumeMonth, resumePeriod, type BackendRestaurant, type IssuerSettings, type StoreOps, type TaxInvoice } from "@/lib/draft/types";
 import { kstToday } from "@/lib/draft/appRange";
 import { notifyPartnerOps } from "@/lib/slack";
 import { payNote } from "@/lib/draft/doneLog";
@@ -17,7 +17,7 @@ import { readFailed, remoteGet, remoteSend } from "@/lib/draft/remote";
  * 세발에서 가져온 것: 품의 → 승인 → 발행 세 단계, 단계마다 슬랙(📄/🧾/✅).
  * 우리가 더한 것: **월납 청구 자동 생성** — 유료 매장 × 월 이용료를 매월 한 번에 품의로 세운다.
  * 매장이 "N개월분씩"(billing_months)으로 정해져 있으면 청구 시작 월부터 N달 간격의 달에만 만들고, 금액은 월 이용료 × N, 계산서는 첫 달(period)부터 N달을 덮는다.
- * 방학(1·2월, 7·8월)은 구독료 0원이라 만들지 않는다. 방학에 여러 달 묶음을 고르면 학기 선납이라 개강 달(3월·9월)부터 끊는다.
+ * 방학(VACATION.months)은 구독료 0원이라 만들지 않는다. 방학에 여러 달 묶음을 고르면 학기 선납이라 개강 달부터 끊는다.
  * 세발 분석(0830)이 말한 "만드는 이유의 80%"가 이것이다.
  */
 
@@ -135,10 +135,7 @@ export async function POST(req: NextRequest) {
     const from = plan.period;
     const n = openMonths(live.filter((i) => i.restaurant_id === s.restaurant_id), from, plan.months, forced !== null);
     if (n === 0) continue;
-    // 월 이용료는 VAT 포함(시트 열 이름). 공급가 = 합계 / 1.1, 세액 = 나머지.
-    const total = fee * n;
-    const supply = Math.round(total / 1.1);
-    const tax = total - supply;
+    const { supply, tax, total } = invoiceAmounts(fee, n);
     created.push({
       // 반려·취소 뒤 재청구는 같은 id 를 두 번 만들면 안 된다 — 뒤에 -2, -3 을 붙인다.
       id: (() => { const base = `inv-${from}-${s.restaurant_id}`; let id = base; for (let k = 2; existing.some((i) => i.id === id); k++) id = `${base}-${k}`; return id; })(),
