@@ -43,17 +43,35 @@ export async function koyebFetch(
  *
  * 1228 배포 직후 메인이 뼈대 화면에서 15초 넘게 멈췄다. 뼈대는 내 계정을 읽어야 걷히는데 그 요청에 제한 시간이 없었다.
  * 붙은 연결이 답 없이 멈추면 새 연결이 대개 바로 답한다. 같은 요청이 두 번 갈 수 있으므로 GET 에만 쓴다.
+ *
+ * `trace` 를 주면 백엔드에 물을 때마다 결과와 걸린 시간을 한 줄씩 담는다. 토큰과 주소, 본문은 담지 않는다.
  */
 export async function koyebRead(
   input: string,
   init?: RequestInit,
-  opts: { timeoutMs?: number; waitMs?: number; fetchFn?: typeof fetch } = {}
+  opts: { timeoutMs?: number; waitMs?: number; fetchFn?: typeof fetch; trace?: string[] } = {}
 ): Promise<Response> {
   const f = opts.fetchFn ?? fetch;
   // 본문까지 받아야 답이다 — 헤더만 오고 멈춘 것도 끊고 다시 묻는다
   const once = async () => {
-    const res = await koyebFetch(input, init, { tries: 4, waitMs: opts.waitMs, fetchFn: ((u: string, i?: RequestInit) => f(u, { ...i, signal: AbortSignal.timeout(opts.timeoutMs ?? 6000) })) as typeof fetch });
-    return new Response((await res.text()) || null, { status: res.status, statusText: res.statusText, headers: res.headers });
+    let t = Date.now();
+    const note = (what: string) => opts.trace?.push(`${what} ${Date.now() - t}ms`);
+    const asked = async (u: string, i?: RequestInit) => {
+      t = Date.now();
+      const res = await f(u, { ...i, signal: AbortSignal.timeout(opts.timeoutMs ?? 6000) });
+      note(String(res.status));
+      return res;
+    };
+    try {
+      const res = await koyebFetch(input, init, { tries: 4, waitMs: opts.waitMs, fetchFn: asked as typeof fetch });
+      const text = await res.text();
+      if (isKoyebWaking(res.status, text)) opts.trace?.push("깨우는 중");
+      return new Response(text || null, { status: res.status, statusText: res.statusText, headers: res.headers });
+    } catch (e) {
+      const cause = (e as { cause?: { code?: string } }).cause?.code;
+      note([(e as Error).name, cause].filter(Boolean).join(" "));
+      throw e;
+    }
   };
   try {
     return await once();
