@@ -29,6 +29,7 @@ import Playroom from "./playroom/Playroom";
 import Hub from "./hub/Hub";
 import CampaignBoard from "./campaign/CampaignBoard";
 import Cocoon from "./cocoon/Cocoon";
+import Roadmap from "./roadmap/Roadmap";
 import DriveScreen from "./DriveScreen";
 import ImageUploader from "@/components/ImageUploader";
 import { BenefitCatalogSection, BenefitGlance, StampRuleSection } from "@/components/CouponCatalog";
@@ -151,7 +152,8 @@ type Tab =
   | "playroom"
   | "hub"
   | "campaign"
-  | "cocoon";
+  | "cocoon"
+  | "roadmap";
 
 type Department = "SUPERADMIN" | "ADMIN" | "MARKETING" | "SALES";
 type SatelliteRole = "LEAD" | "MEMBER";
@@ -2280,6 +2282,8 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   { key: "campaign", label: "Campaign", icon: "◇", allow: () => true },
   // Cocoon(1223) — 카드뉴스 만들기. 캠페인 보드와 매장 정보를 읽기만 한다
   { key: "cocoon", label: "Cocoon", icon: "◠", allow: () => true },
+  // 팀 로드맵(1228) — 팀 전체가 보고 고친다. 결재 · 전체 방향 · 부탁하기만 민열님(백엔드가 막는다)
+  { key: "roadmap", label: "팀 로드맵", icon: "≡", allow: () => true },
 ];
 
 /**
@@ -2292,7 +2296,7 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
  * 다운로드 받을 수 있게"). 목록 맨 끝에 추가해 선택 화면에서 맨 우측(그리드가 꽉 차면
  * 다음 줄 첫 칸)에 나온다.
  */
-type Product = "papillon" | "astro" | "hubble" | "aether" | "probe" | "castor" | "atlas" | "orbit" | "polaris" | "drive" | "playroom" | "hub" | "campaign" | "cocoon";
+type Product = "papillon" | "astro" | "hubble" | "aether" | "probe" | "castor" | "atlas" | "orbit" | "polaris" | "drive" | "playroom" | "hub" | "campaign" | "cocoon" | "roadmap";
 
 /**
  * Astro 사이드바 묶음 (민열님 0928). 순서는 요청 그대로:
@@ -2436,6 +2440,14 @@ const PRODUCTS: {
     subtitle: "카드뉴스 만들기",
     description: "캠페인 · 혜택 · 매장 소개 카드와 캡션 — 캠페인을 고르면 매장과 쿠폰이 채워짐",
     tabs: ["cocoon"],
+    ready: true,
+  },
+  {
+    key: "roadmap",
+    name: "로드맵",
+    subtitle: "팀 로드맵",
+    description: "지금 가는 방향 · 팀별 일정 · 이번 주 · 고친 기록",
+    tabs: ["roadmap"],
     ready: true,
   },
   {
@@ -2763,6 +2775,12 @@ export default function AdminHomePage() {
       {selectedProduct === "cocoon" && activeTab === "cocoon" && (
         <div className="fixed inset-x-0 md:left-[var(--sat-rail)] top-11 md:top-[var(--sat-top)] bottom-0 z-20 overflow-y-auto bg-background">
           <Cocoon />
+        </div>
+      )}
+      {/* 팀 로드맵(1228) — 스크롤은 안쪽 판이 갖는다(날짜 줄이 위에 붙어 있어야 해서) */}
+      {selectedProduct === "roadmap" && activeTab === "roadmap" && (
+        <div className="fixed inset-x-0 md:left-[var(--sat-rail)] top-11 md:top-[var(--sat-top)] bottom-0 z-20 overflow-hidden bg-background">
+          <Roadmap />
         </div>
       )}
       {selectedProduct === "polaris" && activeTab === "polaris-map" && (

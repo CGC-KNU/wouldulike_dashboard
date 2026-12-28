@@ -14,6 +14,7 @@ import HomeStores from "./HomeStores";
 import HomeTodo from "./HomeTodo";
 import { useLast } from "./useLast";
 import RoadmapBoard from "./RoadmapBoard";
+import HomeRoad from "../roadmap/HomeRoad";
 import HomeGoals from "./HomeGoals";
 
 /**
@@ -140,6 +141,9 @@ export default function Launcher({ userName, username = "", userTitle, status, o
 
       {/* ② 오늘 할 일 — 종류로 묶어 한 번에 (1224) */}
       <HomeTodo blockers={blockers} period={astro?.period ?? null} failed={astro !== null && !blockers} user={username} actor={userName || username} onChanged={() => setAstroTick((n) => n + 1)} onGo={go} />
+
+      {/* 팀 로드맵 짧은 판(1228) — 방향 한 줄과 준비하는 것 */}
+      <HomeRoad onGo={go} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         {/* ② 파트너 매장 — 상권 탭 · 매장별 쿠폰 · 스탬프 · 할 일 (1121 2차) */}
