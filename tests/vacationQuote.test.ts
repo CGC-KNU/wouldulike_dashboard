@@ -50,15 +50,15 @@ test("개시일: 유료는 방학이면 개강 달로, 무료와 학기 중은 �
   assert.equal(quoteStart("2027-01-01", "BOOST"), "2027-03-01");
   assert.equal(quoteStart("2027-01-01", "FREE"), "2027-01-01");
   assert.equal(quoteStart("2027-04-01", "BOOST"), "2027-04-01");
-  assert.equal(quoteStart("2027-08-01", "PREMIUM"), "2027-08-01");
-  withMonths(SUMMER_TOO, () => assert.equal(quoteStart("2027-08-01", "PREMIUM"), "2027-09-01"));
+  assert.equal(quoteStart("2027-08-01", "PREMIUM"), "2027-09-01");
+  assert.equal(quoteStart("2027-08-01", "FREE"), "2027-08-01");
 });
 
 test("견적서 문구의 달은 방학 값에서 나온다", () => {
-  assert.equal(vacationNote(), "방학인 1·2월은 0원");
-  assert.equal(resumeText("월분", "과 "), "3월분");
-  withMonths(SUMMER_TOO, () => {
-    assert.equal(vacationNote(), "방학인 1·2월과 7·8월은 0원");
-    assert.equal(resumeText("월분", "과 "), "3월분과 9월분");
+  assert.equal(vacationNote(), "방학인 1·2월과 7·8월은 0원");
+  assert.equal(resumeText("월분", "과 "), "3월분과 9월분");
+  withMonths(WINTER, () => {
+    assert.equal(vacationNote(), "방학인 1·2월은 0원");
+    assert.equal(resumeText("월분", "과 "), "3월분");
   });
 });

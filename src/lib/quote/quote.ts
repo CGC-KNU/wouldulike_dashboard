@@ -59,9 +59,9 @@ export function quotePeriod(v: { starts_on: string; months: number }): { months:
   const from = first === p ? v.starts_on : `${first}-01`;
   return { months, from, to: minTermTo(from, months) };
 }
-/** 견적서에 적는 방학 안내 — 달은 청구 규칙(VACATION)에서 나온다. "방학인 1·2월은 0원" */
+/** 견적서에 적는 방학 안내 — 달은 청구 규칙(VACATION)에서 나온다. "방학인 1·2월과 7·8월은 0원" */
 export const vacationNote = () => `방학인 ${vacationTerms().map((t) => `${t.months.join("·")}월`).join("과 ")}은 0원`;
-/** 다시 내기 시작하는 달 — resumeText("월분", "과 ") = "3월분" · 여름까지면 "3월분과 9월분" */
+/** 다시 내기 시작하는 달 — resumeText("월분", "과 ") = "3월분과 9월분" */
 export const resumeText = (unit: string, joiner: string) => vacationTerms().map((t) => `${t.resume}${unit}`).join(joiner);
 
 /** 개시일 + n개월 - 1일 — n=1 이면 최소 이용기간 만료일, n 개월 선결제면 그 기간의 끝 */

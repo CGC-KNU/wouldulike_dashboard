@@ -60,12 +60,12 @@ export function billingMonthsOf(o: { billing_months?: number | null } | null | u
   return n && n > 1 && n <= 12 ? n : 1;
 }
 /**
- * 방학 구독료 0원 (민열님 12/23) — **방학 달은 여기 months 한 곳만 바꾼다.** 재개 달, 화면 문구, 견적서가 모두 이 값에서 나온다.
- * 여름을 넣으려면 ["01", "02", "07", "08"]. 두 경우 모두 tests/vacation*.test.ts 가 시험한다.
+ * 방학 구독료 0원 (민열님 12/23, 12/28 여름 확정) — **방학 달은 여기 months 한 곳만 바꾼다.** 재개 달, 화면 문구, 견적서가 모두 이 값에서 나온다.
+ * 겨울(1·2월)만인 경우와 지금 값을 모두 tests/vacation*.test.ts 가 시험한다.
  * 매장에 적힌 월 이용료·플랜은 그대로 두고 **청구 규칙에서만** 뺀다. 이미 만든 계산서가 덮는 달은 그 계산서를 따른다.
  * 백엔드 `astro/bot.py` 의 `VACATION_MONTHS` 와 같은 값이어야 한다 — 한쪽만 고치지 않는다.
  */
-export const VACATION: { from: string; months: string[] } = { from: "2027-01", months: ["01", "02"] };
+export const VACATION: { from: string; months: string[] } = { from: "2027-01", months: ["01", "02", "07", "08"] };
 export function isVacationMonth(period: string): boolean {
   return period >= VACATION.from && VACATION.months.includes(period.slice(5, 7));
 }
@@ -75,7 +75,7 @@ export function resumePeriod(period: string): string {
   while (isVacationMonth(p)) p = addPeriod(p, 1);
   return p;
 }
-/** 방학이 끝나 구독료를 다시 받는 달의 숫자 (1·2월 방학이면 3) */
+/** 방학이 끝나 구독료를 다시 받는 달의 숫자 (1·2월 방학이면 3, 7·8월이면 9) */
 export function resumeMonth(period: string): number {
   return Number(resumePeriod(period).slice(5, 7));
 }
@@ -83,7 +83,7 @@ export function resumeMonth(period: string): number {
 export function vacationLabel(period: string): string {
   return `방학, ${resumeMonth(period)}월 재개`;
 }
-/** 이어진 방학 달 묶음과 각 묶음의 재개 달 — [{ months: [1, 2], resume: 3 }] */
+/** 이어진 방학 달 묶음과 각 묶음의 재개 달 — [{ months: [1, 2], resume: 3 }, { months: [7, 8], resume: 9 }] */
 export function vacationTerms(): { months: number[]; resume: number }[] {
   const out: { months: number[]; resume: number }[] = [];
   for (const m of VACATION.months.map(Number).sort((a, b) => a - b)) {

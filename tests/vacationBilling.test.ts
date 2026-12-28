@@ -4,7 +4,7 @@ import { VACATION, chargeableMonths, isBillingMonth, isUnpaidStore, isVacationMo
 import { buildBlockers } from "../src/lib/draft/blockers";
 import { buildEvents } from "../src/app/dashboard/admin/astro/Calendar";
 
-/** 방학 달을 바꿔 끼우고 시험한 뒤 되돌린다 — 여름(7·8월)을 넣는 결정이 나면 VACATION.months 만 바꾼다 */
+/** 방학 달을 바꿔 끼우고 시험한 뒤 되돌린다 */
 const withMonths = (months: string[], f: () => void) => { const old = VACATION.months; VACATION.months = months; try { f(); } finally { VACATION.months = old; } };
 const WINTER = ["01", "02"], SUMMER_TOO = ["01", "02", "07", "08"];
 
@@ -18,16 +18,23 @@ const inv = (over: object = {}) => ({ id: "i", restaurant_id: 1, name: "가게",
 const events = (s: StoreRow[], ym: string, i: TaxInvoice[] = []) => buildEvents(s, [], ym, () => {}, () => {}, i);
 const kinds = (s: StoreRow[], ym: string, i: TaxInvoice[] = []) => events(s, ym, i).map((e) => e.kind).filter((k) => ["payment", "vacation", "contract_end"].includes(k));
 
-test("운영 값: 방학은 2027년부터 1·2월, 여름은 청구한다", () => {
-  assert.deepEqual(VACATION, { from: "2027-01", months: WINTER });
-  assert.deepEqual(["2026-01", "2026-12", "2027-01", "2027-02", "2027-03", "2027-07", "2027-08", "2028-02"].map((p) => isVacationMonth(p)), [false, false, true, true, false, false, false, true]);
+// 백엔드 astro/tests_bot.py 의 test_months_match_dashboard 와 같은 값이다 — 한쪽을 바꾸면 다른 쪽 시험도 같이 바꾼다
+test("운영 값: 2027년부터 1·2월과 7·8월 (백엔드와 같은 달)", () => {
+  assert.deepEqual(VACATION, { from: "2027-01", months: SUMMER_TOO });
+  assert.deepEqual(["2026-01", "2026-07", "2026-12", "2027-01", "2027-02", "2027-03", "2028-02"].map((p) => isVacationMonth(p)), [false, false, false, true, true, false, true]);
   assert.equal(resumePeriod("2027-01"), "2027-03");
   assert.equal(resumePeriod("2026-12"), "2026-12");
   assert.equal(vacationLabel("2027-02"), "방학, 3월 재개");
-  assert.deepEqual(vacationTerms(), [{ months: [1, 2], resume: 3 }]);
 });
 
-test("여름을 넣으면: 7·8월 0원, 9월 재개", () => withMonths(SUMMER_TOO, () => {
+test("겨울만이면: 여름은 청구하고 재개는 3월 하나", () => withMonths(WINTER, () => {
+  assert.equal(isVacationMonth("2027-07"), false);
+  assert.deepEqual(vacationTerms(), [{ months: [1, 2], resume: 3 }]);
+  assert.equal(chargeableMonths("2027-03", 6), 6);
+  assert.ok(isBillingMonth({ billing_months: 3, billing_start_period: "2027-04" }, "2027-07"));
+}));
+
+test("여름: 7·8월 0원, 9월 재개", () => {
   assert.deepEqual(["2026-07", "2027-06", "2027-07", "2027-08", "2027-09"].map((p) => isVacationMonth(p)), [false, false, true, true, false]);
   assert.equal(resumePeriod("2027-07"), "2027-09");
   assert.equal(vacationLabel("2027-08"), "방학, 9월 재개");
@@ -39,7 +46,7 @@ test("여름을 넣으면: 7·8월 0원, 9월 재개", () => withMonths(SUMMER_T
   assert.equal(isUnpaidStore(store(), [], "2027-09"), true);
   const april = { billing_months: 3, billing_start_period: "2027-04" };
   assert.deepEqual(["2027-04", "2027-06", "2027-07", "2027-09", "2027-10", "2027-12"].filter((p) => isBillingMonth(april, p)), ["2027-04", "2027-09", "2027-12"]);
-}));
+});
 
 test("월납: 12월은 그대로, 1·2월은 안 만들고 3월에 다시", () => {
   assert.deepEqual(planBilling(monthly, "2026-12", null), { period: "2026-12", months: 1 });
@@ -53,9 +60,8 @@ test("여러 달치: 3월부터 간격을 다시 세고 방학 앞에서 자른�
   assert.deepEqual(on, ["2026-10", "2027-03", "2027-06", "2027-09", "2027-12", "2028-03"]);
   assert.deepEqual(planBilling(quarterly, "2027-12", null), { period: "2027-12", months: 1 });
   assert.equal(chargeableMonths("2027-09", 6), 4);
-  assert.equal(chargeableMonths("2027-03", 6), 6);
-  // 3월 뒤에 시작한 매장은 자기 시작 월 기준
-  assert.ok(isBillingMonth({ billing_months: 3, billing_start_period: "2027-04" }, "2027-07"));
+  assert.equal(chargeableMonths("2027-03", 6), 4);
+  // 3월 뒤에 시작한 매장은 자기 시작 월 기준, 여름이 지나면 9월부터 다시 센다
   assert.ok(!isBillingMonth({ billing_months: 3, billing_start_period: "2027-04" }, "2027-06"));
 });
 
