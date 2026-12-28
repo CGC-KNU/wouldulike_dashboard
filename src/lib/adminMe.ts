@@ -43,6 +43,34 @@ export function fetchAdminMe<T = Record<string, unknown>>(): Promise<T | null> {
   return inflight as Promise<T | null>;
 }
 
+/** 못 읽었을 때 다시 묻기까지 — 끝까지 가면 5분쯤이다. 그 뒤에는 사람이 「다시 열기」를 누른다 */
+const AGAIN_MS = [3_000, 5_000, 10_000, 15_000, 30_000, 30_000, 60_000, 60_000, 60_000];
+
+/**
+ * 읽힐 때까지 저절로 다시 묻는다(1228) — 배포 직후 첫 접속이 실패하고 사람이 누를 때까지 멈춰 있던 일이 두 번 있었다.
+ * 거부(401 · 403)는 답이므로 다시 묻지 않고 `got(null)`. 못 읽을 때마다 `down(또 물을 것인가)`. 안 보이는 탭에서는 쉬었다가 돌아오면 묻는다.
+ * 여럿이 불러도 요청은 fetchAdminMe 가 하나로 묶는다. 돌려주는 함수를 부르면 그만둔다.
+ */
+export function askAdminMe<T = Record<string, unknown>>(got: (me: T | null) => void, down?: (again: boolean) => void, waits = AGAIN_MS): () => void {
+  let stopped = false, n = 0, off = () => {};
+  const ask = () => void fetchAdminMe<T>().then((d) => {
+    if (stopped) return;
+    if (d || denied) return got(d);
+    const wait = waits[n++];
+    down?.(wait !== undefined);
+    if (wait === undefined) return;
+    const t = setTimeout(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") return ask();
+      const back = () => { if (document.visibilityState === "visible") { off(); ask(); } };
+      document.addEventListener("visibilitychange", back);
+      off = () => document.removeEventListener("visibilitychange", back);
+    }, wait);
+    off = () => clearTimeout(t);
+  });
+  ask();
+  return () => { stopped = true; off(); };
+}
+
 /** 테스트 전용 — 기억을 비운다 */
 export function _resetAdminMe() {
   inflight = null;

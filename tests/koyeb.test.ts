@@ -105,3 +105,18 @@ test("koyebRead — 거부(401)는 답이다. 다시 묻지 않는다", async ()
   assert.equal((await koyebRead("https://b/me", undefined, { waitMs: 0, fetchFn: f.fn })).status, 401);
   assert.equal(f.calls.length, 1);
 });
+
+test("koyebRead — 물을 때마다 결과를 남긴다. 토큰과 주소는 남기지 않는다", async () => {
+  const trace: string[] = [];
+  const f = fake([503, WAKING]);
+  await koyebRead("https://b/me", { headers: { Authorization: "Bearer secret" } }, { waitMs: 0, fetchFn: f.fn, trace });
+  assert.equal(trace.length, 5);
+  assert.match(trace[0], /^503 \d+ms$/);
+  assert.equal(trace[4], "깨우는 중");
+  const t2: string[] = [];
+  const hang = ((_u: string, i?: RequestInit) => new Promise((_r, no) => { const keep = setTimeout(() => {}, 5000); i!.signal!.addEventListener("abort", () => { clearTimeout(keep); no(i!.signal!.reason); }); })) as unknown as typeof fetch;
+  await assert.rejects(koyebRead("https://b/me", undefined, { timeoutMs: 10, fetchFn: hang, trace: t2 }));
+  assert.equal(t2.length, 2);
+  assert.match(t2[0], /^TimeoutError \d+ms$/);
+  assert.doesNotMatch([...trace, ...t2].join(), /secret|https/);
+});
