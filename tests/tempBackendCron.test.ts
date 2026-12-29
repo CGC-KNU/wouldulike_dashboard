@@ -70,8 +70,8 @@ test("쿠폰 알림은 정해 둔 세 번뿐이다", () => {
 });
 
 test("서버가 503 이면 다시 부르고, 응답을 못 받은 캠페인 알림은 바로 다시 부르지 않는다", () => {
-  const r = run("2026-12-29T15:50", { afternoon: ["503", "503", "200"], "campaign-alerts": ["000", "200"] });
-  assert.deepEqual(r.of("afternoon").map((c) => c.code), ["503", "503", "200"]);
+  assert.deepEqual(run("2026-12-29T15:50", { afternoon: ["503", "503", "200"] }).of("afternoon").map((c) => c.code), ["503", "503", "200"]);
+  const r = run("2026-12-29T17:10", { "campaign-alerts": ["000", "200"] });
   const [a, b] = r.of("campaign-alerts");
   assert.equal(a.code, "000"); assert.ok(b.at - a.at > 600);
   assert.equal(r.status, 1); assert.match(r.out, /캠페인 주간 알림: 실패 \(000\)/); clean(r.out);
@@ -82,6 +82,15 @@ test("서버가 계속 죽어 있으면 받는 시간이 지난 뒤에는 쿠폰
   assert.ok(r.of("afternoon").length > 1);
   assert.ok(r.of("afternoon").every((c) => c.at < kst("2026-12-29T16:29")));
   assert.equal(r.status, 1); clean(r.out);
+});
+
+test("쿠폰 알림 45분 전부터는 다른 작업을 쉬고, 구간 교대도 그 시간을 피한다", () => {
+  const r = run("2026-12-29T15:20");
+  const other = r.calls.filter((c) => c.url !== "/" && !c.url.includes("nudge"));
+  assert.ok(other.length > 0 && other.every((c) => c.at > r.of("afternoon")[0].at));
+  const early = run("2026-12-29T10:45"); // 그대로면 16:15 에 끝난다
+  assert.equal(early.of("nudge").length, 0);
+  assert.match(early.out, /^15:3\d 이 구간 끝$/m);
 });
 
 test("PR 과 손으로는 돌지 않고, 권한과 내려받는 코드가 없다", () => {

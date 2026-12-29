@@ -46,9 +46,11 @@ jobs:
           CUTOFF=1798761600                             # 2027-01-01 09:00 KST — 이후에는 한 번도 부르지 않는다
           MORNING="1798678860"                          # 12/31 10:01
           AFTERNOON="1798527660 1798700460"             # 12/29 16:01 · 12/31 16:01
-          WINDOW=1560                                   # 26분 — 서버가 받는 29분 안
+          WINDOW=1620                                   # :28 까지 — 서버는 정각부터 29분 동안 받는다
           now() { date +%s; }
           START=$(now); END=$((START + 19800)); FAILED=0; DONE=" "
+          # 구간 교대가 쿠폰 알림 시각에 걸리면 30분 전에 미리 넘긴다
+          for t in $MORNING $AFTERNOON; do [ "$END" -gt $((t - 1800)) ] && [ "$END" -lt $((t + 1800)) ] && [ "$START" -lt $((t - 1800)) ] && END=$((t - 1800)); done
           say() { local k=$(( $(now) + 32400 )); printf '%02d:%02d %s\n' $((k / 3600 % 24)) $((k / 60 % 60)) "$1"; }
 
           [ "$START" -lt "$CUTOFF" ] || { say "기한이 지나 아무것도 하지 않습니다"; exit 0; }
@@ -98,12 +100,21 @@ jobs:
             done
           }
 
+          soon() { # 쿠폰 알림 45분 전부터 부르고 난 뒤까지 — 다른 작업의 재시도가 알림을 막지 않게 쉰다
+            local t n; n=$(now)
+            for t in $MORNING $AFTERNOON; do
+              case "$DONE" in *" $t "*) continue ;; esac
+              [ "$n" -ge $((t - 2700)) ] && [ "$n" -lt $((t + WINDOW)) ] && return 0
+            done
+            return 1
+          }
+
           HOUR=""; THREE=""; DAY=""
           while N=$(now); [ "$N" -lt "$END" ] && [ "$N" -lt "$CUTOFF" ]; do
             nudge "쿠폰 알림 오전" /notifications/internal/cron/tue-thu-select-nudge-morning/ "$MORNING"
             nudge "쿠폰 알림 오후" /notifications/internal/cron/tue-thu-select-nudge-afternoon/ "$AFTERNOON"
             N=$(now); h=$(( (N - 300) / 3600 )); t=$(( (N - 1200) / 10800 )); d=$(( (N - 61800) / 86400 ))
-            if [ "$h" != "$HOUR" ]; then                # 매시 5분
+            if [ "$h" != "$HOUR" ] && ! soon; then      # 매시 5분
               HOUR=$h; wake
               call "캠페인 주간 알림" /api/astro/internal/cron/campaign-alerts/
               call "캠페인 보드 알림" /api/satellite/internal/cron/campaign-board/
