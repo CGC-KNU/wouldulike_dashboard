@@ -1,0 +1,120 @@
+# 임시 — 2027-01-01 09:00(KST)까지만. 그 뒤에는 이 파일과 tests/tempBackendCron.test.ts 를 지운다.
+#
+# 다른 저장소의 자동 작업이 그때까지 멈춰 있어, 서버를 부르기만 하는 작업을 여기서 대신 부른다.
+#
+# 왜 예약(schedule)만 쓰지 않나: GitHub 예약은 4~7시간씩 늦는다(12월 실측). 쿠폰 알림은 서버가
+# 10:00~10:29 · 16:00~16:29 에만 받으므로 늦으면 아무것도 안 나간다. 그래서 **머지(push)하면 바로 시작해**
+# 5시간 반짜리 구간을 차례로 이어 돌리며 시각을 보고 부른다. 예약은 그 실행이 죽었을 때의 뒷받침이다.
+#
+# 이 저장소의 실행 기록은 누구나 본다. 작업 이름 · 성공 여부 · 상태 코드만 남긴다.
+# 서버 주소 · 응답 본문 · 헤더 · 토큰 · curl 오류 문구는 남기지 않는다.
+#
+# 멈추려면: Actions 에서 이 워크플로를 Disable 하고 도는 실행을 Cancel 한다(파일만 지우면 도는 실행은 계속된다).
+name: 임시 서버 호출 (1월 1일까지)
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/temp-backend-cron.yml]
+  schedule:
+    - cron: "20 1-23/4 29-31 12 *"
+
+permissions: {}
+
+concurrency:
+  group: temp-backend-cron   # 한 번에 하나만 — 겹쳐 부르지 않는다
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    if: github.repository == 'CGC-KNU/wouldulike_dashboard' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        leg: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    steps:
+      - name: 시각에 맞춰 부르기
+        shell: bash
+        env:
+          BACKEND: ${{ secrets.BACKEND_BASE_URL }}
+          TOKEN: ${{ secrets.CRON_SECRET_TOKEN }}
+        run: |
+          set -u
+          CUTOFF=1798761600                             # 2027-01-01 09:00 KST — 이후에는 한 번도 부르지 않는다
+          MORNING="1798678860"                          # 12/31 10:01
+          AFTERNOON="1798527660 1798700460"             # 12/29 16:01 · 12/31 16:01
+          WINDOW=1560                                   # 26분 — 서버가 받는 29분 안
+          now() { date +%s; }
+          START=$(now); END=$((START + 19800)); FAILED=0; DONE=" "
+          say() { local k=$(( $(now) + 32400 )); printf '%02d:%02d %s\n' $((k / 3600 % 24)) $((k / 60 % 60)) "$1"; }
+
+          [ "$START" -lt "$CUTOFF" ] || { say "기한이 지나 아무것도 하지 않습니다"; exit 0; }
+          [ -n "$BACKEND" ] && [ -n "$TOKEN" ] || { echo "::error::시크릿이 없습니다"; exit 1; }
+
+          TOKEN=${TOKEN//\\/\\\\}; TOKEN=${TOKEN//\"/\\\"}   # curl 설정 문법의 특수 문자
+          # 주소와 토큰은 표준 입력으로만 넘긴다. 본문 · 오류 문구는 버리고 상태 코드만 CODE 에 담는다
+          request() { # 방식 경로 제한시간
+            CODE=off
+            [ "$(now)" -lt "$CUTOFF" ] || return 0
+            CODE=$({ printf 'url = "%s%s"\n' "$BACKEND" "$2"; [ "$1" = GET ] || printf 'header = "X-CRON-TOKEN: %s"\n' "$TOKEN"; } |
+              curl -q -s -o /dev/null -w '%{http_code}' --max-time "$3" -X "$1" -K - 2>/dev/null) || CODE=000
+            [[ "$CODE" =~ ^[0-9]{3}$ ]] || CODE=000
+          }
+          # 서버가 두 지역에서 따로 잠든다 — 연속 8번 200 이면 다 깬 것
+          wake() {
+            local ok=0
+            for _ in $(seq 1 30); do
+              request GET / 15
+              [ "$CODE" = off ] && return 0
+              if [ "$CODE" = 200 ]; then ok=$((ok + 1)); [ "$ok" -ge 8 ] && return 0; sleep 1; else ok=0; sleep 5; fi
+            done
+            say "서버 깨우기: 다 깨지 않음 ($CODE)"
+          }
+          # 다시 부르는 것은 502 · 503 · 504 뿐. 응답을 못 받은 것(000)은 서버가 이미 하고 있을 수 있어 다음 차례로 넘긴다
+          call() { # 이름 경로
+            for _ in 1 2 3 4; do
+              request POST "$2" 90
+              case "$CODE" in 502|503|504) sleep 20 ;; *) break ;; esac
+            done
+            [ "$CODE" = off ] && return 0
+            if [ "$CODE" = 200 ]; then say "$1: 성공 (200)"; else say "$1: 실패 ($CODE)"; echo "::warning::$1 실패 ($CODE)"; FAILED=1; fi
+          }
+          nudge() { # 이름 경로 시각들 — 200 을 받거나 시간이 지날 때까지. 서버가 같은 날 같은 알림을 한 번만 만든다
+            local t
+            for t in $3; do
+              case "$DONE" in *" $t "*) continue ;; esac
+              [ "$(now)" -ge "$t" ] && [ "$(now)" -lt $((t + WINDOW)) ] || continue
+              DONE="$DONE$t "
+              wake
+              while [ "$(now)" -lt $((t + WINDOW)) ]; do
+                request POST "$2" 90
+                [ "$CODE" = 200 ] || [ "$CODE" = off ] || { sleep 20; continue; }
+                break
+              done
+              if [ "$CODE" = 200 ]; then say "$1: 성공 (200)"; else say "$1: 실패 ($CODE)"; echo "::warning::$1 실패 ($CODE)"; FAILED=1; fi
+            done
+          }
+
+          HOUR=""; THREE=""; DAY=""
+          while N=$(now); [ "$N" -lt "$END" ] && [ "$N" -lt "$CUTOFF" ]; do
+            nudge "쿠폰 알림 오전" /notifications/internal/cron/tue-thu-select-nudge-morning/ "$MORNING"
+            nudge "쿠폰 알림 오후" /notifications/internal/cron/tue-thu-select-nudge-afternoon/ "$AFTERNOON"
+            N=$(now); h=$(( (N - 300) / 3600 )); t=$(( (N - 1200) / 10800 )); d=$(( (N - 61800) / 86400 ))
+            if [ "$h" != "$HOUR" ]; then                # 매시 5분
+              HOUR=$h; wake
+              call "캠페인 주간 알림" /api/astro/internal/cron/campaign-alerts/
+              call "캠페인 보드 알림" /api/satellite/internal/cron/campaign-board/
+              if [ "$t" != "$THREE" ]; then             # 3시간마다
+                THREE=$t; call "인스타 정밀 기록" /api/satellite/internal/cron/collect-precise/
+              fi
+              if [ "$d" != "$DAY" ]; then               # 하루 한 번, 02:10 뒤
+                DAY=$d; call "월별 지표 기록" /api/dashboard/internal/snapshot-metrics/
+              fi
+            fi
+            sleep 60
+          done
+          say "이 구간 끝"
+          exit "$FAILED"
