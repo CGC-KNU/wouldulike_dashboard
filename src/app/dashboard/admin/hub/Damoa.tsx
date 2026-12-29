@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconArrowUpRight, IconRefresh, IconUpload } from "@tabler/icons-react";
 import { focusRing, surface } from "../_shared/ui";
+import PasswordDialog from "../coupons/PasswordDialog";
 import { atShort, dayShort, openCount, sortNotes, splitUrls, type DamoaDoc, type DamoaNote } from "./damoaCalc";
 import { frameDoc, heightOf, packHtml, unpackHtml } from "./damoaMock";
 
 /**
  * 허브 「다모아」(1218 민열님) — 앱 혜택 탭 목업 + 그 근거 · 아직 확인할 것.
  *
- *   맨 위: 「앱에 보이기」(12/28) — 앱 왼쪽 탭을 다모아로 바꿀지. 기본 꺼짐, 관리자만 바꾼다.
+ *   맨 위: 「앱에 보이기」(12/28) — 앱 왼쪽 탭을 다모아로 바꿀지. 기본 꺼짐, 관리자만 바꾼다. 켤 때는 2차 비밀번호를 받는다(12/29, 확인은 백엔드).
  *   위: 민찬 「다모아 최종 목업」(12/24) — 단독 HTML 파일을 격리된 iframe 에 그대로 띄운다. 눌러 보기 · 상태 바꾸기 · 표는 전부 그 파일 안에 있다.
  *     파일은 백엔드 hub:damoa:mock 에 있다 — 제휴 매장 이름 · 사진이 들어 있어 이 저장소(공개)에 두지 않는다.
  *     새 판은 관리자가 「목업 바꾸기」로 올린다(코드 배포 없음).
@@ -34,27 +35,34 @@ function AppSwitch() {
   const [state, setState] = useState<SwitchState | null>(null);
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState("");
+  const [asking, setAsking] = useState(false);
 
-  const call = useCallback(async (init?: RequestInit) => {
+  /** 실패하면 이유를 돌려준다 */
+  const call = useCallback(async (init?: RequestInit): Promise<string | null> => {
     setBusy(true); setBad("");
     try {
       const r = await fetch("/api/hub/damoa/app", { cache: "no-store", ...init });
       const d = await r.json().catch(() => null);
-      if (!r.ok || typeof d?.on !== "boolean") setBad(d?.detail ?? `서버가 ${r.status} 응답을 냈습니다.`);
-      else setState(d as SwitchState);
+      if (!r.ok || typeof d?.on !== "boolean") return d?.detail ?? `서버가 ${r.status} 응답을 냈습니다.`;
+      setState(d as SwitchState);
+      return null;
     } catch (e) {
-      setBad((e as Error).message);
+      return (e as Error).message;
     } finally {
       setBusy(false);
     }
   }, []);
-  useEffect(() => { void call(); }, [call]);
+  const read = useCallback(async () => setBad((await call()) ?? ""), [call]);
+  useEffect(() => { void read(); }, [read]);
 
-  const toggle = () => {
+  const put = (body: { on: boolean; password?: string }) =>
+    call({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  const toggle = async () => {
     if (!state) return;
-    const on = !state.on;
-    if (!window.confirm(on ? "앱에 다모아를 보일까요? 모든 사용자에게 보입니다." : "앱에서 다모아를 숨길까요? 예전 이벤트 탭으로 돌아갑니다.")) return;
-    void call({ method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) });
+    if (!state.on) { setBad(""); setAsking(true); return; }
+    if (!window.confirm("앱에서 다모아를 숨길까요? 예전 이벤트 탭으로 돌아갑니다.")) return;
+    setBad((await put({ on: false })) ?? "");
   };
 
   return (
@@ -68,12 +76,25 @@ function AppSwitch() {
           {state?.updated_at && ` ${atShort(state.updated_at)} ${state.updated_by ?? ""} 바꿈.`}
           {state && !state.can_edit && " 관리자만 바꿀 수 있습니다."}
         </p>
-        {bad && <p role="alert" className="mt-1 text-[12px] font-semibold text-red-600">{state ? "바꾸지 못했습니다" : "읽지 못했습니다"} — {bad} {!state && <button type="button" onClick={() => void call()} className={`underline underline-offset-2 ${focusRing}`}>다시 읽기</button>}</p>}
+        {bad && <p role="alert" className="mt-1 text-[12px] font-semibold text-red-600">{state ? "바꾸지 못했습니다" : "읽지 못했습니다"} — {bad} {!state && <button type="button" onClick={() => void read()} className={`underline underline-offset-2 ${focusRing}`}>다시 읽기</button>}</p>}
       </div>
-      <button type="button" role="switch" aria-checked={state?.on ?? false} aria-label="앱에 보이기" disabled={busy || !state?.can_edit} onClick={toggle}
+      <button type="button" role="switch" aria-checked={state?.on ?? false} aria-label="앱에 보이기" disabled={busy || !state?.can_edit} onClick={() => void toggle()}
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 motion-reduce:transition-none ${focusRing} ${state?.on ? "bg-navy [:root[data-theme=dark]_&]:bg-[#5B5DE0]" : "bg-gray-300"}`}>
         <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform motion-reduce:transition-none ${state?.on ? "translate-x-5" : "translate-x-0"}`} />
       </button>
+      {asking && (
+        <PasswordDialog
+          title="앱에 다모아를 보일까요?"
+          summary="다모아가 들어간 앱 버전을 쓰는 모든 사용자에게 보입니다. 하트와 「찜한 혜택」도 함께 켜집니다."
+          confirmLabel="켜기"
+          onCancel={() => setAsking(false)}
+          onConfirm={async (password) => {
+            const fail = await put({ on: true, password });
+            if (!fail) setAsking(false);
+            return fail;
+          }}
+        />
+      )}
     </section>
   );
 }
