@@ -171,7 +171,7 @@ export default function OnboardClient({ token }: { token: string }) {
 
   const startKakao = () => {
     const id = process.env.NEXT_PUBLIC_KAKAO_CLIENT_ID;
-    if (!id) { setErr("카카오 로그인 설정이 없습니다. 담당자에게 알려 주세요."); return; }
+    if (!id) { setErr("카카오 로그인 설정이 없습니다. 우주라이크 팀에 알려 주세요."); return; }
     // 환경변수가 없으면 지금 열린 주소로 되돌아온다 — 콜백 라우트도 같은 폴백을 쓰므로 두 값이 어긋나지 않는다.
     // (카카오는 authorize 의 redirect_uri 와 token 교환의 redirect_uri 가 다르면 거절한다.)
     // 없다고 링크가 죽으면 안 된다: 점주는 이 화면에서 더 갈 데가 없다.
@@ -219,7 +219,7 @@ export default function OnboardClient({ token }: { token: string }) {
           {checking ? "확인 중…" : "확인"}
         </Button>
         <p className="text-[11.5px] text-gray-400 mt-3">
-          번호가 바뀌셨으면 담당자에게 말씀해 주세요 · 문의 hello@wouldulike.kr
+          번호가 바뀌셨으면 우주라이크 팀에 말씀해 주세요 · 문의 hello@wouldulike.kr
         </p>
       </Shell>
     );
@@ -385,7 +385,7 @@ function Step1({ s, paid, terms, onBack, onNext }: { s: Meta["store"]; paid: boo
         <p className="mb-1"><b>정해진 종료일이 없습니다.</b> 개시일부터 그만두겠다고 말씀하실 때까지 매월 이어집니다. {terms.vacation && `${terms.vacation} `}최소 이용기간은 <b>1개월 — {kdate(terms.schedule.starts_on)} ~ {kdate(terms.schedule.min_term_to)}</b>입니다.</p>
         <p style={{marginBottom:0}}>그 뒤에는 <b>매월 말일까지 말씀만 하시면 다음 달 1일자로 끝나고, 위약금은 없습니다.</b></p>
       </div>
-      <p className="text-[12px] text-gray-400 mt-2">플랜을 바꾸고 싶으시면 담당자에게 말씀해 주세요. 미팅에서 정한 값이 들어가 있습니다.</p>
+      <p className="text-[12px] text-gray-400 mt-2">플랜을 바꾸고 싶으시면 우주라이크 팀에 말씀해 주세요. 미팅에서 정한 값이 들어가 있습니다.</p>
       <Nav onBack={onBack} onNext={onNext} />
     </section>
   );
@@ -696,9 +696,9 @@ function Step3({ d, patch, meta, rq, busy, run, post, onBack, onNext, nextLabel 
         </p>
         {!paid ? (
           <div className="rounded-xl bg-white border border-gray-200 p-3 text-[12.5px] text-gray-500">
-            무료 플랜에서는 등록하실 수 없습니다. <b className="text-gray-700">Boost 플랜</b>으로 바꾸시면 매달 학생회 채널 홍보에 함께 나갑니다 — 담당자에게 말씀해 주세요.
+            무료 플랜에서는 등록하실 수 없습니다. <b className="text-gray-700">Boost 플랜</b>으로 바꾸시면 매달 학생회 채널 홍보에 함께 나갑니다 — 우주라이크 팀에 말씀해 주세요.
           </div>
-        ) : specialSaved ? <Saved text="한정 쿠폰을 접수했습니다 — 담당자 확인 후 반영됩니다." onEdit={() => setSpecialSaved(false)} /> : (
+        ) : specialSaved ? <Saved text="한정 쿠폰을 접수했습니다 — 우주라이크 팀 확인 후 반영됩니다." onEdit={() => setSpecialSaved(false)} /> : (
           <div className="space-y-2">
             <Field label="무엇을 드릴지"><Input autoComplete="off" value={d.special?.benefit ?? ""} placeholder="사이드 1종"
               onChange={(e) => patch({ special: { benefit: e.target.value, cond: d.special?.cond ?? "" } })} /></Field>
@@ -767,7 +767,7 @@ function Step4({ d, patch, s, bank, onBack, onNext }: { d: Draft; patch: (p: Par
       <H title="입금 안내" time="1분" />
       <div className="rounded-2xl border border-gray-200 bg-white p-4 mb-3 text-[13.5px]">
         <Row k="첫 달 이용료" v={`${fmtWon(total)} (부가세 포함)`} />
-        {bank ? <><Row k="입금 계좌" v={`${bank.name} ${bank.account}`} /><Row k="예금주" v={bank.holder} /></> : <Row k="입금 계좌" v="담당자가 세금계산서와 함께 안내드립니다" />}
+        {bank ? <><Row k="입금 계좌" v={`${bank.name} ${bank.account}`} /><Row k="예금주" v={bank.holder} /></> : <Row k="입금 계좌" v="우주라이크 팀이 세금계산서와 함께 안내드립니다" />}
         <Row k="입금자명" v={`${s.name} 또는 대표자 성함`} />
         <p className="text-[12px] text-gray-500 mt-2">세금계산서는 입금 확인 후 발행됩니다. 입금 확인은 저희가 자동으로 하니 따로 알려주지 않으셔도 됩니다.</p>
       </div>
@@ -927,7 +927,7 @@ function Step6({ d, s, guide, onEdit, revisit, token }: { d: Draft; s: Meta["sto
       <h2 className="font-display text-[22px] font-bold text-gray-900">{revisit ? "이미 등록을 마치셨습니다" : "등록이 끝났습니다"}</h2>
       {revisit
         ? <p className="text-[13.5px] text-gray-600 mt-1 mb-5">{s.name} 사장님, 이 링크로 하실 일은 끝났습니다.<br />혜택을 바꾸시거나 매장 정보를 고치시려면 <b>점주 대시보드</b>에서 하시면 됩니다.</p>
-        : <p className="text-[13.5px] text-gray-600 mt-1 mb-5">{s.name} 사장님, 함께하게 되어 반갑습니다.<br />{d.starts_on && <><b>{kdate(d.starts_on)}부터 시작</b>합니다. 그때까지는 준비 기간이라 부담하실 것이 없습니다.<br /></>}웰컴 키트는 곧 발송되고, 계약서 사본은 담당자가 {d.email ? "이메일과 " : ""}카카오톡으로 보내드립니다. 지금 아래에서 바로 받아 두셔도 됩니다.</p>}
+        : <p className="text-[13.5px] text-gray-600 mt-1 mb-5">{s.name} 사장님, 함께하게 되어 반갑습니다.<br />{d.starts_on && <><b>{kdate(d.starts_on)}부터 시작</b>합니다. 그때까지는 준비 기간이라 부담하실 것이 없습니다.<br /></>}웰컴 키트는 곧 발송되고, 계약서 사본은 우주라이크 팀이 {d.email ? "이메일과 " : ""}카카오톡으로 보내드립니다. 지금 아래에서 바로 받아 두셔도 됩니다.</p>}
       {/* 무엇을 등록했는지 한 장으로 — 사장님이 끝나고 확인하실 곳은 여기뿐이다.
           이게 없으면 "내가 뭘 신청한 거지"로 끝나고, 나중에 담당자에게 되묻는다. */}
       <div className="text-left max-w-sm mx-auto rounded-2xl border border-gray-200 bg-white p-4 mb-4">
@@ -944,7 +944,7 @@ function Step6({ d, s, guide, onEdit, revisit, token }: { d: Draft; s: Meta["sto
             <dd className="text-gray-900">{coupons.map((c, i) => <span key={i} className="block"><b>{c.benefit}</b>{c.cond.trim() ? <span className="text-gray-500"> · {c.cond.trim()}</span> : null}</span>)}</dd></div>}
           {d.special?.benefit.trim() && <div className="flex gap-3"><dt className="w-[68px] shrink-0 text-gray-500">한정 쿠폰</dt>
             <dd className="text-gray-900"><b>{d.special.benefit.trim()}</b>{d.special.cond.trim() ? <span className="text-gray-500"> · {d.special.cond.trim()}</span> : null}
-              <span className="block text-[12px] text-gray-500">학생회 채널로 매달 홍보됩니다 · <b>담당자 확인 후 반영</b>됩니다</span></dd></div>}
+              <span className="block text-[12px] text-gray-500">학생회 채널로 매달 홍보됩니다 · <b>우주라이크 팀 확인 후 반영</b>됩니다</span></dd></div>}
           {d.kit_address && <div className="flex gap-3"><dt className="w-[68px] shrink-0 text-gray-500">키트 배송</dt>
             <dd className="text-gray-900">{d.kit_address}</dd></div>}
         </dl>

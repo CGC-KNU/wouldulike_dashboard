@@ -9,7 +9,7 @@ import { looseToISO } from "@/lib/draft/dates";
 import { INSTA_STATES, fitOf, type InstaState } from "@/lib/draft/fit";
 import LeadNameSync from "./LeadNameSync";
 import ProposalMaker from "./ProposalMaker";
-import { Button, Card, Chip, DraftBadge, Empty, Field, FilterPills, Input, Kpi, PageHeader, PanelSection, Segmented, Select, Skeleton, SlideOver, Stepper, Table, Td, Textarea, Th, agoLabel, daysSince, focusRing, rowClickable, type ChipTone } from "../_shared/ui";
+import { Button, Card, Chip, DraftBadge, Empty, Field, FilterPills, Input, Kpi, PageHeader, PanelSection, Segmented, Select, Skeleton, SlideOver, Stepper, Table, Td, Textarea, Th, agoLabel, focusRing, rowClickable, type ChipTone } from "../_shared/ui";
 import ActivityLog from "./ActivityLog";
 import CampusPicker, { allCampuses } from "./CampusPicker";
 import CampusMark from "./CampusMark";
@@ -21,8 +21,6 @@ import CampusMark from "./CampusMark";
  * 칸반은 시트 단계 7개를 그대로 열로 세우면 정신없어서 **4묶음**으로 접는다 — 연락 전 / 연락·미팅 중 / 합의·계약 / 옆으로 빠짐.
  * 카드의 칩은 여전히 시트 단계 그대로다. 묶음은 보기 위한 것이고 데이터는 시트 어휘를 잃지 않는다.
  */
-
-const STALE_DAYS = 7;
 
 const STAGE_TONE: Record<string, ChipTone> = {
   미컨택: "gray", "컨택 중": "blue", "미팅 조율": "blue", "미팅 예정": "navy", "미팅 완료": "navy",
@@ -39,11 +37,6 @@ const GROUPS: { key: string; label: string; stages: LeadStage[]; hint: string }[
 ];
 
 function isSide(stage: LeadStage) { return (LEAD_SIDE_STAGES as readonly string[]).includes(stage); }
-function isStale(l: Lead) {
-  if (l.stage === "계약 완료" || isSide(l.stage)) return false;
-  const d = daysSince(l.last_touch_at);
-  return d !== null && d >= STALE_DAYS;
-}
 const campusOf = (l: Lead): Campus => l.campus ?? "경북대";
 
 /** 미팅이 끝난 카드에서 바로 고르는 결과 — 상세를 열지 않고 한 번에 (민열님 0928) */
@@ -121,7 +114,6 @@ export default function LeadPipeline({ actor, onGo }: { actor: string; onGo?: (t
     return inCampus.filter((l) => !q || [l.name, l.owner_name, l.category, l.memo, l.next_action, l.owner].some((v) => v?.includes(q)));
   }, [inCampus, search]);
   const active = useMemo(() => scoped.filter((l) => !isSide(l.stage)), [scoped]);
-  const stale = useMemo(() => active.filter(isStale), [active]);
   const meetings = active.filter((l) => l.stage === "미팅 조율" || l.stage === "미팅 예정");
 
   const rank = (l: Lead) => (l.intent ? "ABCD".indexOf(l.intent) : 4) * 10 + (l.grade ? "ABC".indexOf(l.grade) : 3);
@@ -160,10 +152,9 @@ export default function LeadPipeline({ actor, onGo }: { actor: string; onGo?: (t
       <LeadNameSync open={syncing} onClose={() => setSyncing(false)} leads={leads} onDone={load} />
       <ProposalMaker open={proposal} onClose={() => setProposal(false)} isAdmin />
 
-      <div className="sat-stagger grid grid-cols-3 gap-2.5 mb-5">
+      <div className="sat-stagger grid grid-cols-2 gap-2.5 mb-5">
         <Kpi label="진행 중" value={loading ? "-" : active.length} hint={`연락 전 ${active.filter((l) => l.stage === "미컨택").length} · 합의 이후 ${active.filter((l) => l.stage === "구두 합의" || l.stage === "계약 완료").length}`} />
         <Kpi label="미팅 잡힘" value={loading ? "-" : meetings.length} hint="조율 + 예정" tone="good" />
-        <Kpi label={`${STALE_DAYS}일 이상 멈춤`} value={loading ? "-" : stale.length} tone="alert" hint="기록 없는 후보" />
       </div>
 
       {loading ? (
@@ -201,7 +192,7 @@ export default function LeadPipeline({ actor, onGo }: { actor: string; onGo?: (t
                   <Td>{l.proposed_plan ?? <span className="text-gray-300">-</span>}</Td>
                   <Td className="text-gray-700 truncate max-w-[14rem]">{l.next_action ?? <span className="text-gray-300">-</span>}{l.due && <span className="text-gray-400"> · {l.due}</span>}</Td>
                   <Td className="text-gray-600">{l.owner ?? "-"}</Td>
-                  <Td align="right" className={`text-[12px] ${isStale(l) ? "text-red-600 font-semibold" : "text-gray-500"}`}>{agoLabel(l.last_touch_at)}</Td>
+                  <Td align="right" className="text-[12px] text-gray-500">{agoLabel(l.last_touch_at)}</Td>
                   <Td align="right"><span onClick={(e) => e.stopPropagation()}><LeadActions lead={l} actor={actor} onStage={(s) => patch(l.id, { stage: s })} onConvert={(dup) => convertLead(l, dup)} converting={convertingId === l.id} onGo={onGo} onEnded={load} compact /></span></Td>
                 </tr>
               ))}
@@ -275,9 +266,8 @@ function LeadActions({ lead, actor, onStage, onConvert, converting, onGo, onEnde
 }
 
 function LeadCard({ lead, actor, onOpen, showCampus, onStage, onConvert, converting, onGo, onEnded }: { lead: Lead; onOpen: () => void; showCampus?: boolean } & Omit<LeadActionProps, "compact">) {
-  const stale = isStale(lead);
   return (
-    <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }} className={`w-full text-left bg-white rounded-xl border p-3 cursor-pointer transition-[border-color,box-shadow] hover:border-navy/30 hover:shadow-[0_8px_20px_-14px_rgba(5,0,114,0.35)] ${focusRing} ${stale ? "border-red-200" : "border-black/[0.06]"}`}>
+    <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }} className={`w-full text-left bg-white rounded-xl border p-3 cursor-pointer transition-[border-color,box-shadow] hover:border-navy/30 hover:shadow-[0_8px_20px_-14px_rgba(5,0,114,0.35)] ${focusRing} border-black/[0.06]`}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-[13px] font-semibold text-gray-900 leading-snug inline-flex items-center gap-1.5">{showCampus && <CampusMark campus={campusOf(lead)} size={14} />}{lead.name}</p>
         <Chip tone={STAGE_TONE[lead.stage]}>{lead.stage}</Chip>
@@ -291,7 +281,7 @@ function LeadCard({ lead, actor, onOpen, showCampus, onStage, onConvert, convert
       {lead.next_action && <p className="mt-1.5 text-[12px] text-navy font-medium line-clamp-1"><IconArrowRight size={12} className="inline -mt-0.5 mr-0.5" aria-hidden="true" />{lead.next_action}{lead.due && <span className="text-gray-400 font-normal"> · {lead.due}</span>}</p>}
       <div className="flex items-center justify-between mt-2 pt-2 border-t border-black/[0.05] text-[11px]">
         <span className="text-gray-500">{lead.owner ?? "담당 없음"}</span>
-        <span className={stale ? "text-red-600 font-semibold" : "text-gray-400"}>{agoLabel(lead.last_touch_at)}</span>
+        <span className="text-gray-400">{agoLabel(lead.last_touch_at)}</span>
       </div>
       <LeadActions lead={lead} actor={actor} onStage={onStage} onConvert={onConvert} converting={converting} onGo={onGo} onEnded={onEnded} />
     </div>

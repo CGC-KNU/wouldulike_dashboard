@@ -2256,7 +2256,7 @@ const TABS: { key: Tab; label: string; icon: string; allow: (me: AdminMe) => boo
   { key: "hubble-map", label: "지도", icon: "◎", allow: (me) => me.permissions.can_restaurants },
   { key: "hubble-watch", label: "이번 주 변동", icon: "◷", allow: (me) => me.permissions.can_restaurants },
   { key: "orbit-board", label: "보드", icon: "◎", allow: () => true },
-  // Polaris 방향 지도(1122) — 5개년 방향 · 인사이트 · 판단 필요. 전략 문서라 관리자만
+  // Polaris 방향 지도(1122) — 지금 방향 · 인사이트 · 판단 필요. 전략 문서라 관리자만
   { key: "polaris-map", label: "방향 지도", icon: "★", allow: (me) => me.is_admin || me.is_superadmin },
 
   // ── Castor. 앱 구조를 바꾸는 제안을 만드는 곳이라 관리자만 본다.
@@ -2406,7 +2406,7 @@ const PRODUCTS: {
     key: "polaris",
     name: "Polaris",
     subtitle: "방향 지도",
-    description: "5개년 방향 지도 · 매일 인사이트 · 판단 필요 · 내 생각 · 아이디어 메모",
+    description: "지금 방향 지도 · 매일 인사이트 · 판단 필요 · 내 생각 · 아이디어 메모",
     tabs: ["polaris-map"],
     ready: true,
   },
@@ -2873,7 +2873,7 @@ export default function AdminHomePage() {
           {activeTab === "orbit-board" && <OrbitBoard actor={actorName} initial={orbitPick} />}
           {activeTab === "castor-home" && <CastorHome onGo={(t) => setActiveTab(t as Tab)} />}
           {(activeTab === "atlas-team" || activeTab === "atlas-mission" || activeTab === "atlas-tools" || activeTab === "atlas-history") && (
-            <Atlas tab={activeTab} onGo={(t) => { if (t === "launcher") backToProducts(); else if (PRODUCTS.some((p) => p.key === t)) selectProduct(t as Product); else go(t); }} />
+            <Atlas tab={activeTab} canPolaris={!!(me?.is_admin || me?.is_superadmin)} onGo={(t) => { if (t === "launcher") backToProducts(); else if (PRODUCTS.some((p) => p.key === t)) selectProduct(t as Product); else go(t); }} />
           )}
           {activeTab === "castor-map" && <CastorMap onOpenScreen={(id) => { setCastorScreen(id); setActiveTab("castor-screen"); }} />}
           {activeTab === "castor-flow" && <CastorFlow />}

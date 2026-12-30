@@ -187,7 +187,7 @@ export default async function PlanPage({
       {/* 하단 안내 */}
       <div className="mt-6 bg-white/85 backdrop-blur rounded-[18px] border border-white/70 shadow-[0_1px_2px_rgba(16,24,40,0.04)] px-5 py-4">
         <p className="text-xs text-gray-500 leading-relaxed text-center">
-          플랜을 바꾸고 싶으시면 담당자에게 말씀해 주세요. 급하시면{" "}
+          플랜을 바꾸고 싶으시면 우주라이크 팀에 말씀해 주세요. 급하시면{" "}
           <a href="mailto:hello@wouldulike.kr" className="font-semibold text-navy">hello@wouldulike.kr</a>
         </p>
       </div>

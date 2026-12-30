@@ -199,7 +199,7 @@ function PinChangeSection({ hasPin, updatedAt, rid, pin, unreadable }: { hasPin:
               />
               {/* 예전에는 이 자리에 현재 번호가 그대로 떠 있었다. 이제 우리도 못 읽는다. */}
               <p className="text-[12px] text-gray-400 mt-1.5 leading-relaxed">
-                번호는 우주라이크도 볼 수 없습니다. 잊으셨으면 담당자에게 말씀해 주세요 — 새로 정해 드립니다.
+                번호는 우주라이크도 볼 수 없습니다. 잊으셨으면 우주라이크 팀에 말씀해 주세요 — 새로 정해 드립니다.
               </p>
             </div>
           )}

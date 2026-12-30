@@ -33,7 +33,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   if (!phoneMatches(v.payload, phone ?? "")) {
     return NextResponse.json({
       success: false, phone_mismatch: true,
-      message: "미팅 때 알려주신 번호와 다릅니다. 그 번호로 적어 주시거나, 번호가 바뀌셨으면 담당자에게 말씀해 주세요.",
+      message: "미팅 때 알려주신 번호와 다릅니다. 그 번호로 적어 주시거나, 번호가 바뀌셨으면 우주라이크 팀에 말씀해 주세요.",
     }, { status: 409 });
   }
 
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
     const fallback = res.status === 401 || res.status === 403
       ? "로그인이 풀렸습니다. 이 링크를 다시 열어 카카오로 시작해 주세요."
       : res.status === 404
-        ? "이 매장을 찾지 못했습니다. 링크가 오래됐을 수 있습니다 — 담당자에게 말씀해 주세요."
+        ? "이 매장을 찾지 못했습니다. 링크가 오래됐을 수 있습니다 — 우주라이크 팀에 말씀해 주세요."
         : "PIN 을 바꾸지 못했습니다. 잠시 뒤 다시 해 주세요.";
     return NextResponse.json({ success: false, message: data.message ?? fallback }, { status: res.status || 400 });
   }

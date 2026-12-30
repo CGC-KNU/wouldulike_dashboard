@@ -56,7 +56,7 @@ export default function JoinApplications({ onDone }: { onDone?: () => void }) {
   const act = async (a: App, action: "approve" | "reject" | "duplicate" | "delete", extra: Record<string, unknown> = {}) => {
     let note: string | null = null;
     if (action === "reject") {
-      note = window.prompt(`${a.store_name} — 반려 사유 (파트너 화면에는 「담당자가 연락드립니다」로만 보입니다)`, "");
+      note = window.prompt(`${a.store_name} — 반려 사유 (파트너 화면에는 「우주라이크 팀이 연락드립니다」로만 보입니다)`, "");
       if (note === null) return;
     }
     if (action === "delete" &&

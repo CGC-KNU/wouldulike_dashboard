@@ -104,7 +104,7 @@ export default function JoinClient() {
   };
   const kakao = () => {
     const id = process.env.NEXT_PUBLIC_KAKAO_CLIENT_ID;
-    if (!id) { setErr("카카오 로그인 설정이 없습니다. 담당자에게 알려 주세요."); return; }
+    if (!id) { setErr("카카오 로그인 설정이 없습니다. 우주라이크 팀에 알려 주세요."); return; }
     const q = new URLSearchParams({ client_id: id, redirect_uri: `${location.origin}/auth/kakao/callback`, response_type: "code", scope: "profile_nickname", state: "join:1" });
     location.href = `https://kauth.kakao.com/oauth/authorize?${q}`;
   };
@@ -190,7 +190,7 @@ function Intro({ onStart }: { onStart: () => void }) {
       <ul className="space-y-2.5 text-[14px] text-gray-700">
         <li className="flex gap-2"><b className="text-navy shrink-0">1</b>신청은 이 화면에서 끝납니다. 매장 확인 · 혜택 · 약관 동의까지 5분 정도 걸립니다.</li>
         <li className="flex gap-2"><b className="text-navy shrink-0">2</b>쿠폰 · 스탬프는 기본으로 켜 둡니다. 바꾸고 싶으실 때만 바꾸시면 됩니다.</li>
-        <li className="flex gap-2"><b className="text-navy shrink-0">3</b>담당자가 확인한 뒤 연락드리고, 그 뒤로 사장님이 하실 일은 거의 없습니다.</li>
+        <li className="flex gap-2"><b className="text-navy shrink-0">3</b>우주라이크 팀이 확인한 뒤 연락드리고, 그 뒤로 사장님이 하실 일은 거의 없습니다.</li>
       </ul>
       <p className="text-[12.5px] text-gray-500 mt-4">무료로 시작하실 수 있고, 유료 플랜은 원하실 때 고르시면 됩니다.</p>
       <Nav onNext={onStart} nextLabel="입점 신청하기" />
@@ -316,7 +316,7 @@ function StepPlan({ d, patch, terms, onBack, onNext }: { d: Draft; patch: (p: Pa
   ];
   return (
     <section>
-      <H title="플랜을 골라 주세요" sub="처음엔 무료로 시작하시는 걸 권합니다. 유료 플랜은 담당자가 연락드린 뒤 시작합니다." />
+      <H title="플랜을 골라 주세요" sub="처음엔 무료로 시작하시는 걸 권합니다. 유료 플랜은 우주라이크 팀이 연락드린 뒤 시작합니다." />
       <div className="space-y-2">
         {rows.map(({ p, what }) => (
           <button key={p} type="button" onClick={() => patch(p === d.plan ? { plan: p } : { plan: p, checks: {} })} aria-pressed={d.plan === p}
@@ -428,9 +428,9 @@ function Done({ d, fee, onNew }: { d: Draft; fee: number; onNew: () => void }) {
       <div className="text-center">
         <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-navy text-white" aria-hidden="true"><IconCheck size={26} stroke={2.4} /></span>
         <H title={dup ? "신청을 받았습니다" : "파트너 신청이 완료되었습니다"} />
-        <p className="-mt-2 text-[14px] text-gray-700 leading-relaxed">{d.submitted?.message ?? "담당자가 확인한 뒤 연락드립니다(영업일 1일)."}</p>
+        <p className="-mt-2 text-[14px] text-gray-700 leading-relaxed">{d.submitted?.message ?? "우주라이크 팀이 확인한 뒤 연락드립니다(영업일 1일)."}</p>
       </div>
-      {fee > 0 && !dup && <p className="text-[13px] text-gray-600 mt-4 rounded-xl bg-gray-50 p-3 text-center">{PLAN_LABEL[d.plan]} 플랜은 담당자가 연락드리면서 입금 방법을 안내드립니다. 첫 이용료는 개시일부터 7일 안에 내시면 됩니다.</p>}
+      {fee > 0 && !dup && <p className="text-[13px] text-gray-600 mt-4 rounded-xl bg-gray-50 p-3 text-center">{PLAN_LABEL[d.plan]} 플랜은 우주라이크 팀이 연락드리면서 입금 방법을 안내드립니다. 첫 이용료는 개시일부터 7일 안에 내시면 됩니다.</p>}
       <p className="text-[12.5px] text-gray-500 mt-3 text-center">승인되면 이 카카오 계정으로 우주라이크에 들어오시면 바로 사장님 화면이 열립니다.</p>
 
       <a href={OWNER_GUIDE.href} download={OWNER_GUIDE.name}

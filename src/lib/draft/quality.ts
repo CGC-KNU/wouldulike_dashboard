@@ -177,7 +177,7 @@ export function checkQuality({ restaurants: all, benefits, featured, ops: opsLis
         title: "학기/방학 운영 구분이 비어 있습니다",
         subject: r.name,
         detail: "2026-08-12 에 '기획팀이 확인해서 수동 설정'으로 정해졌지만 아직 값이 없습니다.",
-        hint: "방학 전에 점주에게 확인해서 Astro → 매장 상세 → 운영에 넣으세요.",
+        hint: "방학에 문을 여는지 알게 되면 Astro → 매장 상세 → 운영에 넣으세요. 방학 구독료와는 상관없습니다.",
         source: "astro_store_ops.semester_active",
       }, r);
     }

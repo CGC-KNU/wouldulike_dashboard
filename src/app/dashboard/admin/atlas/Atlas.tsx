@@ -35,7 +35,7 @@ function PersonRow({ p, lead = false }: { p: Person; lead?: boolean }) {
   );
 }
 
-export default function Atlas({ tab, onGo }: { tab: AtlasTab; onGo: (tab: string) => void }) {
+export default function Atlas({ tab, onGo, canPolaris = false }: { tab: AtlasTab; onGo: (tab: string) => void; /** 방향 지도는 관리자만 연다 — 못 여는 사람에게 버튼을 보이지 않는다 */ canPolaris?: boolean }) {
   const header = (
     <PageHeader
       title="ABOUT WOULDULIKE"
@@ -94,24 +94,9 @@ export default function Atlas({ tab, onGo }: { tab: AtlasTab; onGo: (tab: string
           </div>
         </Card>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <Card title="Polaris — 향하는 곳" actions={<Button size="sm" variant="ghost" onClick={() => onGo("launcher")}>메인의 우주선</Button>}>
-            <ol className="space-y-2.5">
-              {POLARIS.phases.map((p) => (
-                <li key={p.key} className="flex gap-3">
-                  <span className="w-9 h-9 rounded-full bg-navy text-white grid place-items-center text-[11px] font-bold shrink-0">{p.key}</span>
-                  <span className="min-w-0"><span className="block text-[13px] font-semibold text-gray-900">{p.name} <span className="text-gray-400 font-normal">· {p.where}</span></span><span className="block text-[12px] text-gray-600">{p.body}</span></span>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11.5px]">
-              {(["A", "B", "C"] as const).map((g) => (
-                <div key={g} className="rounded-lg border border-gray-200 p-2.5">
-                  <p className="font-bold text-navy mb-1">Gate {g}</p>
-                  <ul className="space-y-0.5 text-gray-600">{POLARIS.gates[g].map((x) => <li key={x}>· {x}</li>)}</ul>
-                </div>
-              ))}
-            </div>
-            <p className="text-[11.5px] text-gray-500 mt-2">게이트는 목표가 아니라 제동 장치입니다. 못 넘은 상태에서의 확장을 금지하는 것이 그 목적입니다.</p>
+          <Card title="Polaris — 향하는 곳" actions={canPolaris ? <Button size="sm" variant="ghost" onClick={() => onGo("polaris")}>방향 지도 열기</Button> : undefined}>
+            <p className="text-[13px] font-semibold text-gray-900">{POLARIS.title}</p>
+            <p className="text-[12px] text-gray-600 mt-1 leading-relaxed">{POLARIS.body}</p>
           </Card>
           <Card title="솔직히 아직 못 푼 세 가지">
             <ul className="space-y-2.5">

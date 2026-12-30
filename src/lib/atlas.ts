@@ -103,22 +103,17 @@ export const MISSION = {
   unsolved: [
     { k: "앱이 매일 여는 물건이 아니다", body: "DAU/WAU 19.4%. 20%를 넘어야 습관이라고 부를 수 있다." },
     { k: "쿠폰 사용 구간의 공백", body: "발급은 세는데 사용은 매장 계산대에서 끊긴다. Probe 가 붙일 자리." },
-    { k: "귀속 방문을 아직 못 센다", body: "\"콘텐츠를 보고 왔다\"를 숫자로 만드는 인과 카운터가 Gate A 의 핵심." },
+    { k: "귀속 방문을 아직 못 센다", body: "\"콘텐츠를 보고 왔다\"를 숫자로 만드는 일이 아직 남아 있다." },
   ],
 };
 
-/** Polaris — 향하는 곳. 게이트는 목표가 아니라 제동 장치다 (팀모델 06장). */
+/**
+ * Polaris — 향하는 곳. 1230: 옛 단계(P1~P3)와 게이트 숫자를 뺐다. 새 기준이 정해지지 않아 숫자를 지어내지 않고 「다시 정하는 중」만 적는다.
+ * 방향의 내용은 Polaris 지도 한 곳에만 둔다 — 여기에 옮겨 적지 않는다(두 곳에 있으면 한쪽이 늙는다).
+ */
 export const POLARIS = {
-  phases: [
-    { key: "P1", name: "증명", where: "경북대", body: "한 상권에서 방문이 늘었다는 인과를 데이터로 보입니다." },
-    { key: "P2", name: "길목", where: "영남대 · 계명대", body: "개업, 예약, 리워드처럼 점주가 매일 여는 도구를 잡습니다." },
-    { key: "P3", name: "확장", where: "다른 상권", body: "만들어진 운영 표준을 다른 상권에 깔고 나눕니다." },
-  ],
-  gates: {
-    A: ["유료 매장 30곳+", "만기 재계약률 60%+", "월 이탈 5%↓", "10개 매장 귀속 방문 3%+", "매장 CAC < 3개월 총수익"],
-    B: ["2개 상권 재현", "유료 100곳", "법인 전환 + 3인 정규 급여화", "데이터 제공 동의 30곳", "선입금 LOI 5건"],
-    C: ["1호점 12개월 흑자", "ROIC 15%+", "P2 연매출 5억+·이익률 20%+ 또는 외부 자본 10억+"],
-  },
+  title: "단계를 넘는 기준은 다시 정하는 중입니다",
+  body: "지금 방향은 Polaris 방향 지도 한 곳에서 봅니다. 정해지면 이 자리에도 적습니다.",
 };
 
 export const FACTS: { k: string; v: string; note?: string }[] = [
@@ -138,8 +133,8 @@ export const TIMELINE: { when: string; what: string; planned?: boolean }[] = [
   { when: "2026.07", what: "파트너 식당 29곳 · 표준계약서 정비 · 첫 구독 매출" },
   { when: "2026.08.30", what: "14인 체계 확정 · 접촉 54 / 계약 21" },
   { when: "2026.09", what: "26-2 월납 구독 개시 · wouldulike.kr 개통 · Satellite 실가동 · Visual Engineer 모집" },
-  { when: "2027.01–02", what: "Gate A 판정 · 초기창업패키지 신청", planned: true },
-  { when: "2028.05", what: "법인 전환 (Gate B)", planned: true },
+  { when: "2027.01–02", what: "초기창업패키지 신청", planned: true },
+  { when: "2028.05", what: "법인 전환", planned: true },
 ];
 
 export const LINKS = {
