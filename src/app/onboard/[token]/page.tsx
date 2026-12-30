@@ -44,7 +44,7 @@ export default async function OnboardPage({ params }: { params: Promise<{ token:
   const { token } = await params;
   const v = verifyOnboardToken(token);
   if (!v.ok) {
-    const msg = v.reason === "만료" ? "이 링크는 기한이 지났습니다. 담당자에게 새 링크를 요청해 주세요." : "유효하지 않은 링크입니다. 카카오톡으로 받으신 주소를 다시 확인해 주세요.";
+    const msg = v.reason === "만료" ? "이 링크는 기한이 지났습니다. 우주라이크 팀에 새 링크를 요청해 주세요." : "유효하지 않은 링크입니다. 카카오톡으로 받으신 주소를 다시 확인해 주세요.";
     return (
       <main className="min-h-screen bg-background flex items-center justify-center p-6">
         <div className="max-w-sm text-center">

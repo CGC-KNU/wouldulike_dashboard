@@ -211,7 +211,7 @@ export default function AstroOverview({ actor, onGo }: { actor: string; onGo?: (
         <Kpi label="파트너 매장" value={loading ? "-" : affiliate.length} hint={`유료 ${paid.length}곳`} onClick={() => setFilter("all")} active={filter === "all"} />
         <Kpi label={`${monthLabel} 입금 미확인`} value={loading ? "-" : stuck.unpaid.length} tone="alert" hint="청구 안 됨 · 발행 후 대기 포함" onClick={() => setFilter("unpaid")} active={filter === "unpaid"} />
         <Kpi label="비치물 미전달" value={loading ? "-" : stuck.kit.length} hint="유료 매장 중" onClick={() => setFilter("kit")} active={filter === "kit"} />
-        <Kpi label="학기/방학 미정" value={loading ? "-" : stuck.season.length} hint="방학 전 점주 확인 필요" onClick={() => setFilter("season")} active={filter === "season"} />
+        <Kpi label="학기/방학 미정" value={loading ? "-" : stuck.season.length} hint="방학 영업 여부 · 구독료와 무관" onClick={() => setFilter("season")} active={filter === "season"} />
       </div>
 
       <OnboardReconcile items={reconcile.items} actor={actor} onChanged={() => { reconcile.reload(); load(true); }} />

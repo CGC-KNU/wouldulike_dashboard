@@ -6,10 +6,9 @@ import { STAGES, SIDE, byUrgency, stageIndex, waiting, type Board, type Project 
 import { focusRing } from "../_shared/ui";
 
 /**
- * 런처 맨 위 Orbit 카드 (1011). 올해 대구 100곳 막대 + 진행 중인 큰 일 전부(민열님 결정 ⑥), 막힌 것 먼저.
+ * 런처 맨 위 Orbit 카드 (1011). 대구 파트너 수 + 진행 중인 큰 일 전부(민열님 결정 ⑥), 막힌 것 먼저.
  * 높이는 옆 「이번 주」와 같게 묶이고, 넘치면 카드 안에서 스크롤한다 — 아래 도구를 밀어내지 않는다.
  */
-const GOAL = 100;
 
 export function Steps({ p }: { p: Project }) {
   const i = stageIndex(p.stage);
@@ -47,10 +46,8 @@ export default function OrbitCard({ onOpen }: { onOpen: (id?: string) => void })
       </div>
       <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-[11.5rem_minmax(0,1fr)] gap-3">
         <div className="rounded-xl bg-navy/[0.04] px-3 py-2.5 self-start">
-          <p className="text-[11.5px] text-gray-500">올해 대구 파트너</p>
-          <p className="text-[22px] font-extrabold text-gray-900 tabular-nums leading-tight">{partners ?? "—"}<span className="text-[12px] font-medium text-gray-400"> / {GOAL}곳</span></p>
-          <span className="block h-1.5 rounded-full bg-black/[0.08] overflow-hidden mt-1.5"><i className="block h-full bg-navy rounded-full" style={{ width: `${Math.min(100, ((partners ?? 0) / GOAL) * 100)}%` }} /></span>
-          <p className="text-[10.5px] text-gray-400 mt-1.5 tabular-nums">경대 40 · 영대 30 · 계대 30</p>
+          <p className="text-[11.5px] text-gray-500">대구 파트너</p>
+          <p className="text-[22px] font-extrabold text-gray-900 tabular-nums leading-tight">{partners ?? "—"}<span className="text-[12px] font-medium text-gray-400"> 곳</span></p>
         </div>
         <div className="min-h-0 overflow-auto -mr-1 pr-1">
           {board === undefined ? <ul className="space-y-2" aria-hidden="true">{[0, 1, 2].map((i) => <li key={i} className="h-9 rounded-lg bg-black/[0.04] animate-pulse" />)}</ul>

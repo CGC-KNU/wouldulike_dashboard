@@ -190,7 +190,7 @@ export default function VerifyPinPage() {
             점주 인증 화면 바닥에 있던 '관리자 접속' 링크도 뺀다 — 사장님에게 보일 이유가 없다.
             (관리자는 /auth/admin-login 으로 바로 들어온다.) */}
         <p className="mt-4 text-center text-xs text-gray-400 leading-relaxed">
-          PIN 을 모르시면 담당자에게 말씀해 주세요.
+          PIN 을 모르시면 우주라이크 팀에 말씀해 주세요.
           <br />
           <a href="mailto:hello@wouldulike.kr" className="text-navy font-semibold">hello@wouldulike.kr</a>
         </p>

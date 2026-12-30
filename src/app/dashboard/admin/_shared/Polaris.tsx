@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { IconBrandInstagram, IconFileDescription, IconWorld } from "@tabler/icons-react";
-import { GATE_A, PHASES, SITE_URL, gateProgress, growth, type Period } from "@/lib/polaris";
+import { SITE_URL, growth, type Period } from "@/lib/polaris";
 import { usePolaris, type RecentPost } from "./usePolaris";
 import { focusRing } from "./ui";
 
@@ -10,7 +10,7 @@ import { focusRing } from "./ui";
  * Polaris 현황 판 — 메인 화면의 주인 자리 (민열님 0919 승인 시안 그대로).
  *
  * 전에는 후보 깔때기·당월 청구·스팟·최근 후보가 있었다. 뺐다. 남는 건 **숫자로 성장을 말하는 것**뿐이다.
- * 파트너 매장 · 이번 달 수익 · WAU · 쿠폰 전환율(연결 전) — 그리고 성장률과, 다음 행성까지 가는 우주선.
+ * 파트너 매장 · 이번 달 수익 · WAU · 쿠폰 전환율(연결 전) — 그리고 성장률과 우주선.
  *
  * 값이 없는 칸은 '—' 와 '연결 전' 이다. 0 을 지어내지 않는다. Probe 가 붙으면 저절로 채워진다.
  */
@@ -34,7 +34,6 @@ export default function Polaris({ onGo }: { onGo?: (target: string) => void }) {
   const [period, setPeriod] = useState<Period>("week");
   const i = d.input;
   const rows = growth(i, period);
-  const gate = gateProgress(i);
   const month = Number(d.period.slice(5));
 
   const card = "bg-white/85 backdrop-blur rounded-[18px] border border-white/70 shadow-[0_1px_2px_rgba(16,24,40,0.04)]";
@@ -54,7 +53,6 @@ export default function Polaris({ onGo }: { onGo?: (target: string) => void }) {
   const couponSub = appUnread ?? (i.coupon.rate !== undefined ? "이번 달 발급 → 사용" : d.failed.backend ? "백엔드 집계를 읽지 못했습니다 — 0 이 아니라 모름" : "이번 달 발급이 아직 없습니다");
 
   const paidPct = i.revenue.billed > 0 ? Math.round((i.revenue.paid / i.revenue.billed) * 100) : 0;
-  const shipLeft = gate.pct === null ? 8 : 8 + (50 - 8) * gate.pct;
 
   return (
     <section aria-label="Polaris 현황" className="mt-8">
@@ -100,42 +98,19 @@ export default function Polaris({ onGo }: { onGo?: (target: string) => void }) {
             <path d="M120 80 L220 24 L330 60" stroke="#C7C9F7" strokeWidth=".6" strokeDasharray="3 5" fill="none" opacity=".5"/>
           </svg>
           <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-[#C7C9F7]">Polaris · 우리가 향하는 방향</p>
-          <p className="text-[15px] font-bold mt-1">다음 행성까지 — Gate A {gate.pct === null ? "미계측" : `${Math.round(gate.pct * 100)}%`}</p>
+          <p className="text-[15px] font-bold mt-1">단계 기준은 다시 정하는 중입니다</p>
 
-          <div className="relative h-[112px] my-4" role="img" aria-label={`P1에서 P2로 가는 중, 게이트 A ${gate.pct === null ? "미계측" : `${Math.round(gate.pct * 100)}%`}`}>
+          {/* 1230: 옛 단계 이름 · 게이트 % · 조건 막대를 뺐다. 새 기준이 정해질 때까지 그림만 둔다. */}
+          <div className="relative h-[112px] my-4" role="img" aria-label="다음 행성으로 가는 우주선. 단계 기준은 다시 정하는 중">
             <div className="absolute left-[6%] right-[6%] top-[60px] h-[2px] bg-[linear-gradient(90deg,rgba(199,201,247,.15),rgba(199,201,247,.6),rgba(199,201,247,.15))]" />
-            {PHASES.map((p, idx) => {
-              const left = [8, 50, 92][idx];
-              /**
-               * 0925: `idx === 0` 이라 P1 이 **언제나 완료**로 칠해졌다. 바로 위 제목은
-               * "다음 행성까지 — Gate A 13%" 라고 말하는데, 게이트 A 가 P1 을 닫는 조건이다.
-               * 그림이 옆 숫자를 부정하고 있었다. 게이트가 다 차야 P1 이 끝난 것이다.
-               */
-              const p1Done = gate.pct !== null && gate.pct >= 1;
-              const done = idx === 0 && p1Done, next = idx === (p1Done ? 2 : 1);
-              return (
-                <div key={p.key} className="absolute top-[40px] -translate-x-1/2 text-center w-[120px]" style={{ left: `${left}%` }}>
-                  <div className={`w-[40px] h-[40px] rounded-full mx-auto grid place-items-center text-[11px] font-bold border-2 ${done ? "bg-periwinkle border-periwinkle" : "border-[rgba(199,201,247,.55)] bg-white/[0.04]"} ${next ? "shadow-[0_0_0_6px_rgba(99,102,224,.18)]" : ""}`}>{p.key}</div>
-                  <div className="text-[10.5px] text-[#C7C9F7] mt-1.5 whitespace-nowrap">{p.where} · {p.name}</div>
-                </div>
-              );
-            })}
-            {/* 우주선 — 오른쪽(P2)을 향한다. 분사선은 뒤에. */}
-            <div className="absolute top-[30px] -translate-x-1/2 w-9 h-9 transition-[left] duration-1000 ease-[cubic-bezier(.16,1,.3,1)] motion-safe:animate-[sat-hover_2.4s_ease-in-out_infinite]" style={{ left: `${shipLeft}%` }}>
+            {[50, 92].map((left) => <div key={left} className="absolute top-[40px] -translate-x-1/2 w-[40px] h-[40px] rounded-full border-2 border-[rgba(199,201,247,.55)] bg-[#0A0A7A]" style={{ left: `${left}%` }} />)}
+            {/* 우주선 — 오른쪽을 향한다. 분사선은 뒤에. */}
+            <div className="absolute top-[30px] -translate-x-1/2 w-9 h-9 transition-[left] duration-1000 ease-[cubic-bezier(.16,1,.3,1)] motion-safe:animate-[sat-hover_2.4s_ease-in-out_infinite]" style={{ left: "20%" }}>
               <svg viewBox="0 0 36 36" className="w-9 h-9 drop-shadow-[0_0_8px_rgba(199,201,247,.6)]" aria-hidden="true"><path d="M32 18 L12 10 L16 18 L12 26 Z" fill="#fff"/><circle cx="18" cy="18" r="2.4" fill="#6366E0"/><path d="M10 18 H7" stroke="#C7C9F7" strokeWidth="2" strokeLinecap="round"/><path d="M10 15 H6" stroke="#C7C9F7" strokeWidth="1.2" strokeLinecap="round" opacity=".6"/><path d="M10 21 H6" stroke="#C7C9F7" strokeWidth="1.2" strokeLinecap="round" opacity=".6"/></svg>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
-            {GATE_A.map((g) => { const v = g.measure(i); return (
-              <div key={g.label} className="rounded-[10px] bg-white/[0.06] border border-[rgba(199,201,247,.22)] px-2 py-1.5">
-                <p className="text-[10.5px] font-bold leading-tight">{g.label}</p>
-                <p className="text-[10px] text-[#C7C9F7] mt-0.5 tabular-nums">{g.detail(i)}</p>
-                <div className="h-[4px] rounded-full bg-white/[0.12] mt-1 overflow-hidden"><div className="h-full rounded-full bg-[#C7C9F7]" style={{ width: `${v === null ? 0 : v * 100}%` }} /></div>
-              </div>
-            ); })}
-          </div>
-          <p className="text-[10.5px] text-[#C7C9F7]/80 mt-2">진도 = 계측되는 조건의 평균. 미계측은 0 이 아니라 <b>분모에서 뺍니다</b> — 지금은 {gate.measured}/{gate.total} 조건만 셉니다.</p>
+          <p className="text-[11.5px] text-[#C7C9F7]">지금 방향은 「방향 지도로」 버튼을 누르면 보입니다.</p>
         </div>
       </div>
 

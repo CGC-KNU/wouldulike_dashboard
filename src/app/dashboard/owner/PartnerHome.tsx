@@ -96,7 +96,7 @@ export default function PartnerHome({ data, ridParam, promo }: { data: PartnerHo
           <Link href={`/dashboard/owner/content${ridParam}`} className="text-[12px] font-semibold text-navy hover:underline">전체 보기 →</Link>
         </div>
         {feed.length === 0 ? (
-          <p className="text-[12.5px] text-gray-500">아직 기록이 없습니다. 콘텐츠가 올라가거나 담당자가 연락을 남기면 여기에 쌓입니다.</p>
+          <p className="text-[12.5px] text-gray-500">아직 기록이 없습니다. 콘텐츠가 올라가거나 우주라이크 팀이 연락을 남기면 여기에 쌓입니다.</p>
         ) : (
           <ul className="divide-y divide-gray-100">
             {feed.slice(0, 6).map((f, i) => (
@@ -122,7 +122,7 @@ export default function PartnerHome({ data, ridParam, promo }: { data: PartnerHo
           {daysToReport !== null && (
             <div className="mt-3 rounded-xl bg-navy/[0.04] px-3 py-2.5">
               <p className="text-[12.5px] font-semibold text-gray-900">{daysToReport > 0 ? "데이터를 쌓는 중이에요" : "월간 리포트가 준비됩니다"}</p>
-              <p className="text-[11.5px] text-gray-500 mt-0.5">{daysToReport > 0 ? `계약 ${store.contract_days}일차. 30일이 되면 첫 월간 리포트가 여기 뜹니다.` : "담당자가 매달 A4 한 장으로 정리해 드립니다."}</p>
+              <p className="text-[11.5px] text-gray-500 mt-0.5">{daysToReport > 0 ? `계약 ${store.contract_days}일차. 30일이 되면 첫 월간 리포트가 여기 뜹니다.` : "우주라이크 팀이 매달 A4 한 장으로 정리해 드립니다."}</p>
               <div className="h-[6px] rounded-full bg-black/[0.06] overflow-hidden mt-2"><div className="h-full rounded-full bg-[linear-gradient(90deg,#050072,#6366E0)]" style={{ width: `${Math.min(100, ((store.contract_days ?? 0) / 30) * 100)}%` }} /></div>
             </div>
           )}

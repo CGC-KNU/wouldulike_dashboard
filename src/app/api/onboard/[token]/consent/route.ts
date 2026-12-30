@@ -44,7 +44,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   if (!/^\d{10}$/.test(biz_no)) return NextResponse.json({ detail: "사업자등록번호 10자리를 확인해 주세요." }, { status: 400 });
   if (!/^01\d{8,9}$/.test(phone)) return NextResponse.json({ detail: "휴대폰 번호를 확인해 주세요." }, { status: 400 });
   // [0]을 건너뛴 세션이 있을 수 있어 여기서도 본다 (lib/onboard/token.ts phoneMatches)
-  if (!phoneMatches(p, phone)) return NextResponse.json({ detail: "미팅 때 알려주신 번호와 다릅니다. 담당자에게 말씀해 주세요.", phone_mismatch: true, step: 0 }, { status: 409 });
+  if (!phoneMatches(p, phone)) return NextResponse.json({ detail: "미팅 때 알려주신 번호와 다릅니다. 우주라이크 팀에 말씀해 주세요.", phone_mismatch: true, step: 0 }, { status: 409 });
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return NextResponse.json({ detail: "이메일 형식을 확인해 주세요." }, { status: 400 });
 
   // 화면이 본 약관과 서버가 아는 약관이 같은지 — 배포 사이에 문구가 바뀌면 여기서 걸린다.
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   const copies = await persistRecord(rec, { ownerToken: access, contractHtml: html });
   if (!anyCopy(copies)) {
     // 사유를 문구에 싣는다 — 사장님이 담당자에게 그대로 보여 주면 우리가 어디가 막혔는지 안다.
-    return NextResponse.json({ detail: `동의 기록을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요. 계속 그러면 담당자에게 이 문구를 보내 주세요 — ${copies.errors.join(" / ")}`, errors: copies.errors }, { status: 503 });
+    return NextResponse.json({ detail: `동의 기록을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요. 계속 그러면 우주라이크 팀에 이 문구를 보내 주세요 — ${copies.errors.join(" / ")}`, errors: copies.errors }, { status: 503 });
   }
 
   const secure = process.env.NODE_ENV === "production";

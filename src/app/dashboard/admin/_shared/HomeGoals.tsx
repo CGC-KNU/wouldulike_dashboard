@@ -25,6 +25,8 @@ interface Goals { columns: string[]; focus: number; note?: string; rows: GoalRow
 const nf = new Intl.NumberFormat("ko-KR");
 const tile = "sat-glass rounded-[16px]";
 const fmt = (v: number, unit: string) => (unit === "원" ? (v >= 10_000 ? `${Math.round(v / 1000) / 10}만` : nf.format(v)) : nf.format(v));
+/** 1230: 매장 수 목표는 다시 정하는 중 — 지금 값만 보이고 옛 목표 · 퍼센트 · 막대는 그리지 않는다. 정해지면 이 목록에서 빼면 된다 */
+const RESETTING = new Set(["paid", "contracted"]);
 const GO: Record<string, string> = { paid: "astro-ops", contracted: "astro-ops", users: "probe-app", store100: "probe-metrics", store300: "probe-metrics", revenue: "astro-billing" };
 
 export default function HomeGoals({ user, stores, metrics, users, onGo }: {
@@ -79,19 +81,19 @@ export default function HomeGoals({ user, stores, metrics, users, onGo }: {
       </div>
       <div className="sat-stagger grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
         {(cards.length ? cards : Array.from({ length: 6 }, (_, i) => ({ key: `s${i}`, label: "", values: [], target: null, unit: "" } as GoalRow))).map((r) => {
-          const v = now[r.key];
-          const pct = v !== undefined && r.target ? Math.min(100, Math.round((v / r.target) * 100)) : null;
+          const v = now[r.key], reset = RESETTING.has(r.key);
+          const pct = !reset && v !== undefined && r.target ? Math.min(100, Math.round((v / r.target) * 100)) : null;
           return (
             <button key={r.key} type="button" onClick={() => GO[r.key] && onGo(GO[r.key])} className={`${tile} px-3.5 py-3 text-left min-w-0 hover:-translate-y-0.5 transition-transform duration-200 motion-reduce:transition-none ${focusRing}`}>
               <span className="block text-[12px] font-semibold text-gray-500 truncate">{r.label || " "}</span>
               <span className="mt-1 flex items-baseline gap-1 min-w-0">
                 <span className={`text-[22px] font-bold text-gray-900 tabular-nums tracking-[-0.02em] leading-none ${old(r.key) ? "opacity-55" : ""}`}>{v === undefined ? "—" : fmt(v, r.unit)}</span>
-                {r.target !== null && <span className="text-[12px] font-semibold text-gray-500 tabular-nums truncate">/ {fmt(r.target, r.unit)}{r.unit}</span>}
+                {!reset && r.target !== null && <span className="text-[12px] font-semibold text-gray-500 tabular-nums truncate">/ {fmt(r.target, r.unit)}{r.unit}</span>}
               </span>
-              <span className="mt-2 block h-1.5 rounded-full bg-black/[0.06] overflow-hidden" aria-hidden="true">
+              <span className={`mt-2 block h-1.5 rounded-full overflow-hidden ${reset ? "" : "bg-black/[0.06]"}`} aria-hidden="true">
                 <span className={`block h-full rounded-full ${pct !== null && pct >= 100 ? "bg-emerald-500" : "bg-[#3B37C8]"}`} style={{ width: `${pct ?? 0}%` }} />
               </span>
-              <span className="mt-1 block text-[11px] text-gray-500 tabular-nums">{pct === null ? " " : `목표의 ${pct}%`}</span>
+              <span className="mt-1 block text-[11px] text-gray-500 tabular-nums">{reset ? "목표 다시 정하는 중" : pct === null ? " " : `목표의 ${pct}%`}</span>
             </button>
           );
         })}
@@ -114,7 +116,7 @@ function GoalsModal({ goals, now, onClose }: { goals: Goals; now: Record<string,
         <div className="sticky top-0 bg-white px-5 py-4 border-b border-black/[0.06] flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-bold tracking-[0.12em] text-[#9A7B3E]">SEMESTER NUMBERS</p>
-            <h2 className="text-[19px] font-bold text-gray-900 mt-0.5">학기 숫자 한 장 — 여기 걸리면 다음 단계를 연다</h2>
+            <h2 className="text-[19px] font-bold text-gray-900 mt-0.5">학기 숫자 한 장</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="닫기" className={`w-8 h-8 rounded-lg text-gray-500 hover:bg-black/[0.05] ${focusRing}`}>✕</button>
         </div>
@@ -134,7 +136,7 @@ function GoalsModal({ goals, now, onClose }: { goals: Goals; now: Record<string,
                   <tr key={r.label} className="border-b border-black/[0.06]">
                     <th scope="row" className="text-left px-3 py-2.5 font-semibold text-gray-900 whitespace-nowrap">{r.label}</th>
                     <td className="px-3 py-2.5 text-center font-bold text-[#3B37C8] tabular-nums">{v === undefined ? (r.key ? "—" : "") : `${fmt(v, r.unit)}${r.unit === "원" ? "" : r.unit}`}</td>
-                    {r.values.map((x, i) => (
+                    {RESETTING.has(r.key) ? <td colSpan={goals.columns.length} className="px-3 py-2.5 text-center text-gray-500">목표 다시 정하는 중</td> : r.values.map((x, i) => (
                       <td key={i} className={`px-3 py-2.5 text-center tabular-nums ${i === goals.focus ? "bg-emerald-50 font-bold text-emerald-800" : i === goals.focus + 1 ? "bg-emerald-50/50 font-semibold text-emerald-800" : "text-gray-700"}`}>{x}</td>
                     ))}
                   </tr>

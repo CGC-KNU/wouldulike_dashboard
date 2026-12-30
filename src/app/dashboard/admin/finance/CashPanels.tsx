@@ -116,9 +116,9 @@ export function FundingCard({ f }: { f: FinanceData }) {
   const rows = [...f.fundings].sort((a, b) => (a.received_on ?? a.expected_on ?? "9999").localeCompare(b.received_on ?? b.expected_on ?? "9999"));
 
   return (
-    <Card flush title="자금 조달" description="SAFE · 지원금 · 상금 · 대출 · 「입금」만 잔고에 넣음" actions={<Button size="sm" icon={<IconPlus />} onClick={() => setPanel({ row: null })}>조달 추가</Button>}>
+    <Card flush title="자금 조달" description="투자 · 지원금 · 상금 · 대출 · 「입금」만 잔고에 넣음" actions={<Button size="sm" icon={<IconPlus />} onClick={() => setPanel({ row: null })}>조달 추가</Button>}>
       {rows.length === 0 ? (
-        <p className="px-4 py-4 text-[13px] text-gray-500">아직 없습니다. 기다리는 SAFE · 지원금이 있으면 「예정」으로 올려 두고, 입금되면 상태를 바꿉니다.</p>
+        <p className="px-4 py-4 text-[13px] text-gray-500">아직 없습니다. 기다리는 지원금이나 상금이 있으면 「예정」으로 올려 두고, 입금되면 상태를 바꿉니다.</p>
       ) : (
         <ul>
           {rows.map((r) => (

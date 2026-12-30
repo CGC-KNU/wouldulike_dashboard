@@ -36,7 +36,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   if (p.ph && !phoneMatches(p, body.phone ?? "")) {
     return NextResponse.json({
       success: false, phone_mismatch: true,
-      message: "미팅 때 알려주신 번호와 다릅니다. 그 번호로 적어 주시거나, 번호가 바뀌셨으면 담당자에게 말씀해 주세요.",
+      message: "미팅 때 알려주신 번호와 다릅니다. 그 번호로 적어 주시거나, 번호가 바뀌셨으면 우주라이크 팀에 말씀해 주세요.",
     }, { status: 409 });
   }
 
@@ -86,8 +86,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   if (!res.ok || !data.success || !data.access) {
     // 임시 PIN 도 아니고 읽을 수 있는 PIN 도 없다 = 0925~0928 사이에 바뀐 줄. 담당자가 링크를 다시 내면 새 임시 PIN 이 심긴다.
     const why = cur.unreadable
-      ? "사장님이 정하신 PIN 을 지금은 읽을 수 없어 이 링크로 들어갈 수 없습니다. 담당자에게 '링크 다시 보내 주세요' 라고 말씀해 주세요."
-      : "이 링크로는 로그인할 수 없습니다. 담당자에게 링크를 다시 받아 주세요.";
+      ? "사장님이 정하신 PIN 을 지금은 읽을 수 없어 이 링크로 들어갈 수 없습니다. 우주라이크 팀에 '링크 다시 보내 주세요' 라고 말씀해 주세요."
+      : "이 링크로는 로그인할 수 없습니다. 우주라이크 팀에서 링크를 다시 받아 주세요.";
     return NextResponse.json({ success: false, message: data.message ?? why, used: res.status === 400 }, { status: 400 });
   }
 
@@ -103,7 +103,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ token: str
   if (typeof data.restaurant_id === "number" && data.restaurant_id !== p.rid) {
     return NextResponse.json({
       success: false, wrong_store: true,
-      message: "다른 매장의 로그인 정보가 돌아왔습니다. 화면을 새로고침해 다시 시도해 주시고, 계속 이러면 담당자에게 말씀해 주세요.",
+      message: "다른 매장의 로그인 정보가 돌아왔습니다. 화면을 새로고침해 다시 시도해 주시고, 계속 이러면 우주라이크 팀에 말씀해 주세요.",
     }, { status: 409 });
   }
 

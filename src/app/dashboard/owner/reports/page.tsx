@@ -48,11 +48,11 @@ export default async function OwnerReportsPage({ searchParams }: { searchParams:
         {failed ? (
           <p className="text-[13px] text-gray-600">지금 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.</p>
         ) : status.state === "unknown_start" ? (
-          <p className="text-[13px] text-gray-600">계약 시작일이 아직 안 적혀 있어 첫 리포트 시점을 계산할 수 없습니다. 담당자에게 알려 주세요.</p>
+          <p className="text-[13px] text-gray-600">계약 시작일이 아직 안 적혀 있어 첫 리포트 시점을 계산할 수 없습니다. 우주라이크 팀에 알려 주세요.</p>
         ) : status.state === "collecting" ? (
           <>
             <p className="text-[14px] font-bold text-gray-900">첫 월간 리포트까지 {left}일</p>
-            <p className="text-[12.5px] text-gray-500 mt-1">계약 {days}일차. 30일치 데이터가 쌓이면 담당자가 정리해서 보내 드립니다.</p>
+            <p className="text-[12.5px] text-gray-500 mt-1">계약 {days}일차. 30일치 데이터가 쌓이면 우주라이크 팀이 정리해서 보내 드립니다.</p>
             <div className="h-[8px] rounded-full bg-black/[0.06] overflow-hidden mt-3"><div className="h-full rounded-full bg-[linear-gradient(90deg,#050072,#6366E0)]" style={{ width: `${Math.min(100, ((days ?? 0) / 30) * 100)}%` }} /></div>
           </>
         ) : (
@@ -66,12 +66,12 @@ export default async function OwnerReportsPage({ searchParams }: { searchParams:
           ) : status.state === "delayed" ? (
             <>
               <p className="text-[14px] font-bold text-gray-900">아직 보내 드린 리포트가 없습니다</p>
-              <p className="text-[12.5px] text-gray-500 mt-1">계약 {days}일차인데 밀렸습니다. 담당자에게 말씀해 주시거나 <a href="mailto:hello@wouldulike.kr" className="text-navy font-semibold">hello@wouldulike.kr</a> 로 알려 주세요.</p>
+              <p className="text-[12.5px] text-gray-500 mt-1">계약 {days}일차인데 밀렸습니다. 우주라이크 팀에 말씀해 주시거나 <a href="mailto:hello@wouldulike.kr" className="text-navy font-semibold">hello@wouldulike.kr</a> 로 알려 주세요.</p>
             </>
           ) : (
             <>
               <p className="text-[14px] font-bold text-gray-900">월간 리포트가 준비됩니다</p>
-              <p className="text-[12.5px] text-gray-500 mt-1">담당자가 카카오톡으로 링크를 보내 드립니다. 못 받으셨으면 <a href="mailto:hello@wouldulike.kr" className="text-navy font-semibold">hello@wouldulike.kr</a></p>
+              <p className="text-[12.5px] text-gray-500 mt-1">우주라이크 팀이 카카오톡으로 링크를 보내 드립니다. 못 받으셨으면 <a href="mailto:hello@wouldulike.kr" className="text-navy font-semibold">hello@wouldulike.kr</a></p>
             </>
           )
         )}
@@ -104,7 +104,7 @@ export default async function OwnerReportsPage({ searchParams }: { searchParams:
               <div key={k} className="rounded-xl bg-navy/[0.04] py-2.5"><dt className="text-[12px] text-gray-500">{k}</dt><dd className="text-[20px] font-bold text-gray-900 tabular-nums">{v}<span className="text-[12px] font-medium text-gray-400 ml-0.5">{u}</span></dd></div>
             ))}
           </dl>
-          <p className="text-[11.5px] text-gray-400 mt-2">리포트에는 이 숫자에 콘텐츠 도달·저장과 담당자 코멘트가 붙습니다.</p>
+          <p className="text-[11.5px] text-gray-400 mt-2">리포트에는 이 숫자에 콘텐츠 도달·저장과 우주라이크 팀 코멘트가 붙습니다.</p>
         </div>
       )}
     </div>

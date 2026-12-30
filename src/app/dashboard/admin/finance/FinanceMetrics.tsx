@@ -102,7 +102,7 @@ export default function FinanceMetrics({ f, period, closed, thisPeriod, runway, 
             basis={nrr.rate === null ? undefined : `${Number(nrr.base.slice(5))}월 구독 매장 ${nrr.cohort}곳의 ${Number(closed.slice(5))}월 MRR ÷ 그때 MRR`} hint="방학 0원 달은 줄어 보입니다"
             empty={f.incomeError ? "입금 내역을 읽지 못했습니다" : `${Number(nrr.base.slice(5))}월 구독 청구가 없습니다`} />
           <Line no={11} label="영업 깔때기 전환율" value={funnel?.rate == null ? null : pct(funnel.rate, 1)}
-            basis={funnel?.rate == null ? undefined : `계약 완료 ${funnel.contracted} ÷ 컨택 ${funnel.contacted} · ${funnel.perDeal!.toFixed(1)}곳 만나 1곳`} hint="7일 넘게 멈춘 후보도 분모에 들어갑니다"
+            basis={funnel?.rate == null ? undefined : `계약 완료 ${funnel.contracted} ÷ 컨택 ${funnel.contacted} · ${funnel.perDeal!.toFixed(1)}곳 만나 1곳`} hint="컨택한 후보는 모두 분모에 들어갑니다"
             empty={funnel === null ? "후보 목록을 읽지 못했습니다" : "컨택한 후보가 없습니다"} />
         </Lines>
       </Section>
